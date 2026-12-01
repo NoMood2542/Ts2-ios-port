@@ -4,7 +4,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from patch_lifter_memory import patch_lifter_source
+from patch_lifter_memory import patch_lifter_source, patch_liftlib_source
 
 
 class PinnedLifterMemoryPatchTests(unittest.TestCase):
@@ -15,6 +15,15 @@ class PinnedLifterMemoryPatchTests(unittest.TestCase):
             raise FileNotFoundError(cls.path)
         cls.original = cls.path.read_text(encoding="utf-8")
         cls.patched = patch_lifter_source(cls.original)
+        cls.liftlib_path = REPO_ROOT / "vendor/upstream/tools/liftlib.py"
+        cls.liftlib_original = cls.liftlib_path.read_text(encoding="utf-8")
+        cls.liftlib_patched = patch_liftlib_source(cls.liftlib_original)
+
+    def test_liftlib_special_paths_use_checked_memory_helpers(self):
+        self.assertIn("RECOMP_GUEST_READ32(esp)", self.liftlib_patched)
+        self.assertIn("RECOMP_GUEST_WRITE", self.liftlib_patched)
+        self.assertIn("self._fmt_mem_blob_read(source.mem, 16)", self.liftlib_patched)
+        self.assertNotIn("xmm_ld({self._fmt_mem_addr(source.mem)})", self.liftlib_patched)
 
     def test_pop_memory_destination_uses_checked_write_formatter(self):
         self.assertIn("self._fmt_write(ops[0]", self.patched)
