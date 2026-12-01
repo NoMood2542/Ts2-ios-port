@@ -60,6 +60,7 @@ def install_checked_memory_adapter(lifter_class):
         )
 
     def checked_fill_at(self, address, byte_value, size):
+        size = int(size)
         if size < 0 or size > 0xFFFFFFFF:
             raise ValueError(f"unsupported checked fill width: {size}")
         return (
