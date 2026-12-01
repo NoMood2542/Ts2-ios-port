@@ -159,13 +159,17 @@ changes.extend([
 experiment_dir = Path(__file__).resolve().parents[1] / "ios/experiments/guest-memory-accessors"
 sys.path.insert(0, str(experiment_dir))
 from patch_sse_ext import patch_sse_source
-from patch_lifter_memory import patch_lifter_source
+from patch_lifter_memory import patch_lifter_source, patch_liftlib_source
 
 lifter_path = root / "reference/pcrecomp/tools/lift/lift32.py"
 lifter_source = lifter_path.read_text(encoding="utf-8")
 lifter_patched = patch_lifter_source(lifter_source)
 lifter_path.write_text(lifter_patched, encoding="utf-8", newline="\n")
-changes.append("Route pinned lifter string/bulk memory forms through checked copy/read/write/fill ABI")
+liftlib_path = root / "tools/liftlib.py"
+liftlib_source = liftlib_path.read_text(encoding="utf-8")
+liftlib_patched = patch_liftlib_source(liftlib_source)
+liftlib_path.write_text(liftlib_patched, encoding="utf-8", newline="\n")
+changes.append("Route pinned lifter and liftlib string/bulk/x87 memory forms through checked access ABI")
 
 sse_path = root / "tools/sse_ext.py"
 sse_source = sse_path.read_text(encoding="utf-8")
