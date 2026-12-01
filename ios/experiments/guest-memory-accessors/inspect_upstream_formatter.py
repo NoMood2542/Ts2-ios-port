@@ -19,7 +19,7 @@ for root in roots:
             continue
         for number, line in enumerate(content.splitlines(), 1):
             for name in needles:
-                if re.search(r"def\\s+" + re.escape(name) + r"\\s*\\(", line):
+                if re.search(r"def\s+" + re.escape(name) + r"\s*\(", line):
                     hits.append((str(path), number, line.strip()))
 if not hits:
     print("FAIL: no formatter definitions found in searched pinned source trees")
