@@ -32,6 +32,13 @@ if source.count(anchor) != 1:
 source = source.replace(anchor, addition, 1)
 changes.append("Define MAP_NORESERVE as a no-op when the platform does not provide it")
 
+old_call = "if (!mincore(GPTR(first << 12), bytes, vec))"
+new_call = "if (!mincore(GPTR(first << 12), bytes, (char *)vec))"
+if source.count(old_call) != 1:
+    raise SystemExit("memory.c: expected exactly one mincore call using vec")
+source = source.replace(old_call, new_call, 1)
+changes.append("Cast mincore residency vector to Darwin's required char pointer type")
+
 path.write_text(source, encoding="utf-8", newline="\n")
 report = {
     "scope": "ephemeral patch to pinned upstream checkout; not yet a complete Darwin memory port",
