@@ -111,6 +111,9 @@ jobs:
               (void)POP16_VAL(esp);
               esp = _saved;
           }
+          uint32_t checked_bitop_probe(uint32_t va) {
+              return recomp_guest_bitop32(va, 7u, 3u);
+          }
           EOF
           xcrun --sdk iphoneos clang -target arm64-apple-ios16.0 -isysroot "$SDK" \
             -ffixed-x18 -Wall -Werror -Wno-error=unused-function -fsyntax-only \
