@@ -4,7 +4,9 @@ on:
     branches:
       - experiment/guest-memory-accessors
     paths:
-      - "ios/experiments/guest-memory-accessors/**"
+      - "ios/experiments/guest-memory-accessors/*.py"
+      - "ios/experiments/guest-memory-accessors/*.c"
+      - "ios/experiments/guest-memory-accessors/*.h"
       - ".github/workflows/guest-memory-accessors.yml"
       - "tools/ios_patch_upstream.py"
   workflow_dispatch:
