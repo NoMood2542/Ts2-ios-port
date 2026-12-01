@@ -56,7 +56,7 @@ def install_checked_memory_adapter(lifter_class):
         return (
             f"({{ uint8_t _gm_bytes_read_data[16] = {{0}}; "
             f"recomp_guest_read_bytes((uint32_t)({address}), _gm_bytes_read_data, {size}u); "
-            f"{consumer}; }})"
+            f"{consumer}; }}); "
         )
 
     def checked_fill_at(self, address, byte_value, size):
@@ -65,7 +65,7 @@ def install_checked_memory_adapter(lifter_class):
             raise ValueError(f"unsupported checked fill width: {size}")
         return (
             f"recomp_guest_fill_bytes((uint32_t)({address}), "
-            f"(uint8_t)({byte_value}), {size}u);"
+            f"(uint8_t)({byte_value}), {size}u)"
         )
 
     def checked_write_at(self, address, size, value):
