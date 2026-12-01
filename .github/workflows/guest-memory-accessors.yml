@@ -31,9 +31,17 @@ jobs:
           repository: sp00nznet/pcrecomp
           ref: 904ac3129d0c9d05efbeec19a1dce6abbe7f5d26
           path: vendor/pcrecomp
+      - name: Checkout pinned upstream project source
+        uses: actions/checkout@v4
+        with:
+          repository: phys-winner/pc_decomp_ts2
+          ref: 3bebe11e1067af564a3e43e3b943a6a8ed82413b
+          path: vendor/upstream
       - name: Test generated-code emission forms
         run: |
           cd ios/experiments/guest-memory-accessors
           python3 -m unittest -v test_codegen.py
           python3 -m unittest -v test_formatter_adapter.py
           python3 -m unittest -v test_upstream_formatter_contract.py
+          python3 -m pip install capstone==5.0.6
+          python3 -m unittest -v test_sse_memory_patch.py
