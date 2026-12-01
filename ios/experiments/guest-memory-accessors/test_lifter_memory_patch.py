@@ -58,6 +58,11 @@ class PinnedLifterMemoryPatchTests(unittest.TestCase):
                       "fp_ld80((const uint8_t*)ADDR(", "fp_st80((uint8_t*)ADDR("):
             self.assertNotIn(token, self.patched)
 
+    def test_bit_test_modify_uses_atomic_checked_runtime_helper(self):
+        self.assertIn("recomp_guest_bitop32", self.patched)
+        self.assertNotIn('a = f"MEM32({addr})"', self.patched)
+        self.assertNotIn('write = lambda v: f"MEM32({addr}) = {v}"', self.patched)
+
     def test_scalar_string_operations_use_checked_accessors(self):
         for token in (
             "RECOMP_GUEST_WRITE8(edi, RECOMP_GUEST_READ8(esi))",
