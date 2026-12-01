@@ -70,9 +70,7 @@ def install_checked_memory_adapter(lifter_class):
     def checked_write_at(self, address, size, value):
         if size not in (1, 2, 4, 8):
             raise ValueError(f"unsupported checked scalar write width: {size}")
-        return checked_write(self, type("Mem", (), {})(), size, value) if False else (
-            f"RECOMP_GUEST_WRITE{size * 8}((uint32_t)({address}), {value})"
-        )
+        return f"RECOMP_GUEST_WRITE{size * 8}((uint32_t)({address}), {value})"
 
     lifter_class._fmt_mem_read = checked_read
     lifter_class._fmt_mem_blob_read = checked_blob_read
