@@ -57,7 +57,7 @@
 
 The following guarded transformations are now committed to the port workspace. They apply only to the ephemeral checkout of the pinned upstream source during Actions; upstream itself is not modified.
 
-- Patcher commit: `a255c3ea72703dd0c01fc9d97001677942a1562d`.
+- Patcher commits: `256204fcdc17ce60c53b9c6eb753efa822adcf72` (initial guarded port), `d7cd955be9832728cc8204165d59819f547d4cd1` (newline handling), `a255c3ea72703dd0c01fc9d97001677942a1562d` (guard diagnostic TID state), and `78ebb38bc0637a8b73b114f7248af14aae662473` (report scope correction).
 - Workflow commit adding `pe.c` to the Darwin syntax gate: `19820867e3a808972d8395b0e486928709e7a6cc`.
 - On Apple, `host.h`'s shim records are placed in retained Mach-O section `__DATA,__void_shims`; non-Apple builds retain the original ELF `void_shims` section.
 - On Apple, `pe.c` declares ld64's synthesized `section$start$__DATA$__void_shims` and `section$end$__DATA$__void_shims` bounds; non-Apple builds retain `__start_void_shims/__stop_void_shims`.
