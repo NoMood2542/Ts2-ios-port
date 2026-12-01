@@ -74,7 +74,7 @@ class FormatterAdapterTests(unittest.TestCase):
 #include <stdint.h>
 #include <stddef.h>
 typedef struct guest_memory guest_memory;
-typedef struct { uint8_t bytes[16]; } xmm_t;
+typedef struct {{ uint8_t bytes[16]; }} xmm_t;
 int guest_read_bytes(guest_memory *, uint64_t, void *, size_t);
 int guest_write_bytes(guest_memory *, uint64_t, const void *, size_t);
 int guest_copy_bytes(guest_memory *, uint64_t, uint64_t, size_t);
