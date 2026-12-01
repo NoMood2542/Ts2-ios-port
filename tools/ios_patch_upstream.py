@@ -78,6 +78,14 @@ changes.append("Use ld64 synthesized Mach-O section boundary symbols in pe.c; pr
 # remain compiled unchanged.
 thread_path = root / "android/host/threads.c"
 threads = thread_path.read_text(encoding="utf-8")
+old_tid_decl = "static _Atomic int holder_host_tid, hold_sample_state, hold_sampler;   /* hold_sampler: 1 ready, -1 unavailable */"
+new_tid_decl = """#if !defined(__APPLE__)
+static _Atomic int holder_host_tid;
+#endif
+static _Atomic int hold_sample_state, hold_sampler;   /* hold_sampler: 1 ready, -1 unavailable */"""
+if threads.count(old_tid_decl) != 1:
+    raise SystemExit("threads.c: expected exactly one holder_host_tid declaration")
+threads = threads.replace(old_tid_decl, new_tid_decl, 1)
 old_sampler_start = "/* Where the holder is when an urgent wait reaches URGENT_REPORT_NS:"
 old_sampler_end = "/* A FIFO ticket lock; a waiter sleeps on the condition"
 if threads.count(old_sampler_start) != 1 or threads.count(old_sampler_end) != 1:
