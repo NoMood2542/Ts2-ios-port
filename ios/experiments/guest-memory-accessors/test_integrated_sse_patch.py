@@ -36,6 +36,17 @@ class Insn:
         self.operands = operands
 
 
+class InstructionProxy:
+    def __init__(self, instruction):
+        self._instruction = instruction
+
+    def __getattr__(self, name):
+        return getattr(self._instruction, name)
+
+    def get_branch_target(self):
+        return None
+
+
 class IntegratedFormatter:
     def _fmt_mem_addr(self, mem):
         return "effective_address()"
@@ -182,7 +193,7 @@ class IntegratedPatchPipelineTests(unittest.TestCase):
         rendered = {}
         for name, code in cases.items():
             insn = InstructionProxy(next(decoder.disasm(code, 0x1000)))
-            rendered[name] = "\\n".join(lifter.lift_instruction(insn))
+            rendered[name] = "\\n".join(lifter.lift_instruction(InstructionProxy(insn)))
         for name in ("bts", "btr", "btc"):
             self.assertIn("recomp_guest_bitop32", rendered[name], name)
         self.assertIn("RECOMP_GUEST_READ32", rendered["bt"])
