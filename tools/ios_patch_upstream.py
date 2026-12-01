@@ -196,47 +196,48 @@ types = types.replace(types_anchor, checked_macros + types_anchor, 1)
 runtime_types.write_text(types, encoding="utf-8", newline="\n")
 
 runtime_impl = """
-/* Experimental checked scalar accessors. Metadata is checked for the complete
- * width before any host pointer is formed or read/written. */
+/* Experimental checked scalar accessors. Hold vm_lock across metadata
+ * validation and the actual copy so VM protect/free operations cannot race.
+ * Release the lock before trapping: fatal diagnostics may inspect VM state. */
+static int recomp_guest_read_bytes(uint32_t a, void *out, uint32_t width) {
+    pthread_mutex_lock(&vm_lock);
+    int ok = range_access(a, width, 0);
+    if (ok) memcpy(out, GPTR(a), width);
+    pthread_mutex_unlock(&vm_lock);
+    if (!ok) void_lift_trap(a, "guest read protection");
+    return ok;
+}
+static int recomp_guest_write_bytes(uint32_t a, const void *in, uint32_t width) {
+    pthread_mutex_lock(&vm_lock);
+    int ok = range_access(a, width, 1);
+    if (ok) memcpy(GPTR(a), in, width);
+    pthread_mutex_unlock(&vm_lock);
+    if (!ok) void_lift_trap(a, "guest write protection");
+    return ok;
+}
 uint8_t recomp_guest_read8(uint32_t a) {
-    uint8_t v = 0;
-    if (!void_vm_readable(a, 1)) { void_lift_trap(a, "guest read8 protection"); return 0; }
-    memcpy(&v, GPTR(a), sizeof v); return v;
+    uint8_t v = 0; recomp_guest_read_bytes(a, &v, sizeof v); return v;
 }
 uint16_t recomp_guest_read16(uint32_t a) {
-    uint16_t v = 0;
-    if (!void_vm_readable(a, 2)) { void_lift_trap(a, "guest read16 protection"); return 0; }
-    memcpy(&v, GPTR(a), sizeof v); return v;
+    uint16_t v = 0; recomp_guest_read_bytes(a, &v, sizeof v); return v;
 }
 uint32_t recomp_guest_read32(uint32_t a) {
-    uint32_t v = 0;
-    if (!void_vm_readable(a, 4)) { void_lift_trap(a, "guest read32 protection"); return 0; }
-    memcpy(&v, GPTR(a), sizeof v); return v;
+    uint32_t v = 0; recomp_guest_read_bytes(a, &v, sizeof v); return v;
 }
 uint64_t recomp_guest_read64(uint32_t a) {
-    uint64_t v = 0;
-    if (!void_vm_readable(a, 8)) { void_lift_trap(a, "guest read64 protection"); return 0; }
-    memcpy(&v, GPTR(a), sizeof v); return v;
+    uint64_t v = 0; recomp_guest_read_bytes(a, &v, sizeof v); return v;
 }
- uint8_t recomp_guest_write8(uint32_t a, uint8_t v) {
-    if (!void_vm_writable(a, 1)) { void_lift_trap(a, "guest write8 protection"); return v; }
-    memcpy(GPTR(a), &v, sizeof v);
-    return v;
+uint8_t recomp_guest_write8(uint32_t a, uint8_t v) {
+    recomp_guest_write_bytes(a, &v, sizeof v); return v;
 }
- uint16_t recomp_guest_write16(uint32_t a, uint16_t v) {
-    if (!void_vm_writable(a, 2)) { void_lift_trap(a, "guest write16 protection"); return v; }
-    memcpy(GPTR(a), &v, sizeof v);
-    return v;
+uint16_t recomp_guest_write16(uint32_t a, uint16_t v) {
+    recomp_guest_write_bytes(a, &v, sizeof v); return v;
 }
- uint32_t recomp_guest_write32(uint32_t a, uint32_t v) {
-    if (!void_vm_writable(a, 4)) { void_lift_trap(a, "guest write32 protection"); return v; }
-    memcpy(GPTR(a), &v, sizeof v);
-    return v;
+uint32_t recomp_guest_write32(uint32_t a, uint32_t v) {
+    recomp_guest_write_bytes(a, &v, sizeof v); return v;
 }
- uint64_t recomp_guest_write64(uint32_t a, uint64_t v) {
-    if (!void_vm_writable(a, 8)) { void_lift_trap(a, "guest write64 protection"); return v; }
-    memcpy(GPTR(a), &v, sizeof v);
-    return v;
+uint64_t recomp_guest_write64(uint32_t a, uint64_t v) {
+    recomp_guest_write_bytes(a, &v, sizeof v); return v;
 }
 """
 if "uint8_t recomp_guest_read8(uint32_t a)" in source:
