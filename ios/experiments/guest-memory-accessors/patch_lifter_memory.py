@@ -57,8 +57,10 @@ EXTRA_REPLACEMENTS = (
      'if (RECOMP_GUEST_READ32(esp) != RECOMP_RETADDR) {{ uint32_t _rt = RECOMP_GUEST_READ32(esp); esp += 4;'),
     ('f"MEM32({self._fmt_mem_addr(ops[0].mem)})"',
      'f"RECOMP_GUEST_READ32({self._fmt_mem_addr(ops[0].mem)})"'),
-    ('fp_push(*(float*)&{val}); {comment}',
-     'fp_push(*(float*)&{val}); {comment}'),
+    ('''val = self._fmt_mem_read(ops[0].mem, 4)
+                        lines.append(f"fp_push(*(float*)&{val}); {comment}")''',
+     '''addr = self._fmt_mem_addr(ops[0].mem)
+                        lines.append(f"{{ float _v; recomp_guest_read_bytes((uint32_t)({addr}), &_v, sizeof _v); fp_push(_v); }} {comment}")'''),
     ('lines.append(f"fp_push(*(double*)ADDR({addr})); {comment}")',
      'lines.append(f"{{ double _v; recomp_guest_read_bytes((uint32_t)({addr}), &_v, sizeof _v); fp_push(_v); }} {comment}")'),
     ('lines.append(f"fp_push(fp_ld80((const uint8_t*)ADDR({addr}))); {comment}")',
