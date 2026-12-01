@@ -96,6 +96,7 @@ jobs:
           }
           void checked_bulk_probe(uint32_t va) {
               recomp_guest_fill_bytes(va, 0u, 28u);
+              recomp_guest_copy_bytes(va + 16u, va, 16u);
               (void)RECOMP_GUEST_WRITE16(va + 4u, 0x1234u);
           }
           EOF
