@@ -4,7 +4,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from patch_lifter_memory import patch_lifter_source, patch_liftlib_source
+from patch_lifter_memory import patch_lifter_source, patch_liftlib_source, patch_lift32_sse_source
 
 
 class PinnedLifterMemoryPatchTests(unittest.TestCase):
@@ -18,6 +18,17 @@ class PinnedLifterMemoryPatchTests(unittest.TestCase):
         cls.liftlib_path = REPO_ROOT / "vendor/upstream/tools/liftlib.py"
         cls.liftlib_original = cls.liftlib_path.read_text(encoding="utf-8")
         cls.liftlib_patched = patch_liftlib_source(cls.liftlib_original)
+        cls.sse_lifter_path = REPO_ROOT / "vendor/upstream/reference/pcrecomp/tools/lift/lift32_sse.py"
+        cls.sse_lifter_original = cls.sse_lifter_path.read_text(encoding="utf-8")
+        cls.sse_lifter_patched = patch_lift32_sse_source(cls.sse_lifter_original)
+
+    def test_sse_lifter_load_store_and_mxcsr_paths_use_checked_helpers(self):
+        self.assertIn("L._fmt_mem_blob_read(op.mem, 16)", self.sse_lifter_patched)
+        self.assertIn("L._fmt_mem_blob_write(d.mem, 16", self.sse_lifter_patched)
+        self.assertIn("L._fmt_mem_read", self.sse_lifter_patched)
+        self.assertIn("L._fmt_mem_write", self.sse_lifter_patched)
+        for token in ("MEM8(", "MEM16(", "MEM32(", "MEM64(", "xmm_ld(", "xmm_st("):
+            self.assertNotIn(token, self.sse_lifter_patched)
 
     def test_liftlib_special_paths_use_checked_memory_helpers(self):
         self.assertIn("RECOMP_GUEST_READ32(esp)", self.liftlib_patched)
