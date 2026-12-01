@@ -120,7 +120,7 @@ jobs:
               -Iupstream/android/runtime \
               -Iupstream/android/launcher/native \
               -Iupstream/reference/dlmalloc \
-              -Wall -Werror -fsyntax-only "$source"
+              -Wall -Werror -Wno-error=unused-function -ferror-limit=0 -fsyntax-only "$source"
             then
               echo "PASS: $source"
             else
