@@ -179,8 +179,8 @@ def patch_liftlib_source(source: str) -> str:
                 f"expected exactly one liftlib memory patch anchor, found {count}: {old[:100]!r}"
             )
         result = result.replace(old, new, 1)
-    bt_start = "        elif m in ('bt', 'bts', 'btr', 'btc'):\\n"
-    bt_end = "        # --- Setcc ---\\n"
+    bt_start = "        elif m in ('bt', 'bts', 'btr', 'btc'):\n"
+    bt_end = "        # --- Setcc ---\n"
     if result.count(bt_start) != 1 or result.count(bt_end) != 1:
         raise ValueError("pinned lifter BT/BTS/BTR/BTC block anchors changed")
     start = result.index(bt_start)
