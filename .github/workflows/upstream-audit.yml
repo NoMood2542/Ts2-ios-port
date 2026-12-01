@@ -126,7 +126,8 @@ jobs:
           for source in \
             upstream/android/host/core.c \
             upstream/android/host/threads.c \
-            upstream/android/host/guest_jmp.c
+            upstream/android/host/guest_jmp.c \
+            upstream/android/host/pe.c
           do
             echo "::group::Darwin syntax probe: $source"
             if xcrun --sdk iphoneos clang \
