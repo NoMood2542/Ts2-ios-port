@@ -16,6 +16,10 @@ class PinnedLifterMemoryPatchTests(unittest.TestCase):
         cls.original = cls.path.read_text(encoding="utf-8")
         cls.patched = patch_lifter_source(cls.original)
 
+    def test_pop_memory_destination_uses_checked_write_formatter(self):
+        self.assertIn("self._fmt_write(ops[0]", self.patched)
+        self.assertNotIn("POP32(esp, {self._fmt_read(ops[0])}", self.patched)
+
     def test_rep_movs_uses_checked_copy_helper(self):
         self.assertIn("recomp_guest_copy_bytes(edi, esi, _b)", self.patched)
         self.assertIn("recomp_guest_copy_bytes(edi - _b", self.patched)
