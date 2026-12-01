@@ -77,6 +77,26 @@ jobs:
           set -euo pipefail
           python3 tools/ios_source_inventory.py
 
+      - name: Compile iOS 16 ARM64 platform API probes
+        run: |
+          set -euo pipefail
+          python3 tools/ios_sdk_probe.py
+
+      - name: Record host memory page size
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import mmap, os
+          page = os.sysconf("SC_PAGE_SIZE")
+          print(f"MACOS_RUNNER_PAGE_SIZE={page}")
+          print(f"MACOS_RUNNER_PAGE_SHIFT={page.bit_length() - 1}")
+          assert page in (4096, 16384), f"Unexpected host page size: {page}"
+          with mmap.mmap(-1, page, access=mmap.ACCESS_WRITE) as region:
+              region[0:4] = b"TS2!"
+              assert region[0:4] == b"TS2!"
+          print("PASS: host mmap read/write smoke probe")
+          PY
+
       - name: Record toolchain
         run: |
           set -euo pipefail
