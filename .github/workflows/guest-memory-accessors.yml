@@ -104,6 +104,9 @@ jobs:
               (void)recomp_guest_bitop32(va + 48u, 3u, 1u);
               (void)RECOMP_GUEST_WRITE16(va + 4u, 0x1234u);
           }
+          void checked_blob_store_probe(uint32_t va, xmm_t value) {
+              recomp_guest_write_bytes(va, &value, 16u);
+          }
           void checked_stack_probe(void) {
               uint32_t _saved = esp;
               PUSH32(esp, 0x12345678u);
