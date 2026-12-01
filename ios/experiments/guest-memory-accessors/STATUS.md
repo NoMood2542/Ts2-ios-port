@@ -11,26 +11,27 @@ This branch is isolated from `main`. All upstream changes are applied only to an
 - Pinned upstream `memory.c` compiles for `arm64-apple-ios16.0` with the experimental checked scalar ABI.
 - The real upstream VM runtime executes on a macOS 15 runner with a measured 16 KiB host page. Native tests pass for 4 KiB guest-page cross-boundary access, permission denial, no partial write, 16-byte SIMD-sized reads/writes, 10-byte x87-sized reads/writes, bulk fill, and concurrent protection changes.
 - Runtime checked accesses hold `vm_lock` across guest-page metadata validation and the actual copy/fill. VM protection/free operations use the same lock.
-- The real pinned pcrecomp `Lifter` adapter emits checked scalar reads/writes, MMX memory reads/writes, XMM blob reads, PMOV byte reads, and checked fill/address-write expressions.
+- The real pinned pcrecomp `Lifter` adapter emits checked scalar reads/writes, MMX memory reads/writes, XMM blob reads, PMOV byte reads, and checked fill/address-write expressions. The ephemeral upstream `tools/liftlib.py` now installs this adapter before defining `CheckedLifter`, so formatter overrides are active in the actual lift pipeline.
 - The patched upstream SSE extension source passes integration tests with the actual pinned Lifter for XMM/PMOV/FNSTENV and the targeted FLDENV, FISTTP, MOVDDUP, PEXTRB, PINSRB and PINSRW memory paths.
+- The guarded pcrecomp lifter patch routes REP MOVS through a full-span checked overlap-safe copy, REP STOS through checked repeated fill, and non-REP MOVS/STOS/LODS plus CMPS/SCAS element accesses through checked scalar accessors. The runtime tests verify overlapping copy and repeated fill; the iOS syntax probe compiles copy/fill helper expressions.
 - iOS compile probes include scalar and byte-blob/fill helper expressions.
 
-Latest fully successful workflow including actual-Lifter SSE integration and native runtime SIMD/x87-sized checks:
-- Run: https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46646197541
-- Commit: `ee8c8e833caa65eb617e2021589222b9b1cb8a28`
+Latest fully successful workflow including guarded string/bulk emitter patch, runtime copy/fill tests, and the real liftlib adapter injection:
+- Run: https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46647449589
+- Commit: `5a5624f653024b7c3c53a353f21d9271095f0ead`
 
 ## Important limitations
 
 - The native macOS test overrides `VOID_GUEST_BASE` to `0x7000000000`, the address macOS selected for the reservation hint. The production ARM64 default is `0x2000000000`; macOS returned `0x7000000000` when asked for the production address. Exact guest-window reservation on Darwin/iOS remains unresolved and requires its own safe reservation design. The native test does not prove that production address reservation works on iOS.
 - The runtime experiment proves semantics only for operations routed through the checked ABI. It does not prove every generated guest-memory operation is instrumented.
-- Full lifted Sims 2 C corpus has not been regenerated and scanned. A source audit of the pinned lifter found numerous remaining direct-memory emitter families: computed-return stack reads; REP and non-REP MOVS/STOS/LODS; CMPS/SCAS; x87 FLD/FST/FSTP/FILD/FIST/FISTP and integer arithmetic sources; BT/BTS/BTR/BTC read-modify-write; indirect memory JMP; XLAT; SCASD; LES/LDS/LFS/LGS/LSS; FNSTCW/FLDCW; and additional scalar/special handlers. These are not yet proven to route through the checked ABI. See `LIFTER_MEMORY_BYPASS_AUDIT.md`.
+- Full lifted Sims 2 C corpus has not been regenerated and scanned. Remaining direct-memory emitter families include computed-return stack reads in `liftlib.py`; x87 FLD/FST/FSTP/FILD/FIST/FISTP and integer arithmetic sources; BT/BTS/BTR/BTC read-modify-write; indirect memory JMP; XLAT; LES/LDS/LFS/LGS/LSS; FNSTCW/FLDCW; and additional scalar/special handlers. These are not yet proven to route through the checked ABI. See `LIFTER_MEMORY_BYPASS_AUDIT.md`.
 - No performance benchmark has been run. The global VM mutex on each checked access may be too expensive.
 - The helpers are not merged into `main` and are not production-ready.
 
 ## Next gates
 
-1. Pass the expanded actual-Lifter special-instruction test and compile its emitted C expressions against the patched runtime.
-2. Inventory every memory-emission family in the pinned lifter, SSE extension, stack, string, x87, SIMD, bit-operation and bulk paths.
+1. Instrument remaining x87 memory forms, bit-test/modify, indirect memory control flow, segment loads, XLAT and control-word/status-word accesses.
+2. Compile emitted C from actual representative instructions for every patched family, not only hand-authored ABI fixtures.
 3. Regenerate a representative/full lifted Sims 2 corpus and fail closed on any uninstrumented direct guest-memory access.
 4. Test Darwin guest-window reservation safely at the production address (or redesign the address-space mapping model); do not infer iOS behavior from the macOS override.
 5. Benchmark checked access overhead and assess lock contention before considering production integration.
