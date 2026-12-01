@@ -80,6 +80,10 @@ class PinnedUpstreamContractTests(unittest.TestCase):
     def make_lifter(self):
         class PatchedLifter(CheckedMemoryFormatter, self.vendor_lifter):
             guest_memory_expr = "memory"
+            _patched_disp = None
+            _patched_imm = None
+            reloc = None
+            dos = False
         return PatchedLifter()
 
     def test_upstream_read_dispatch_uses_checked_adapter(self):
