@@ -177,18 +177,18 @@ shutil.copyfile(adapter_source, adapter_target)
 
 liftlib_path = root / "tools/liftlib.py"
 liftlib = liftlib_path.read_text(encoding="utf-8")
-liftlib_anchor = "from tools.lift.lift32 import Lifter\\n"
+liftlib_anchor = "from tools.lift.lift32 import Lifter\n"
 liftlib_install = (
     liftlib_anchor
     + "from ios_guest_memory_adapter import install_checked_memory_adapter\\n"
-    + "install_checked_memory_adapter(Lifter)\\n"
+    + "install_checked_memory_adapter(Lifter)\n"
 )
 if liftlib.count(liftlib_anchor) != 1:
     raise SystemExit("liftlib.py: expected exactly one pinned Lifter import")
 if "install_checked_memory_adapter(Lifter)" in liftlib:
     raise SystemExit("liftlib.py: checked Lifter adapter already installed")
 liftlib = liftlib.replace(liftlib_anchor, liftlib_install, 1)
-liftlib_path.write_text(liftlib, encoding="utf-8", newline="\\n")
+liftlib_path.write_text(liftlib, encoding="utf-8", newline="\n")
 changes.append("Install checked formatter adapter in the actual liftlib import path before CheckedLifter definition")
 
 # Add a scalar checked-access ABI to the ephemeral runtime. The helpers validate
