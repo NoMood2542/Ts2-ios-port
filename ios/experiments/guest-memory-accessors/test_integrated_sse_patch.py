@@ -3,7 +3,7 @@ import sys
 import unittest
 from pathlib import Path
 
-from capstone.x86 import X86_OP_MEM, X86_OP_REG, X86_REG_MM0, X86_REG_XMM0
+from capstone.x86 import X86_OP_IMM, X86_OP_MEM, X86_OP_REG, X86_REG_MM0, X86_REG_XMM0
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO_ROOT / "vendor/pcrecomp/tools/lift"))
