@@ -53,6 +53,16 @@
 
 **Phase 2 — Darwin host portability gates.** The real `memory.c`, `core.c`, and `guest_jmp.c` units pass syntax compilation. `threads.c` remains broken for the specific platform reasons above. No full engine build, IPA, or device launch is claimed.
 
+## Memory semantics audit — after Run #14
+
+- Reviewed pinned upstream `android/host/memory.c` at `3bebe11e1067af564a3e43e3b943a6a8ed82413b`; no source changes made.
+- `GUEST_PAGE` is 4 KiB; reservation/allocation granularity is 64 KiB. The Darwin host probe reports 16 KiB.
+- `host_page_protection()` combines four 4 KiB guest-page protections into one 16 KiB host protection. Its source comment explicitly calls this a shortcut: metadata remains exact, but enforcing subpage faults requires checked guest memory accesses.
+- `range_access()`, `void_vm_readable()`, and `void_vm_writable()` check per-guest-page metadata, but this audit has not established that every lifted guest load/store is routed through those checks. Direct host-pointer access would bypass them.
+- `void_vm_protect()` updates per-page metadata after changing the coalesced host protection; mixed 4 KiB protection states inside one 16 KiB host page are therefore not enforced by hardware alone.
+- This is a **runtime correctness blocker**, not a syntax/build failure. Do not claim the port is memory-safe or playable until lifted access paths and fault handling are audited and a deterministic subpage-protection test passes on a 16 KiB host.
+- Apple documents 16 KiB virtual-memory pages on modern devices; see Apple's [memory guidance](https://developer.apple.com/library/archive/documentation/Performance/Conceptual/ManagingMemory/Articles/AboutMemory.html) and [WWDC22 game-memory session](https://developer.apple.com/videos/play/wwdc2022/10106/). The exact page size must still be measured on target devices.
+
 ## Run #14 result — 1 December 2026
 
 - Workflow [#46634679811](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46634679811) completed **successfully** on commit `a6c636efb470308e6648538c4fdd924eaaa0c1aa`.
