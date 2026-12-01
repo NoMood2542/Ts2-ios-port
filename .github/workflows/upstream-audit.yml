@@ -1,0 +1,93 @@
+name: Upstream source audit
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    # macos-15 is an Apple Silicon hosted runner. Private-repository Actions
+    # usage consumes the account's included minutes and may incur charges.
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Checkout port workspace
+        uses: actions/checkout@v4
+
+      - name: Checkout pinned upstream source
+        env:
+          UPSTREAM_SHA: 3bebe11e1067af564a3e43e3b943a6a8ed82413b
+        run: |
+          set -euo pipefail
+          git init upstream
+          git -C upstream remote add origin https://github.com/phys-winner/pc_decomp_ts2.git
+          git -C upstream fetch --depth 1 origin "$UPSTREAM_SHA"
+          git -C upstream checkout --detach FETCH_HEAD
+          test "$(git -C upstream rev-parse HEAD)" = "$UPSTREAM_SHA"
+
+      - name: Initialize pinned submodules
+        run: |
+          set -euo pipefail
+          git -C upstream submodule update --init --recursive
+
+      - name: Audit source layout and build entry points
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import json, subprocess
+
+          root = Path("upstream")
+          expected = [
+              "android", "config", "patches", "reference",
+              "research", "tools", "dependencies.json",
+              "tools/lift_sims2.py", "tools/build_android.py",
+              "tools/build_desktop.py", "tools/prepare_dependencies.py",
+          ]
+          print("UPSTREAM_COMMIT=" + subprocess.check_output(
+              ["git", "-C", str(root), "rev-parse", "HEAD"], text=True
+          ).strip())
+          print("\nEXPECTED PATH AUDIT")
+          missing = []
+          for item in expected:
+              exists = (root / item).exists()
+              print(("OK      " if exists else "MISSING ") + item)
+              if not exists:
+                  missing.append(item)
+
+          print("\nTOP-LEVEL ENTRIES")
+          for item in sorted(root.iterdir()):
+              print(item.name + ("/" if item.is_dir() else ""))
+
+          print("\nSUBMODULE STATUS")
+          status = subprocess.check_output(
+              ["git", "-C", str(root), "submodule", "status", "--recursive"],
+              text=True
+          )
+          print(status or "(no submodules reported)")
+
+          if missing:
+              raise SystemExit("Required upstream paths are missing: " + ", ".join(missing))
+          PY
+
+      - name: Record toolchain
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          clang --version
+
+      - name: Upload audit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sims2-ios-upstream-audit
+          path: |
+            upstream/.gitmodules
+            upstream/dependencies.json
+            upstream/requirements.txt
+            upstream/port.example.json
+          if-no-files-found: warn
+          retention-days: 14
