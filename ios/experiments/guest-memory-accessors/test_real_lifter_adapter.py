@@ -3,11 +3,11 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-PCRECOMP = REPO_ROOT / "vendor/upstream/reference/pcrecomp"
-sys.path.insert(0, str(PCRECOMP / "tools/lift"))
+UPSTREAM = REPO_ROOT / "vendor/upstream"
+sys.path.insert(0, str(UPSTREAM))
 
 from capstone.x86 import X86_OP_MEM, X86_OP_REG, X86_REG_MM0
-from lift32 import Lifter
+from tools.ios_guest_pcrecomp.lift32 import Lifter
 from lifter_adapter import install_checked_memory_adapter
 
 
