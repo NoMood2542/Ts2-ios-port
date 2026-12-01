@@ -1,0 +1,81 @@
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from ios_memory_codegen import Access, copy_stmt, fill_stmt, read_expr, write_expr
+from formatter_adapter import CheckedMemoryFormatter
+
+
+class FakeLifter(CheckedMemoryFormatter):
+    def _fmt_mem_addr(self, mem):
+        return f"({mem})"
+
+
+class FormatterAdapterTests(unittest.TestCase):
+    def setUp(self):
+        self.lifter = FakeLifter()
+
+    def test_read_adapter_returns_rvalue_expression(self):
+        out = self.lifter._fmt_mem_read("effective_address()", 4)
+        self.assertIn("guest_read_bytes", out)
+        self.assertEqual(out.count("effective_address()"), 1)
+
+    def test_write_adapter_returns_assignment_compatible_expression(self):
+        out = self.lifter._fmt_mem_write("effective_address()", 4, "next_value()")
+        self.assertTrue(out.startswith("({"))
+        self.assertTrue(out.endswith("})"))
+        self.assertEqual(out.count("effective_address()"), 1)
+        self.assertEqual(out.count("next_value()"), 1)
+        self.assertIn("guest_write_bytes", out)
+
+    def test_unknown_width_fails_closed(self):
+        with self.assertRaisesRegex(ValueError, "unsupported operand width"):
+            self.lifter._fmt_mem_read("ea", 3)
+        with self.assertRaisesRegex(ValueError, "unsupported operand width"):
+            self.lifter._fmt_mem_write("ea", 10, "value")
+
+    def test_assignment_expression_yields_stored_value(self):
+        out = self.lifter._fmt_mem_write("ea", 2, "rhs")
+        self.assertIn("uint16_t _gm_write_value = (uint16_t)(rhs)", out)
+        self.assertTrue(out.endswith("_gm_write_value; })"))
+
+    def test_generated_expressions_compile(self):
+        clang = shutil.which("clang")
+        if not clang:
+            self.skipTest("clang is unavailable")
+        read = read_expr(Access("va", 4, "uint32_t", "memory"))
+        write = write_expr(Access("va", 4, "uint32_t", "memory"), "value")
+        copy = copy_stmt("memory", "dst", "src", "length")
+        fill = fill_stmt("memory", "dst", "byte", "length")
+        source = f"""
+#include <stdint.h>
+#include <stddef.h>
+typedef struct guest_memory guest_memory;
+int guest_read_bytes(guest_memory *, uint64_t, void *, size_t);
+int guest_write_bytes(guest_memory *, uint64_t, const void *, size_t);
+int guest_copy_bytes(guest_memory *, uint64_t, uint64_t, size_t);
+int guest_fill_bytes(guest_memory *, uint64_t, uint8_t, size_t);
+__attribute__((noreturn)) void void_guest_memory_fault(uint64_t, size_t, int);
+guest_memory *memory;
+uint32_t test_read(uint32_t va) {{ return {read}; }}
+uint32_t test_write(uint32_t va, uint32_t value) {{ return {write}; }}
+void test_bulk(uint32_t dst, uint32_t src, uint8_t byte, size_t length) {{
+    {copy};
+    {fill};
+}}
+"""
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "generated_fixture.c"
+            path.write_text(source)
+            result = subprocess.run(
+                [clang, "-std=gnu11", "-Wall", "-Wextra", "-Werror",
+                 "-fsyntax-only", str(path)],
+                capture_output=True, text=True,
+            )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
