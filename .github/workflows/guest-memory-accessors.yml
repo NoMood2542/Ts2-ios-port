@@ -58,6 +58,8 @@ jobs:
         run: python3 ios/experiments/guest-memory-accessors/inspect_upstream_formatter.py vendor/upstream vendor/pcrecomp
       - name: Apply complete ephemeral upstream patch pipeline
         run: python3 tools/ios_patch_upstream.py vendor/upstream
+      - name: Audit remaining direct guest-memory emitter paths
+        run: python3 ios/experiments/guest-memory-accessors/scan_patched_memory_emitters.py vendor/upstream
       - name: Compile patched runtime and real generated scalar access expressions
         run: |
           set -euo pipefail
