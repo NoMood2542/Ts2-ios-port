@@ -97,6 +97,10 @@ int main(void)
         fputs("checked overlapping copy did not preserve memmove semantics\\n", stderr);
         return 14;
     }
+    recomp_guest_fill_repeat(guest_base + 6100u, 0xA1B2u, 2u, 4u);
+    uint16_t repeated_words[4];
+    recomp_guest_read_bytes(guest_base + 6100u, repeated_words, sizeof repeated_words);
+    for (unsigned i = 0; i < 4; ++i) if (repeated_words[i] != 0xA1B2u) return 15;
     recomp_guest_fill_bytes(guest_base + 6000u, 0x5Au, 28u);
     uint8_t env[28];
     recomp_guest_read_bytes(guest_base + 6000u, env, sizeof env);
