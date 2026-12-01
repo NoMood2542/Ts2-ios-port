@@ -25,3 +25,7 @@ jobs:
             -o /tmp/test_guest_accessors
       - name: Run semantic tests
         run: /tmp/test_guest_accessors
+      - name: Test generated-code emission forms
+        run: |
+          cd ios/experiments/guest-memory-accessors
+          python3 -m unittest -v test_codegen.py
