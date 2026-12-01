@@ -8,7 +8,7 @@
 _Static_assert(sizeof(void *) == 8, "iOS target must be 64-bit");
 _Static_assert(sizeof(uintptr_t) == 8, "uintptr_t must be 64-bit");
 
-static uintptr_t read_fault_pc(const ucontext_t *ctx) {
+uintptr_t read_fault_pc(const ucontext_t *ctx) {
     return (uintptr_t)ctx->uc_mcontext->__ss.__pc;
 }
 
@@ -19,5 +19,5 @@ int ios_darwin_memory_api_probe(void) {
     if (p == MAP_FAILED) return -1;
     if (mprotect(p, (size_t)page, PROT_READ) != 0) return -2;
     munmap(p, (size_t)page);
-    return (int)page + (int)(read_fault_pc == 0);
+    return (int)page + (int)read_fault_pc((const ucontext_t *)0);
 }
