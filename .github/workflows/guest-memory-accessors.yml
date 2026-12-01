@@ -84,6 +84,20 @@ jobs:
               (void)RECOMP_GUEST_WRITE64(va + 7u, d);
               return c;
           }
+          xmm_t checked_blob_probe(uint32_t va) {
+              return ({ xmm_t _gm_blob_value;
+                  recomp_guest_read_bytes(va, &_gm_blob_value, 16u);
+                  _gm_blob_value; });
+          }
+          void checked_pmov_probe(uint32_t va) {
+              ({ uint8_t _gm_bytes_read_data[16] = {0};
+                 recomp_guest_read_bytes(va, _gm_bytes_read_data, 4u);
+                 (void)_gm_bytes_read_data[0]; });
+          }
+          void checked_bulk_probe(uint32_t va) {
+              recomp_guest_fill_bytes(va, 0u, 28u);
+              (void)RECOMP_GUEST_WRITE16(va + 4u, 0x1234u);
+          }
           EOF
           xcrun --sdk iphoneos clang -target arm64-apple-ios16.0 -isysroot "$SDK" \
             -ffixed-x18 -Wall -Werror -Wno-error=unused-function -fsyntax-only \
