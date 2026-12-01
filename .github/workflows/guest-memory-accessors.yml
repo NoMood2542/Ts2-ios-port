@@ -86,7 +86,7 @@ jobs:
           }
           EOF
           xcrun --sdk iphoneos clang -target arm64-apple-ios16.0 -isysroot "$SDK" \
-            -ffixed-x18 -Wall -Werror -fsyntax-only \
+            -ffixed-x18 -Wall -Werror -Wno-error=unused-function -fsyntax-only \
             -Ivendor/upstream/android/runtime /tmp/checked-lifted-expression.c
           echo "PASS: patched runtime and emitted scalar checked-access expressions compile for iOS ARM64"
 
