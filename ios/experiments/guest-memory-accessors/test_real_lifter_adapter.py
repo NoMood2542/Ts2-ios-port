@@ -71,7 +71,7 @@ class RealLifterAdapterTests(unittest.TestCase):
         )
         self.assertEqual(
             lifter._fmt_mem_write_at("(_e + 4u)", 2, "value"),
-            "RECOMP_GUEST_WRITE16((uint32_t)((_e + 4u)), value)"
+            "RECOMP_GUEST_WRITE16((uint32_t)((_e + 4u)), value);"
         )
 
     def test_unsupported_width_fails_closed(self):
