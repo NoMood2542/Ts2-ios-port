@@ -5,7 +5,7 @@ typedef struct {
     uintptr_t value;
 } probe_entry;
 
-__attribute__((used, section("__DATA,__void_shims"), aligned(8)))
+__attribute__((used, section("__DATA,__void_shims,regular,no_dead_strip"), aligned(8)))
 static const probe_entry probe_record = { 0x545332u };
 
 /* ld64 synthesizes these bounds for a Mach-O segment/section pair. */
