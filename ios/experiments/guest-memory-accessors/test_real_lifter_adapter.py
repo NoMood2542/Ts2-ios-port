@@ -67,7 +67,7 @@ class RealLifterAdapterTests(unittest.TestCase):
         lifter = Lifter()
         self.assertEqual(
             lifter._fmt_mem_fill_at("_e", "0", 28),
-            "recomp_guest_fill_bytes((uint32_t)(_e), (uint8_t)(0), 28u);"
+            "recomp_guest_fill_bytes((uint32_t)(_e), (uint8_t)(0), 28u)"
         )
         self.assertEqual(
             lifter._fmt_mem_write_at("(_e + 4u)", 2, "value"),
