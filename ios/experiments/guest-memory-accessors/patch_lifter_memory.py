@@ -179,6 +179,43 @@ def patch_liftlib_source(source: str) -> str:
                 f"expected exactly one liftlib memory patch anchor, found {count}: {old[:100]!r}"
             )
         result = result.replace(old, new, 1)
+    bt_start = "        elif m in ('bt', 'bts', 'btr', 'btc'):\\n"
+    bt_end = "        # --- Setcc ---\\n"
+    if result.count(bt_start) != 1 or result.count(bt_end) != 1:
+        raise ValueError("pinned lifter BT/BTS/BTR/BTC block anchors changed")
+    start = result.index(bt_start)
+    end = result.index(bt_end, start)
+    checked_bt_block = """        elif m in ('bt', 'bts', 'btr', 'btc'):
+            if len(ops) == 2:
+                if ops[0].type == X86_OP_MEM:
+                    if ops[1].type == X86_OP_REG:
+                        off = self._fmt_read(ops[1])
+                        base = self._fmt_mem_addr(ops[0].mem)
+                        addr = f"(({base}) + (uint32_t)(((int32_t)({off}) >> 5) * 4))"
+                    else:
+                        addr = self._fmt_mem_addr(ops[0].mem)
+                    idx = f"(({self._fmt_read(ops[1])}) & 31)"
+                    if m == 'bt':
+                        a = f"RECOMP_GUEST_READ32({addr})"
+                        lines.append(self._flag_capture(a, idx))
+                    else:
+                        operation = {'bts': 1, 'btr': 2, 'btc': 3}[m]
+                        lines.append(
+                            f"{{ uint32_t _bt_old = recomp_guest_bitop32("
+                            f"(uint32_t)({addr}), (uint32_t)({idx}), {operation}u); "
+                            f"{self._flag_capture('_bt_old', idx)} }}"
+                        )
+                else:
+                    a = self._fmt_read(ops[0])
+                    idx = f"(({self._fmt_read(ops[1])}) & 31)"
+                    lines.append(self._flag_capture(a, idx))
+                    if m != 'bt':
+                        operation = {'bts': '|', 'btr': '& ~', 'btc': '^'}[m]
+                        lines.append(f"{self._fmt_write(ops[0], f'_flag_a {operation} (1u << _flag_b)')}; {comment}")
+                self._flag_state = ('bt', "_flag_a, _flag_b")
+
+"""
+    result = result[:start] + checked_bt_block + result[end:]
     return result
 
 
