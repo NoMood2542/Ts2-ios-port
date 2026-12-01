@@ -16,6 +16,7 @@ def install_checked_memory_adapter(lifter_class):
     original_write = lifter_class._fmt_mem_write
     original_mm_read = lifter_class._mm_read
     original_mm_write = lifter_class._mm_write
+    original_fpu_src = lifter_class._fmt_fpu_src
 
     def checked_read(self, mem, size):
         address = self._fmt_mem_addr(mem)
@@ -96,9 +97,7 @@ def install_checked_memory_adapter(lifter_class):
             if op.size in (4, 8):
                 return self._fmt_mem_float_read(op.mem, op.size)
             return f"(double)RECOMP_GUEST_READ32({self._fmt_mem_addr(op.mem)})"
-        if getattr(op, "type", None) == 1:
-            return f"_st[{op.reg - 35}]"
-        return "_st[1]"
+        return original_fpu_src(self, ops)
 
     def checked_fill_at(self, address, byte_value, size):
         size = int(size)
