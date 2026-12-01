@@ -22,6 +22,11 @@ class PinnedLifterMemoryPatchTests(unittest.TestCase):
         cls.sse_lifter_original = cls.sse_lifter_path.read_text(encoding="utf-8")
         cls.sse_lifter_patched = patch_lift32_sse_source(cls.sse_lifter_original)
 
+    def test_all_patched_python_sources_are_syntactically_valid(self):
+        compile(self.patched, str(self.path), "exec")
+        compile(self.liftlib_patched, str(self.liftlib_path), "exec")
+        compile(self.sse_lifter_patched, str(self.sse_lifter_path), "exec")
+
     def test_sse_lifter_load_store_and_mxcsr_paths_use_checked_helpers(self):
         self.assertIn("L._fmt_mem_blob_read(op.mem, 16)", self.sse_lifter_patched)
         self.assertIn("L._fmt_mem_blob_write(d.mem, 16", self.sse_lifter_patched)
