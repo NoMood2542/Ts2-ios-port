@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from ios_memory_codegen import (Access, copy_stmt, fill_stmt, read_expr, write_expr,
-                                read_x87_80_expr, write_x87_80_stmt, write_blob_stmt)
+                                read_x87_80_expr, write_x87_80_stmt, write_blob_stmt,\n                                read_bytes_expr)
 from formatter_adapter import CheckedMemoryFormatter
 
 
@@ -59,6 +59,27 @@ class FormatterAdapterTests(unittest.TestCase):
         self.assertEqual(out.count("next_xmm()"), 1)
         self.assertIn("&_gm_blob_write_value, 16u", out)
 
+    def test_sse_blob_read_is_exact_sixteen_bytes(self):
+        out = self.lifter._fmt_mem_blob_read("effective_address()", 16)
+        self.assertIn("guest_read_bytes", out)
+        self.assertIn("_gm_read_value", out)
+        self.assertIn("16u", out)
+        self.assertEqual(out.count("effective_address()"), 1)
+
+    def test_sse_byte_span_read_uses_exact_requested_width(self):
+        out = self.lifter._fmt_mem_bytes_read(
+            "effective_address()", 8, "consume_bytes(_gm_bytes_read_data)"
+        )
+        self.assertIn("uint8_t _gm_bytes_read_data[8]", out)
+        self.assertIn("8u", out)
+        self.assertEqual(out.count("effective_address()"), 1)
+
+    def test_sse_fill_is_checked(self):
+        out = self.lifter._fmt_mem_fill("effective_address()", "0", "28")
+        self.assertIn("guest_fill_bytes", out)
+        self.assertIn("28", out)
+        self.assertEqual(out.count("effective_address()"), 1)
+
     def test_generated_expressions_compile(self):
         clang = shutil.which("clang")
         if not clang:
@@ -70,6 +91,9 @@ class FormatterAdapterTests(unittest.TestCase):
         x87_read = read_x87_80_expr("va", "memory")
         x87_write = write_x87_80_stmt("va", "value", "memory")
         xmm_write = write_blob_stmt(Access("va", 16, "xmm_t", "memory"), "xmm_value")
+        xmm_read = read_expr(Access("va", 16, "xmm_t", "memory"))
+        byte_read = read_bytes_expr("va", 8, "consume_bytes(_gm_bytes_read_data)", "memory")
+        bulk_fill = fill_stmt("memory", "va", "0", "28")
         source = f"""
 #include <stdint.h>
 #include <stddef.h>
@@ -81,13 +105,13 @@ int guest_copy_bytes(guest_memory *, uint64_t, uint64_t, size_t);
 int guest_fill_bytes(guest_memory *, uint64_t, uint8_t, size_t);
 __attribute__((noreturn)) void void_guest_memory_fault(uint64_t, size_t, int);
 double fp_ld80(const uint8_t *);
-void fp_st80(uint8_t *, double);
+void fp_st80(uint8_t *, double);\nvoid consume_bytes(const uint8_t *);
 guest_memory *memory;
 uint32_t test_read(uint32_t va) {{ return {read}; }}
 uint32_t test_write(uint32_t va, uint32_t value) {{ return {write}; }}
 double test_x87_read(uint32_t va) {{ return {x87_read}; }}
 void test_x87_write(uint32_t va, double value) {{ {x87_write}; }}
-void test_xmm_write(uint32_t va, xmm_t xmm_value) {{ {xmm_write}; }}
+void test_xmm_write(uint32_t va, xmm_t xmm_value) {{ {xmm_write}; }}\nxmm_t test_xmm_read(uint32_t va) {{ return {xmm_read}; }}\nvoid test_bytes_read(uint32_t va) {{ (void){byte_read}; }}\nvoid test_fill(uint32_t va) {{ {bulk_fill}; }}
 void test_bulk(uint32_t dst, uint32_t src, uint8_t byte, size_t length) {{
     {copy};
     {fill};
