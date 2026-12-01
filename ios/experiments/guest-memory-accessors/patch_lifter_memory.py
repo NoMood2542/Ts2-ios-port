@@ -82,11 +82,13 @@ REPLACEMENTS = (
     ),
     (
         'lines.append(f"MEM16({addr}) = (int16_t)fp_to_int({src}); {comment}")',
-        'lines.append(f"{self._fmt_mem_write(ops[0].mem, 2, f\'(int16_t)fp_to_int({src})\')}; {comment}")',
+        '''value = f"(int16_t)fp_to_int({src})"
+                        lines.append(f"{self._fmt_mem_write(ops[0].mem, 2, value)}; {comment}")''',
     ),
     (
         'lines.append(f"MEM32({addr}) = (uint32_t)(int32_t)fp_to_int({src}); {comment}")',
-        'lines.append(f"{self._fmt_mem_write(ops[0].mem, 4, f\'(uint32_t)(int32_t)fp_to_int({src})\')}; {comment}")',
+        '''value = f"(uint32_t)(int32_t)fp_to_int({src})"
+                        lines.append(f"{self._fmt_mem_write(ops[0].mem, 4, value)}; {comment}")''',
     ),
     (
         'f"MEM64({addr}) = (uint64_t)_q; }} {comment}")',
@@ -100,7 +102,8 @@ REPLACEMENTS = (
     ),
     (
         'lines.append(f"MEM16({addr}) = (uint16_t){sw}; {comment}")',
-        'lines.append(f"{self._fmt_mem_write(ops[0].mem, 2, f\'(uint16_t){sw}\')}; {comment}")',
+        '''value = f"(uint16_t){sw}"
+                        lines.append(f"{self._fmt_mem_write(ops[0].mem, 2, value)}; {comment}")''',
     ),
     (
         'lines.append(f"SET_LO8(eax, MEM8(ebx + LO8(eax))); {comment}")',
