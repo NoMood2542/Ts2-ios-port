@@ -69,6 +69,9 @@ def patch_sse_source(source: str) -> str:
         raise ValueError("raw xmm_ld memory operand path remains")
     if "memcpy(_b, (const void *)ADDR(" in result:
         raise ValueError("raw PMOV memory copy path remains")
+    for token in ("MEM8(", "MEM16(", "MEM32(", "MEM64(", "memset((void *)ADDR("):
+        if token in result:
+            raise ValueError(f"unadapted direct guest-memory path remains: {token}")
     return result
 
 
