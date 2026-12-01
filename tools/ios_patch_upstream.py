@@ -212,6 +212,7 @@ void recomp_guest_read_bytes(uint32_t, void *, uint32_t);
 void recomp_guest_write_bytes(uint32_t, const void *, uint32_t);
 void recomp_guest_fill_bytes(uint32_t, uint8_t, uint32_t);
 void recomp_guest_copy_bytes(uint32_t, uint32_t, uint32_t);
+void recomp_guest_fill_repeat(uint32_t, uint32_t, uint32_t, uint32_t);
 #define RECOMP_GUEST_READ8(a)  recomp_guest_read8((uint32_t)(a))
 #define RECOMP_GUEST_READ16(a) recomp_guest_read16((uint32_t)(a))
 #define RECOMP_GUEST_READ32(a) recomp_guest_read32((uint32_t)(a))
@@ -259,6 +260,28 @@ void recomp_guest_copy_bytes(uint32_t dst, uint32_t src, uint32_t width) {
     if (ok) memmove(GPTR(dst), GPTR(src), width);
     pthread_mutex_unlock(&vm_lock);
     if (!ok) void_lift_trap(dst, "guest copy protection");
+}
+void recomp_guest_fill_repeat(uint32_t a, uint32_t value, uint32_t elem_size, uint32_t count) {
+    if (elem_size != 1u && elem_size != 2u && elem_size != 4u) {
+        void_lift_trap(a, "guest repeated fill width");
+        return;
+    }
+    uint64_t total = (uint64_t)elem_size * count;
+    if (total > UINT32_MAX) {
+        void_lift_trap(a, "guest repeated fill overflow");
+        return;
+    }
+    uint8_t pattern[4];
+    memcpy(pattern, &value, elem_size);
+    pthread_mutex_lock(&vm_lock);
+    int ok = range_access(a, (uint32_t)total, 1);
+    if (ok) {
+        uint8_t *dst = GPTR(a);
+        for (uint32_t i = 0; i < count; ++i)
+            memcpy(dst + (size_t)i * elem_size, pattern, elem_size);
+    }
+    pthread_mutex_unlock(&vm_lock);
+    if (!ok) void_lift_trap(a, "guest repeated fill protection");
 }
 uint8_t recomp_guest_read8(uint32_t a) {
     uint8_t v = 0; recomp_guest_read_bytes(a, &v, sizeof v); return v;
