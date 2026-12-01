@@ -182,6 +182,9 @@ uint8_t recomp_guest_write8(uint32_t, uint8_t);
 uint16_t recomp_guest_write16(uint32_t, uint16_t);
 uint32_t recomp_guest_write32(uint32_t, uint32_t);
 uint64_t recomp_guest_write64(uint32_t, uint64_t);
+void recomp_guest_read_bytes(uint32_t, void *, uint32_t);
+void recomp_guest_write_bytes(uint32_t, const void *, uint32_t);
+void recomp_guest_fill_bytes(uint32_t, uint8_t, uint32_t);
 #define RECOMP_GUEST_READ8(a)  recomp_guest_read8((uint32_t)(a))
 #define RECOMP_GUEST_READ16(a) recomp_guest_read16((uint32_t)(a))
 #define RECOMP_GUEST_READ32(a) recomp_guest_read32((uint32_t)(a))
@@ -193,27 +196,35 @@ uint64_t recomp_guest_write64(uint32_t, uint64_t);
 
 """
 types = types.replace(types_anchor, checked_macros + types_anchor, 1)
-runtime_types.write_text(types, encoding="utf-8", newline="\n")
+runtime_types.write_text(types, encoding="utf-8", newline="\\n")
 
 runtime_impl = """
-/* Experimental checked scalar accessors. Hold vm_lock across metadata
+/* Experimental checked guest-memory accessors. Hold vm_lock across metadata
  * validation and the actual copy so VM protect/free operations cannot race.
  * Release the lock before trapping: fatal diagnostics may inspect VM state. */
-static int recomp_guest_read_bytes(uint32_t a, void *out, uint32_t width) {
+void recomp_guest_read_bytes(uint32_t a, void *out, uint32_t width) {
     pthread_mutex_lock(&vm_lock);
     int ok = range_access(a, width, 0);
     if (ok) memcpy(out, GPTR(a), width);
     pthread_mutex_unlock(&vm_lock);
-    if (!ok) void_lift_trap(a, "guest read protection");
-    return ok;
+    if (!ok) {
+        if (out && width) memset(out, 0, width);
+        void_lift_trap(a, "guest read protection");
+    }
 }
-static int recomp_guest_write_bytes(uint32_t a, const void *in, uint32_t width) {
+void recomp_guest_write_bytes(uint32_t a, const void *in, uint32_t width) {
     pthread_mutex_lock(&vm_lock);
     int ok = range_access(a, width, 1);
     if (ok) memcpy(GPTR(a), in, width);
     pthread_mutex_unlock(&vm_lock);
     if (!ok) void_lift_trap(a, "guest write protection");
-    return ok;
+}
+void recomp_guest_fill_bytes(uint32_t a, uint8_t value, uint32_t width) {
+    pthread_mutex_lock(&vm_lock);
+    int ok = range_access(a, width, 1);
+    if (ok) memset(GPTR(a), value, width);
+    pthread_mutex_unlock(&vm_lock);
+    if (!ok) void_lift_trap(a, "guest fill protection");
 }
 uint8_t recomp_guest_read8(uint32_t a) {
     uint8_t v = 0; recomp_guest_read_bytes(a, &v, sizeof v); return v;
@@ -240,6 +251,11 @@ uint64_t recomp_guest_write64(uint32_t a, uint64_t v) {
     recomp_guest_write_bytes(a, &v, sizeof v); return v;
 }
 """
+if "uint8_t recomp_guest_read8(uint32_t a)" in source:
+    raise SystemExit("memory.c: checked accessor implementation already present")
+source += "\\n" + runtime_impl
+changes.append("Add synchronized checked scalar, blob, and fill guest-memory accessors to ephemeral runtime")
+
 if "uint8_t recomp_guest_read8(uint32_t a)" in source:
     raise SystemExit("memory.c: checked accessor implementation already present")
 source += "\n" + runtime_impl
