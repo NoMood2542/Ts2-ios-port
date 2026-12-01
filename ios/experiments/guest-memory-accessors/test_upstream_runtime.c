@@ -4,6 +4,7 @@
 #include <setjmp.h>
 #include <stdarg.h>
 #include <stdint.h>
+#include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -15,6 +16,7 @@ extern uint8_t recomp_guest_write8(uint32_t, uint8_t);
 extern uint16_t recomp_guest_write16(uint32_t, uint16_t);
 extern uint32_t recomp_guest_write32(uint32_t, uint32_t);
 extern uint64_t recomp_guest_write64(uint32_t, uint64_t);
+extern uint32_t recomp_guest_bitop32(uint32_t, uint32_t, uint32_t);
 
 static _Thread_local jmp_buf *active_trap;
 
@@ -97,6 +99,21 @@ int main(void)
         fputs("checked overlapping copy did not preserve memmove semantics\\n", stderr);
         return 14;
     }
+    /* Atomic checked BT/BTS/BTR/BTC semantics and read-only permission. */
+    if (recomp_guest_write32(guest_base + 8000u, 0x10u) != 0x10u) return 16;
+    if (recomp_guest_bitop32(guest_base + 8000u, 4u, 0u) != 0x10u) return 17; /* BT */
+    if (recomp_guest_bitop32(guest_base + 8000u, 4u, 1u) != 0x10u) return 18; /* BTS */
+    if (recomp_guest_read32(guest_base + 8000u) != 0x10u) return 19;
+    if (recomp_guest_bitop32(guest_base + 8000u, 4u, 2u) != 0x10u) return 20; /* BTR */
+    if (recomp_guest_read32(guest_base + 8000u) != 0u) return 21;
+    if (recomp_guest_bitop32(guest_base + 8000u, 4u, 3u) != 0u) return 22; /* BTC */
+    if (recomp_guest_read32(guest_base + 8000u) != 0x10u) return 23;
+    if (!void_vm_protect(guest_base + 8192u, 4096u, 0x02u, NULL)) return 24;
+    if (recomp_guest_bitop32(guest_base + 8192u, 0u, 0u) != 0u) return 25;
+    EXPECT_TRAP((void)recomp_guest_bitop32(guest_base + 8192u, 0u, 1u));
+    if (recomp_guest_read32(guest_base + 8192u) != 0u) return 26;
+    if (!void_vm_protect(guest_base + 8192u, 4096u, 0x04u, NULL)) return 27;
+
     recomp_guest_fill_repeat(guest_base + 6100u, 0xA1B2u, 2u, 4u);
     uint16_t repeated_words[4];
     recomp_guest_read_bytes(guest_base + 6100u, repeated_words, sizeof repeated_words);
