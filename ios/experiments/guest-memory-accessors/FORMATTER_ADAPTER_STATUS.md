@@ -2,7 +2,8 @@
 
 ## Verified in isolated CI
 
-Latest run: https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46638796896
+Latest run: https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46639610820
+Formatter baseline run: https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46638796896
 Earlier formatter integration run: https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46638289098
 
 Pinned vendor source:
@@ -24,11 +25,20 @@ vendor formatter's expression contract:
   buffers and call the existing `fp_ld80` / `fp_st80` conversion routines.
 - A 16-byte aggregate store emitter now supports SIMD-shaped values without
   invalid C struct casts; the CI fixture compiles this generated form.
+- Added checked 16-byte aggregate reads, fixed-width byte-span reads and bulk
+  fills to the formatter adapter.
+- A guarded patcher now adapts two actual pinned `tools/sse_ext.py` paths:
+  memory-source XMM operands use a checked 16-byte read, and PMOV memory
+  operands use a checked read of the exact computed byte width.
+- CI checks the patched upstream `lift_ext()` output for `paddb xmm, [mem]`
+  and `pmovzxbd xmm, [mem]`, with Capstone 5.0.6, against upstream commit
+  `3bebe11e1067af564a3e43e3b943a6a8ed82413b`.
 
 CI tests the adapter through the actual pinned vendor method bodies extracted
 from `tools/lift/lift32.py`, compiles representative generated C fragments
-(including 10-byte x87 operations) with Clang, and runs the byte-array
-semantic tests with ASan/UBSan.
+(including 10-byte x87 and 16-byte SIMD operations) with Clang, executes the
+patched upstream SSE lifter on representative operands, and runs the
+byte-array semantic tests with ASan/UBSan.
 
 ## Remaining direct-memory paths — not covered
 
@@ -41,8 +51,9 @@ helpers:
   `MEMSET32`; non-REP MOVS/STOS/LODS and CMPS/SCAS have direct memory paths.
 - x87 in `tools/lift/lift32.py`: FLD/FST/FSTP and FPU integer forms use
   raw `ADDR` pointers, `fp_ld80`, and `fp_st80` in addition to MEM*.
-- SSE in `tools/sse_ext.py`: `xmm_ld`, raw `memcpy(ADDR(...))`, FPU
-  environment `memset`, and several direct MEM* special cases.
+- Remaining SSE in `tools/sse_ext.py`: FPU environment `memset`, direct
+  `MEM16/32/64` special cases, and other paths not yet adapted. The two
+  targeted XMM/PMOV memory-source paths are covered by the isolated patcher.
 - Project overrides in `tools/liftlib.py`: RET/REP MOVS/PMULUDQ paths use
   MEM* or `xmm_ld` directly.
 - Runtime helpers in `android/runtime/recomp_types.h`: `xmm_ld/xmm_st`
@@ -63,8 +74,9 @@ special instruction paths are intercepted.
 
 ## Next gate
 
-Adapt the raw-pointer SSE/vector paths and checked bulk string-instruction
-paths one family at a time. Then cover x87 4/8/10-byte operations end-to-end
+Continue with SSE memory-destination paths and FPU-environment/special scalar
+accesses, then adapt checked bulk string-instruction paths. Cover x87
+4/8/10-byte operations end-to-end
 and run a full-corpus generated-C audit
 that fails if any guest-memory path still emits a raw `ADDR`, `MEM*`,
 `memcpy`, `memmove`, or `memset` access without an explicitly reviewed
