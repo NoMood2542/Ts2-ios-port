@@ -167,9 +167,21 @@ class IntegratedPatchPipelineTests(unittest.TestCase):
             "fld_tbyte": bytes.fromhex("db 28"),
             "fstp_tbyte": bytes.fromhex("db 38"),
         }
+        class InstructionProxy:
+            def __init__(self, capstone_insn):
+                self.mnemonic = capstone_insn.mnemonic
+                self.op_str = capstone_insn.op_str
+                self.operands = capstone_insn.operands
+                self.address = capstone_insn.address
+                self.size = capstone_insn.size
+                self.bytes = capstone_insn.bytes
+
+            def get_branch_target(self):
+                return None
+
         rendered = {}
         for name, code in cases.items():
-            insn = next(decoder.disasm(code, 0x1000))
+            insn = InstructionProxy(next(decoder.disasm(code, 0x1000)))
             rendered[name] = "\\n".join(lifter.lift_instruction(insn))
         for name in ("bts", "btr", "btc"):
             self.assertIn("recomp_guest_bitop32", rendered[name], name)
