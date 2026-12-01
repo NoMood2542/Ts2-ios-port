@@ -63,6 +63,14 @@ class RealLifterAdapterTests(unittest.TestCase):
                       bytes_expr)
         self.assertIn("_xmm[0] = xmm_mov(_gm_bytes_read_data)", bytes_expr)
 
+    def test_real_lifter_blob_write_uses_checked_byte_helper(self):
+        lifter = Lifter()
+        expr = lifter._fmt_mem_bytes_write(
+            Mem(), 10, "fp_st80(_gm_bytes_write_data, fp_pop())"
+        )
+        self.assertIn("fp_st80(_gm_bytes_write_data, fp_pop())", expr)
+        self.assertIn("recomp_guest_write_bytes((uint32_t)(0x1234), _gm_bytes_write_data, 10u)", expr)
+
     def test_real_lifter_bulk_fill_and_address_write_use_checked_helpers(self):
         lifter = Lifter()
         self.assertEqual(
