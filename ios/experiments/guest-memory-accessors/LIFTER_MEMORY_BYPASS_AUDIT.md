@@ -19,17 +19,20 @@ The test does not regenerate the full game corpus and does not establish that ev
 
 ## Direct-memory paths found outside the checked formatter hooks
 
+The following families have since been patched in the ephemeral checkout: POP32 stack destination through the checked formatter; REP MOVS through a full-span checked overlap-safe copy; REP STOS through checked repeated fill; non-REP MOVS/STOS/LODS through scalar checked accessors; CMPS/SCAS through checked element reads; SCASD through checked dword read. The native runtime tests exercise overlapping copy and repeated fill. The iOS compile fixture includes copy/fill helper calls.
+
 The following source families still emit raw guest-memory operations in the pinned `lift32.py` and/or `liftlib.py`:
 
 | Family | Source evidence | Required treatment |
 |---|---|---|
-| Computed-return stack access | `liftlib.py` lines 96, 105 | Route stack reads through checked 32-bit read |
+| Computed-return stack access | `liftlib.py` lines 96, 105 | Still direct; route stack reads through checked 32-bit read |
+| POP32 stack destination | `lift32.py` POP32 emitter | Patched to use checked formatter write for `POP32_VAL(esp)` |
 | Bit test/modify | `lift32.py` lines 1262–1285 | Checked 32-bit read-modify-write; preserve flags and atomicity expectations |
-| REP MOVS | `lift32.py` lines 1378–1396 | Checked range copy with x86 DF, overlap, exact count and partial-fault semantics |
-| Non-REP MOVS | `lift32.py` lines 1397–1402 | Checked scalar read then write |
-| REP STOS | `lift32.py` lines 1403–1415 | Checked fill over full byte span |
-| Non-REP STOS / LODS | `lift32.py` lines 1416–1428 | Checked scalar writes/reads |
-| CMPS / SCAS | `lift32.py` lines 1430–1470 | Checked element reads and correct per-element fault behavior |
+| REP MOVS | `lift32.py` lines 1378–1396 | Patched to checked full-span overlap-safe copy; runtime tests cover overlap and copy permission validation |
+| Non-REP MOVS | `lift32.py` lines 1397–1402 | Patched to checked scalar read then write |
+| REP STOS | `lift32.py` lines 1403–1415 | Patched to checked repeated fill over full byte span |
+| Non-REP STOS / LODS | `lift32.py` lines 1416–1428 | Patched to checked scalar writes/reads |
+| CMPS / SCAS | `lift32.py` lines 1430–1470 | Patched to checked element reads; actual per-element fault timing still requires instruction-level validation |
 | Indirect memory JMP | `lift32.py` lines 1570–1573 | Checked 32-bit pointer read |
 | x87 FLD / FILD | `lift32.py` lines 1589–1616 | Checked 4/8/10-byte loads with correct float/int interpretation |
 | x87 FST / FSTP | `lift32.py` lines 1618–1642 | Checked 4/8/10-byte stores |
@@ -37,7 +40,7 @@ The following source families still emit raw guest-memory operations in the pinn
 | x87 integer arithmetic source | `lift32.py` lines 1718–1730 | Checked 2/4-byte reads |
 | FNSTSW memory destination | `lift32.py` lines 1824–1830 | Checked 2-byte write |
 | XLAT | `lift32.py` lines 1904–1906 | Checked 1-byte read |
-| SCASD | `lift32.py` lines 2082–2086 | Checked 4-byte read |
+| SCASD | `lift32.py` lines 2082–2086 | Patched to checked 4-byte read |
 | LES/LDS/LFS/LGS/LSS | `lift32.py` lines 2088–2099 | Checked 4-byte offset and 2-byte selector reads |
 | FNSTCW / FLDCW | `lift32.py` lines 2110–2118 | Checked 2-byte write/read |
 | Generic FPU source helper | `lift32.py` lines 2208–2220 | Checked 4/8-byte reads and reject unsupported widths |
