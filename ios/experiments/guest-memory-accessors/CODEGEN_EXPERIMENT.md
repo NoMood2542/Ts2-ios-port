@@ -31,3 +31,5 @@ explicit byte widths, including 10-byte x87 and 16-byte SIMD operations.
 Next gate: validate the exact pinned vendor formatter contract, then build a
 minimal integration adapter with generated fixture functions before attempting
 a full corpus regeneration.
+
+CI now includes a separate Python unittest step for these emitter-fragment checks.
