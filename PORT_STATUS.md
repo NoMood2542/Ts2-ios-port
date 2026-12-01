@@ -34,6 +34,20 @@ Commit `049a8ae35d75032d204f9f807a86ea7993d6b050` adds actual iOS ARM64 syntax-c
 
 These are compiled independently so one failing translation unit does not hide diagnostics from the others. This workflow change is committed but **has not yet been run**.
 
+## Verified and failed gates — Run #8
+
+- Workflow [#46630611952](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46630611952) ran on branch `main`, commit `b9b66f1d05a9d92a00bebcb25c112fc0e8061c9f`, using the same pinned upstream commit and recursive submodules.
+- Checkout, submodules, static inventory, iOS SDK probes, guarded memory edits, and the real `android/host/memory.c` iOS ARM64 syntax compile all passed again.
+- `android/host/core.c` passed iOS ARM64 syntax compilation.
+- `android/host/threads.c` failed with confirmed Darwin incompatibilities:
+  - Apple SDK deprecates/guards legacy `ucontext` routines unless `_XOPEN_SOURCE` is defined; the source currently includes `ucontext.h` solely for Linux-style signal sampling.
+  - Apple ARM64 signal context is pointer-based and uses `uc_mcontext->__ss` state fields, not Linux `uc_mcontext.pc/regs[]`.
+  - `pthread_getattr_np`, `SIGRTMIN`, `SYS_tgkill`, Linux `syscall` sampling, and `gettid` are not portable to iOS.
+  - Mach-O rejects ELF-style `section("void_shims")`; the shim table also currently depends on ELF `__start_void_shims/__stop_void_shims` symbols in `pe.c`. Both placement and boundary lookup need a deliberate Mach-O implementation.
+- `android/host/guest_jmp.c` failed only because the header-local `fp_recentre_by` helper is unused in this translation unit under `-Werror`; the probe now demotes that warning specifically rather than hiding other diagnostics.
+- The next workflow revision adds `-ferror-limit=0` so the next Darwin compile exposes the complete set of thread/affinity diagnostics instead of Clang stopping after 20 errors. No runtime behavior or source compatibility has been changed by this diagnostic adjustment.
+- Run #8 artifact: [sims2-ios-upstream-audit](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46630611952/artifacts/15477578634).
+
 ## Source audit findings that remain important
 
 - `threads.c` contains Linux-specific signal sampling and scheduling paths: `pthread_getattr_np`, `gettid`, `syscall(SYS_tgkill)`, Linux AArch64 `ucontext` field access, and CPU affinity APIs.
@@ -54,4 +68,4 @@ These are compiled independently so one failing translation unit does not hide d
 
 ## Current phase
 
-**Phase 2 — Darwin host portability gates.** The first real upstream source file, `memory.c`, now passes iOS ARM64 syntax compilation. The next run checks the core, threading, and guest-jump translation units before any broad implementation work. No full engine build, link, IPA, or device launch is claimed.
+**Phase 2 — Darwin host portability gates.** The real upstream `memory.c` and `core.c` translation units pass iOS ARM64 syntax compilation. `threads.c` remains incompatible with Darwin signal sampling, thread-stack APIs, Linux thread identifiers, and ELF section assumptions. No full engine build, link, IPA, or device launch is claimed.
