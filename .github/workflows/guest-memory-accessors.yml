@@ -29,3 +29,4 @@ jobs:
         run: |
           cd ios/experiments/guest-memory-accessors
           python3 -m unittest -v test_codegen.py
+          python3 -m unittest -v test_formatter_adapter.py
