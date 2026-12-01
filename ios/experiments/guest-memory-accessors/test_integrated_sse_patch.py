@@ -142,7 +142,7 @@ class IntegratedPatchPipelineTests(unittest.TestCase):
         adapter_path = REPO_ROOT / "vendor/upstream/tools/ios_guest_memory_adapter.py"
         self.assertTrue(adapter_path.is_file(), "adapter must be copied into upstream tools")
         source = liftlib_path.read_text(encoding="utf-8")
-        import_pos = source.find("from tools.ios_guest_pcrecomp.lift32 import Lifter")
+        import_pos = source.find("from ios_guest_pcrecomp.lift32 import Lifter")
         install_pos = source.find("install_checked_memory_adapter(Lifter)")
         subclass_pos = source.find("class CheckedLifter(Lifter)")
         self.assertGreaterEqual(import_pos, 0)
