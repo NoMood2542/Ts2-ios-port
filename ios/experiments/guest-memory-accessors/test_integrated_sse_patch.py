@@ -5,6 +5,10 @@ from pathlib import Path
 
 from capstone.x86 import X86_OP_MEM, X86_OP_REG, X86_REG_XMM0
 
+sys.path.insert(0, str(REPO_ROOT / "vendor/pcrecomp/tools/lift"))
+from lift32 import Lifter
+from lifter_adapter import install_checked_memory_adapter
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 PATCHED_SSE = REPO_ROOT / "vendor/upstream/tools/sse_ext.py"
 
@@ -89,6 +93,22 @@ class IntegratedPatchPipelineTests(unittest.TestCase):
         self.assertIn("CHECKED_FILL(_e, 28)", b)
         self.assertIn("CHECKED_WRITE_AT((_e + 8u), 2", b)
         self.assertIn("CHECKED_SCALAR_READ(8", c)
+
+    def test_patched_sse_runs_through_actual_pinned_lifter_adapter(self):
+        install_checked_memory_adapter(Lifter)
+        lifter = Lifter()
+        xmm = Insn([Op(X86_OP_REG, 16, X86_REG_XMM0), Op(X86_OP_MEM, 16)])
+        pmov = Insn([Op(X86_OP_REG, 16, X86_REG_XMM0), Op(X86_OP_MEM, 4)])
+        fnstenv = Insn([Op(X86_OP_MEM, 28)])
+        xmm_out = "\\n".join(self.module.lift_ext(lifter, xmm, "paddb", "/* xmm */"))
+        pmov_out = "\\n".join(self.module.lift_ext(lifter, pmov, "pmovzxbd", "/* pmov */"))
+        env_out = "\\n".join(self.module.lift_ext(lifter, fnstenv, "fnstenv", "/* fnstenv */"))
+        self.assertIn("recomp_guest_read_bytes", xmm_out)
+        self.assertIn("_gm_blob_value", xmm_out)
+        self.assertIn("recomp_guest_read_bytes", pmov_out)
+        self.assertIn("_gm_bytes_read_data", pmov_out)
+        self.assertIn("recomp_guest_fill_bytes", env_out)
+        self.assertIn("RECOMP_GUEST_WRITE16", env_out)
 
     def test_integrated_source_has_no_direct_scalar_memory_macros(self):
         source = PATCHED_SSE.read_text(encoding="utf-8")
