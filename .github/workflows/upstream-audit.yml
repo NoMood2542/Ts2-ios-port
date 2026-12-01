@@ -102,6 +102,35 @@ jobs:
             -Wno-error=unused-function \
             -fsyntax-only upstream/android/host/memory.c
 
+      - name: Compile core, thread, and guest-jump units for Darwin
+        run: |
+          set -euo pipefail
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          failed=0
+          for source in \
+            upstream/android/host/core.c \
+            upstream/android/host/threads.c \
+            upstream/android/host/guest_jmp.c
+          do
+            echo "::group::Darwin syntax probe: $source"
+            if xcrun --sdk iphoneos clang \
+              -target arm64-apple-ios16.0 -isysroot "$SDK" -ffixed-x18 \
+              -DVOID_GUEST_SEGMENTED=0 \
+              -Iupstream/android/host \
+              -Iupstream/android/runtime \
+              -Iupstream/android/launcher/native \
+              -Iupstream/reference/dlmalloc \
+              -Wall -Werror -fsyntax-only "$source"
+            then
+              echo "PASS: $source"
+            else
+              echo "FAIL: $source"
+              failed=1
+            fi
+            echo "::endgroup::"
+          done
+          exit "$failed"
+
       - name: Record host memory page size
         run: |
           set -euo pipefail
