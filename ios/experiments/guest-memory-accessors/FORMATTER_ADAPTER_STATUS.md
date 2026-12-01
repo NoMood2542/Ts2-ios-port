@@ -92,3 +92,23 @@ and run a full-corpus generated-C audit
 that fails if any guest-memory path still emits a raw `ADDR`, `MEM*`,
 `memcpy`, `memmove`, or `memset` access without an explicitly reviewed
 exception.
+
+
+## Real pinned Lifter adapter — 2026-12-01
+
+- Added `lifter_adapter.py`, which installs checked scalar read/write
+  formatters onto the actual pinned `pcrecomp.tools.lift.lift32.Lifter`
+  class, and redirects its MMX memory operand helpers while preserving
+  register-only MMX behavior.
+- Scalar widths outside 1/2/4/8 bytes fail closed. The adapter does not
+  pretend to support 10-byte x87 or 16-byte vector writes.
+- CI test imports the real pinned Lifter class from submodule commit
+  `904ac3129d0c9d05efbeec19a1dce6abbe7f5d26`, installs the adapter, and
+  verifies scalar reads/writes, MMX memory reads/writes, unchanged MMX
+  register paths, and unsupported-width rejection.
+- Successful CI:
+  https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46641851641
+- This verifies Python-level adapter installation and emitted expression
+  strings only. It does not compile generated C or implement the
+  `RECOMP_GUEST_READ/WRITE*` C ABI in the runtime. Do not enable this adapter
+  in the production build until that ABI exists and has runtime tests.
