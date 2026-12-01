@@ -54,3 +54,4 @@ jobs:
         run: |
           cd ios/experiments/guest-memory-accessors
           /tmp/sse-test-venv/bin/python -m unittest -v test_integrated_sse_patch.py
+          /tmp/sse-test-venv/bin/python -m unittest -v test_real_lifter_adapter.py
