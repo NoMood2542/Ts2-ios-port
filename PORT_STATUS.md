@@ -66,6 +66,13 @@ These are compiled independently so one failing translation unit does not hide d
 - `core.c` and `guest_jmp.c` are now syntax-clean under the probe's intended warning policy. This does not validate their runtime semantics.
 - Artifact: [sims2-ios-upstream-audit](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46631098082/artifacts/15478973755).
 
+## Next targeted proof — Mach-O shim registry
+
+- Added `ios/probes/macho_section_probe.c` to test a real iOS ARM64 Mach-O custom data section, retained with `no_dead_strip`, and the linker-generated `section$start$__DATA$__void_shims` / `section$end$__DATA$__void_shims` bounds.
+- Added a hosted macOS workflow step to compile and link this probe against the iPhoneOS SDK, then assert both boundary symbols exist in the linked binary.
+- This isolates the registry format question before modifying the upstream `host.h` and `pe.c`. It is **not yet verified**; the next Actions run must pass the link test.
+- Darwin thread port strategy remains: disable optional Android big-core affinity on iOS; replace or compile out the diagnostic signal sampler with no change to machine-lock semantics; use supported Darwin stack bounds only if stack sampling is retained; replace Linux host-thread IDs only where their consumers require them; implement Mach-O shim registration only after this link probe passes.
+
 ## Source audit findings that remain important
 
 - `threads.c` contains Linux-specific signal sampling, stack discovery, host thread IDs, and CPU affinity. Run #9 confirmed all of these fail against the iOS SDK. Its shim declarations also require replacing ELF section placement and ELF boundary symbols.
