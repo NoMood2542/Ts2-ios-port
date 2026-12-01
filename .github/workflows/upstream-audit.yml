@@ -72,6 +72,11 @@ jobs:
               raise SystemExit("Required upstream paths are missing: " + ", ".join(missing))
           PY
 
+      - name: Generate static iOS source inventory
+        run: |
+          set -euo pipefail
+          python3 tools/ios_source_inventory.py
+
       - name: Record toolchain
         run: |
           set -euo pipefail
@@ -89,5 +94,6 @@ jobs:
             upstream/dependencies.json
             upstream/requirements.txt
             upstream/port.example.json
+            ios-source-inventory.json
           if-no-files-found: warn
           retention-days: 14
