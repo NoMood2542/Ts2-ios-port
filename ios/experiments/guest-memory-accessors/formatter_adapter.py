@@ -6,7 +6,7 @@ Clang/GNU statement-expression and yields the stored value, matching C
 assignment-expression behavior closely enough for this isolated experiment.
 """
 
-from ios_memory_codegen import Access, read_expr, write_expr
+from ios_memory_codegen import (Access, read_expr, write_expr, write_blob_stmt,\n                                read_bytes_expr, fill_stmt)
 
 _C_TYPES = {
     1: "uint8_t",
@@ -61,3 +61,32 @@ class CheckedMemoryFormatter:
         if op.type == self.operand_mem_type:
             return self._fmt_mem_write(op.mem, 8, value)
         return self._fmt_write(op, f"(uint32_t)({value})")
+
+    def _fmt_mem_blob_read(self, mem, size: int, c_type: str = "xmm_t") -> str:
+        """Checked aggregate read, e.g. the full 16-byte XMM memory operand."""
+        if size not in (10, 16):
+            raise ValueError(f"unsupported aggregate operand width: {size}")
+        return read_expr(
+            Access(self._fmt_mem_addr(mem), size, c_type, self.guest_memory_expr)
+        )
+
+    def _fmt_mem_blob_write(self, mem, size: int, c_type: str, value: str) -> str:
+        """Checked aggregate write with a statement form suitable for SSE emitters."""
+        if size not in (10, 16):
+            raise ValueError(f"unsupported aggregate operand width: {size}")
+        return write_blob_stmt(
+            Access(self._fmt_mem_addr(mem), size, c_type, self.guest_memory_expr),
+            value,
+        )
+
+    def _fmt_mem_bytes_read(self, mem, size: int, consumer: str) -> str:
+        """Checked fixed-size byte read for SSE helpers that consume uint8_t *."""
+        return read_bytes_expr(
+            self._fmt_mem_addr(mem), size, consumer, self.guest_memory_expr
+        )
+
+    def _fmt_mem_fill(self, mem, byte_value: str, size: str) -> str:
+        """Checked guest-memory fill; mem is a decoded memory operand."""
+        return fill_stmt(
+            self.guest_memory_expr, self._fmt_mem_addr(mem), byte_value, size
+        )
