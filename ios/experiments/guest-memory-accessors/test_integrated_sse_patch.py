@@ -203,6 +203,39 @@ class IntegratedPatchPipelineTests(unittest.TestCase):
         self.assertIn("recomp_guest_read_bytes", rendered["fld_tbyte"])
         self.assertIn("recomp_guest_write_bytes", rendered["fstp_tbyte"])
 
+    def test_actual_sse_lifter_memory_loads_and_stores_use_checked_abi(self):
+        install_checked_memory_adapter(Lifter)
+        lifter = Lifter()
+        decoder = Cs(CS_ARCH_X86, CS_MODE_32)
+        decoder.detail = True
+
+        class InstructionProxy:
+            def __init__(self, capstone_insn):
+                self.mnemonic = capstone_insn.mnemonic
+                self.op_str = capstone_insn.op_str
+                self.operands = capstone_insn.operands
+                self.address = capstone_insn.address
+                self.size = capstone_insn.size
+                self.bytes = capstone_insn.bytes
+
+            def get_branch_target(self):
+                return None
+
+        cases = {
+            "ldmxcsr": ("0f ae 10", "RECOMP_GUEST_READ32"),
+            "stmxcsr": ("0f ae 18", "RECOMP_GUEST_WRITE32"),
+            "movss_load": ("f3 0f 10 00", "RECOMP_GUEST_READ32"),
+            "movss_store": ("f3 0f 11 00", "RECOMP_GUEST_WRITE32"),
+            "movups_load": ("0f 10 00", "recomp_guest_read_bytes"),
+            "movups_store": ("0f 11 00", "recomp_guest_write_bytes"),
+            "movlps_load": ("0f 12 00", "RECOMP_GUEST_READ64"),
+            "movlps_store": ("0f 13 00", "RECOMP_GUEST_WRITE64"),
+        }
+        for name, (encoding, expected) in cases.items():
+            decoded = next(decoder.disasm(bytes.fromhex(encoding), 0x2000))
+            rendered = "\\n".join(lifter.lift_instruction(InstructionProxy(decoded)))
+            self.assertIn(expected, rendered, name)
+
     def test_integrated_source_has_no_direct_scalar_memory_macros(self):
         source = PATCHED_SSE.read_text(encoding="utf-8")
         for token in ("MEM8(", "MEM16(", "MEM32(", "MEM64(",
