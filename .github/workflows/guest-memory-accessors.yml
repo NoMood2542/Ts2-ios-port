@@ -25,8 +25,15 @@ jobs:
             -o /tmp/test_guest_accessors
       - name: Run semantic tests
         run: /tmp/test_guest_accessors
+      - name: Checkout pinned upstream formatter source
+        uses: actions/checkout@v4
+        with:
+          repository: sp00nznet/pcrecomp
+          ref: 904ac3129d0c9d05efbeec19a1dce6abbe7f5d26
+          path: vendor/pcrecomp
       - name: Test generated-code emission forms
         run: |
           cd ios/experiments/guest-memory-accessors
           python3 -m unittest -v test_codegen.py
           python3 -m unittest -v test_formatter_adapter.py
+          python3 -m unittest -v test_upstream_formatter_contract.py
