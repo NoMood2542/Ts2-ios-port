@@ -2,7 +2,7 @@
 
 ## Verified in isolated CI
 
-Latest run: https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46638569086
+Latest run: https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46638796896
 Earlier formatter integration run: https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46638289098
 
 Pinned vendor source:
@@ -22,6 +22,8 @@ vendor formatter's expression contract:
   operands retain their register behavior.
 - Dedicated 10-byte x87 extended load/store emitters stage through local byte
   buffers and call the existing `fp_ld80` / `fp_st80` conversion routines.
+- A 16-byte aggregate store emitter now supports SIMD-shaped values without
+  invalid C struct casts; the CI fixture compiles this generated form.
 
 CI tests the adapter through the actual pinned vendor method bodies extracted
 from `tools/lift/lift32.py`, compiles representative generated C fragments
