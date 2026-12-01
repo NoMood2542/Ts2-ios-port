@@ -53,6 +53,15 @@
 
 **Phase 2 — Darwin host portability gates.** The real `memory.c`, `core.c`, and `guest_jmp.c` units pass syntax compilation. `threads.c` remains broken for the specific platform reasons above. No full engine build, IPA, or device launch is claimed.
 
+## Run #13 result — 1 December 2026
+
+- Workflow [#46634363972](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46634363972) completed with failure on commit `588937d35c37a051e986d7f2a782f22103db2130`.
+- Checkout, submodules, inventory, SDK probes, Mach-O section-boundary link probe, guarded patch application, `memory.c`, `core.c`, `guest_jmp.c`, and `pe.c` all passed.
+- `threads.c` failed with five undeclared helper calls: `park_ticket`, `unpark_ticket`, `handoff_note`, `skip_parked`, and `machine_boost`.
+- Root cause: the patcher's diagnostic-sampler replacement range unintentionally included the five ticket-lock / handoff helper definitions. This was a port-patcher regression; those helpers are part of guest machine scheduling and must remain compiled on iOS.
+- Corrected patcher commits: `8aa7a08607c585e9ec8453a7f6eea1a5c8407217` narrows the replacement boundary to immediately before `park_ticket`; `36b4e0c517c76a0903f2503ddfb2baa49180cfe8` guards Linux-only sampler state.
+- **Not yet verified:** the corrected patcher has not been executed by Actions. The next run must prove all five helpers are present and `threads.c` compiles, in addition to the existing `pe.c` and other gates.
+
 ## Run #13 candidate changes — committed, not yet executed
 
 The following guarded transformations are now committed to the port workspace. They apply only to the ephemeral checkout of the pinned upstream source during Actions; upstream itself is not modified.
