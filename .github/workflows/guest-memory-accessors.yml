@@ -46,3 +46,9 @@ jobs:
           python3 -m venv /tmp/sse-test-venv
           /tmp/sse-test-venv/bin/python -m pip install capstone==5.0.6
           /tmp/sse-test-venv/bin/python -m unittest -v test_sse_memory_patch.py
+      - name: Apply complete ephemeral upstream patch pipeline
+        run: python3 tools/ios_patch_upstream.py vendor/upstream
+      - name: Verify SSE integration after upstream patch pipeline
+        run: |
+          cd ios/experiments/guest-memory-accessors
+          /tmp/sse-test-venv/bin/python -m unittest -v test_integrated_sse_patch.py
