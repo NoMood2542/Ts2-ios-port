@@ -38,6 +38,12 @@ jobs:
           repository: phys-winner/pc_decomp_ts2
           ref: 3bebe11e1067af564a3e43e3b943a6a8ed82413b
           path: vendor/upstream
+      - name: Initialize pinned upstream project submodules
+        run: |
+          set -euo pipefail
+          git -C vendor/upstream submodule update --init --recursive
+          git -C vendor/upstream submodule status --recursive
+
       - name: Test generated-code emission forms
         run: |
           cd ios/experiments/guest-memory-accessors
