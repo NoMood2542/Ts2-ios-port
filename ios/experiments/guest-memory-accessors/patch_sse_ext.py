@@ -18,6 +18,40 @@ REPLACEMENTS = (
                 f"_xmm[{di}] = xmm_{m[:6]}(_gm_bytes_read_data, {frm}, {to})"
             ))''',
     ),
+
+    (
+        'return one(f"_fpu_cw = MEM16({addr(d)});")',
+        'return one(f"_fpu_cw = {L._fmt_mem_read(d.mem, 2)};")',
+    ),
+    (
+        '''return one(f"{{ uint32_t _e = {addr(d)}; memset((void *)ADDR(_e), 0, 28); MEM16(_e) = _fpu_cw; "
+                   f"MEM16(_e + 4) = (uint16_t)((_fp_top & 7) << 11); MEM16(_e + 8) = 0xFFFFu; }}")''',
+        '''return one(f"{{ uint32_t _e = {addr(d)}; "
+                   f"{L._fmt_mem_fill_at('_e', '0', '28')}; "
+                   f"{L._fmt_mem_write_at('_e', 2, '_fpu_cw')} "
+                   f"{L._fmt_mem_write_at('(_e + 4u)', 2, '(uint16_t)((_fp_top & 7) << 11)')} "
+                   f"{L._fmt_mem_write_at('(_e + 8u)', 2, '0xFFFFu')} }}")''',
+    ),
+    (
+        'return one(f"MEM{bits}({addr(d)}) = (uint{bits}_t)sx_fisttp(fp_pop(), {bits});")',
+        'return one(L._fmt_mem_write(d.mem, bits // 8, f"(uint{bits}_t)sx_fisttp(fp_pop(), {bits})"))',
+    ),
+    (
+        'return one(f"{{ uint64_t _v = MEM64({addr(s)}); _xmm[{di}].u64[0] = _v; _xmm[{di}].u64[1] = _v; }}")',
+        'return one(f"{{ uint64_t _v = {L._fmt_mem_read(s.mem, 8)}; _xmm[{di}].u64[0] = _v; _xmm[{di}].u64[1] = _v; }}")',
+    ),
+    (
+        'return one(f"MEM8({addr(d)}) = (uint8_t){value};")',
+        'return one(L._fmt_mem_write(d.mem, 1, f"(uint8_t){value}"))',
+    ),
+    (
+        'src = f"MEM8({addr(s)})" if (s.type == X86_OP_MEM and m == \'pinsrb\') else L._fmt_read(s)',
+        'src = L._fmt_mem_read(s.mem, 1) if (s.type == X86_OP_MEM and m == \'pinsrb\') else L._fmt_read(s)',
+    ),
+    (
+        'src = f"MEM16({addr(s)})" if s.type == X86_OP_MEM else L._fmt_read(s)',
+        'src = L._fmt_mem_read(s.mem, 2) if s.type == X86_OP_MEM else L._fmt_read(s)',
+    ),
 )
 
 
