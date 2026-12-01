@@ -119,6 +119,10 @@ REPLACEMENTS = (
         'f"{self._fmt_write(ops[0], self._fmt_mem_read(ops[1].mem, 4))}; {comment}")',
     ),
     (
+        'lines.append(f"{self._fmt_write(ops[0], f\'MEM32({addr})\')}; "',
+        'lines.append(f"{self._fmt_write(ops[0], self._fmt_mem_read(ops[1].mem, 4))}; "',
+    ),
+    (
         'f"_seg_{m[1:]} = MEM16({addr} + 4); {comment}")',
         'f"_seg_{m[1:]} = {self._fmt_mem_read(ops[1].mem, 2)}; {comment}")',
     ),
