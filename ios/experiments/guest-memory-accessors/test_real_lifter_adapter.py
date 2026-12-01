@@ -1,0 +1,64 @@
+import sys
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+PCRECOMP = REPO_ROOT / "vendor/pcrecomp"
+sys.path.insert(0, str(PCRECOMP / "tools/lift"))
+
+from capstone.x86 import X86_OP_MEM, X86_OP_REG, X86_REG_MM0
+from lift32 import Lifter
+from lifter_adapter import install_checked_memory_adapter
+
+
+class Mem:
+    base = 0
+    index = 0
+    scale = 1
+    disp = 0x1234
+    segment = 0
+
+
+class Operand:
+    def __init__(self, kind, size=4, reg=0):
+        self.type = kind
+        self.size = size
+        self.reg = reg
+        self.mem = Mem()
+
+
+class RealLifterAdapterTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.originals = install_checked_memory_adapter(Lifter)
+
+    def test_real_lifter_scalar_reads_and_writes_use_checked_abi(self):
+        lifter = Lifter()
+        op = Operand(X86_OP_MEM, 4)
+        self.assertEqual(lifter._fmt_mem_read(op.mem, 4), "RECOMP_GUEST_READ32(0x1234)")
+        self.assertEqual(lifter._fmt_mem_write(op.mem, 4, "eax"),
+                         "RECOMP_GUEST_WRITE32(0x1234, eax)")
+
+    def test_real_lifter_mmx_memory_read_and_write_use_checked_abi(self):
+        lifter = Lifter()
+        op = Operand(X86_OP_MEM, 8)
+        self.assertEqual(lifter._mm_read(op), "RECOMP_GUEST_READ64(0x1234)")
+        self.assertEqual(lifter._mm_write(op, "value"),
+                         "RECOMP_GUEST_WRITE64(0x1234, value)")
+
+    def test_register_paths_remain_unchanged(self):
+        lifter = Lifter()
+        op = Operand(X86_OP_REG, 8, X86_REG_MM0)
+        self.assertEqual(lifter._mm_read(op), "_mm[0]")
+        self.assertEqual(lifter._mm_write(op, "value"), "_mm[0] = value")
+
+    def test_unsupported_width_fails_closed(self):
+        lifter = Lifter()
+        with self.assertRaises(ValueError):
+            lifter._fmt_mem_read(Mem(), 10)
+        with self.assertRaises(ValueError):
+            lifter._fmt_mem_write(Mem(), 16, "value")
+
+
+if __name__ == "__main__":
+    unittest.main()
