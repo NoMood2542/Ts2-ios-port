@@ -53,6 +53,18 @@
 
 **Phase 2 — Darwin host portability gates.** The real `memory.c`, `core.c`, and `guest_jmp.c` units pass syntax compilation. `threads.c` remains broken for the specific platform reasons above. No full engine build, IPA, or device launch is claimed.
 
+## Lifted guest-access / fault-path audit — 1 December 2026
+
+- Inspected pinned `android/runtime/recomp_types.h`: `MEM8/16/32/64/F/D` expand to direct typed dereferences of `ADDR(guest_va)`. Generated code defaults to volatile accesses; upstream production build modes also define `RECOMP_PLAIN_MEMORY`, which removes volatile but still performs direct pointer accesses. Neither mode inserts a per-access call to `void_vm_readable/writable`.
+- The guest memory helpers `void_vm_readable/writable` are explicit metadata queries, used by selected host-side defensive checks; they are not the access path for the full lifted instruction stream.
+- Inspected `android/host/core.c`: the SIGSEGV/SIGBUS handler calls `void_fault_guest` only to label the guest address in a crash log, then restores/defaults the prior handler and re-raises. It does not emulate a denied 4 KiB access, resolve a guest protection fault, or resume the lifted instruction.
+- `void_fault_guest` in `memory.c` only translates a host fault address into a guest VA; it is not a page-fault resolver.
+- Inspected upstream `tools/check_vm_host_pages.py`: its 16 KiB simulation replaces `mprotect` with a bookkeeping stub and uses a byte-array fixture for guest memory. It asserts that a write to a guest page marked read-only/no-access succeeds at the C-fixture level, while separately asserting metadata and coalesced physical permissions. The native Android probe is built but explicitly not executed by the script. This validates metadata/OS-call alignment logic, **not** hardware enforcement of 4 KiB subpage permissions.
+- Therefore the blocker is confirmed: direct lifted loads/stores bypass the metadata helpers, and the existing fault handler is crash-only. On a 16 KiB host page, a neighboring readable/writable 4 KiB subpage can make the entire 16 KiB host page accessible. Per-4 KiB Win32 protection semantics are not preserved.
+- No source changes made. Do not add an ad hoc signal-handler emulation or pretend the existing fixture proves safety.
+- Next engineering decision must compare viable architectural options: (1) instrument/rewrite all lifted memory accesses into checked helpers (likely high overhead and extensive codegen impact); (2) implement a rigorously designed software protection/fault mechanism with safe restart semantics (requires ARM64 fault context, access type/width decoding and concurrency design); or (3) determine whether the supported iOS target can be constrained to a 4 KiB host-page environment (not assumed; measure actual devices). A 16 KiB page size cannot be fixed by merely rounding `mprotect` ranges.
+- Acceptance gate: a native 16 KiB-host test must attempt actual reads/writes across mixed 4 KiB protection states and prove expected faults/denials, recommit/decommit behavior, and no sibling-page corruption. The existing synthetic fixture is insufficient.
+
 ## Memory semantics audit — after Run #14
 
 - Reviewed pinned upstream `android/host/memory.c` at `3bebe11e1067af564a3e43e3b943a6a8ed82413b`; no source changes made.
