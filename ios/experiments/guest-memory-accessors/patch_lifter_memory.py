@@ -199,13 +199,16 @@ LIFT32_SSE_REPLACEMENTS = (
             return one(f"_xmm[{di}].{k}[0] = _xmm[{_xi(s)}].{k}[0];")
         if di is not None:
             return one(f"_xmm[{di}].u64[0] = {L._fmt_mem_read(s.mem, width)}; _xmm[{di}].u64[1] = 0;")
-        return one(f"{L._fmt_mem_write(d.mem, width, f'_xmm[{_xi(s)}].{k}[0]')};")'''),
+        value = f"_xmm[{_xi(s)}].{k}[0]"
+        return one(f"{L._fmt_mem_write(d.mem, width, value)};")'''),
     ('return one(f"xmm_st({addr(d)}, _xmm[{_xi(s)}]);")',
-     'return one(f"{L._fmt_mem_blob_write(d.mem, 16, f\'_xmm[{_xi(s)}]\')};")'),
+     '''value = f"_xmm[{_xi(s)}]"
+        return one(f"{L._fmt_mem_blob_write(d.mem, 16, value)};")'''),
     ('return one(f"_xmm[{di}].u64[{h}] = MEM64({addr(s)});")',
      'return one(f"_xmm[{di}].u64[{h}] = {L._fmt_mem_read(s.mem, 8)};")'),
     ('return one(f"MEM64({addr(d)}) = _xmm[{_xi(s)}].u64[{h}];")',
-     'return one(f"{L._fmt_mem_write(d.mem, 8, f\'_xmm[{_xi(s)}].u64[{h}]\')};")'),
+     '''value = f"_xmm[{_xi(s)}].u64[{h}]"
+        return one(f"{L._fmt_mem_write(d.mem, 8, value)};")'''),
 )
 
 
