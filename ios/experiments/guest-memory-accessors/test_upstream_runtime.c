@@ -123,10 +123,21 @@ int main(void)
     recomp_guest_read_bytes(guest_base + 6000u, env, sizeof env);
     for (unsigned i = 0; i < sizeof env; ++i) if (env[i] != 0x5Au) return 13;
 
+    recomp_guest_write32(guest_base + 8000u, 1u);
+    if (recomp_guest_bitop32(guest_base + 8000u, 3u, 1u) != 1u) return 16;
+    if (recomp_guest_read32(guest_base + 8000u) != 9u) return 17;
+    if (recomp_guest_bitop32(guest_base + 8000u, 0u, 2u) != 9u) return 18;
+    if (recomp_guest_read32(guest_base + 8000u) != 8u) return 19;
+    if (recomp_guest_bitop32(guest_base + 8000u, 3u, 3u) != 8u) return 20;
+    if (recomp_guest_read32(guest_base + 8000u) != 0u) return 21;
+    recomp_guest_write32(guest_base + 4096u, 0x13579BDFu);
+
     /* A mixed 4 KiB permission boundary inside a 16 KiB host page. */
     if (recomp_guest_write32(guest_base + 4092u, 0xA1B2C3D4u) != 0xA1B2C3D4u) return 4;
     if (!void_vm_protect(guest_base + 4096u, 4096u, 0x02u, NULL)) return 5;
     EXPECT_TRAP((void)recomp_guest_write64(guest_base + 4092u, UINT64_C(0x1122334455667788)));
+    EXPECT_TRAP((void)recomp_guest_bitop32(guest_base + 4096u, 0u, 1u));
+    if (recomp_guest_read32(guest_base + 4096u) != 0x13579BDFu) return 22;
     if (recomp_guest_read32(guest_base + 4092u) != 0xA1B2C3D4u) {
         fputs("cross-page denied write partially modified the writable page\\n", stderr);
         return 6;
