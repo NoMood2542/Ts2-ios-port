@@ -196,8 +196,16 @@ shutil.copyfile(adapter_source, adapter_target)
 
 liftlib_path = root / "tools/liftlib.py"
 liftlib = liftlib_path.read_text(encoding="utf-8")
+liftlib_sys_path_anchor = 'sys.path.insert(0, str(ROOT / "reference/pcrecomp"))\n'
+if liftlib.count(liftlib_sys_path_anchor) != 1:
+    raise SystemExit("liftlib.py: expected exactly one pcrecomp sys.path insertion")
+liftlib = liftlib.replace(
+    liftlib_sys_path_anchor,
+    liftlib_sys_path_anchor + 'sys.path.insert(0, str(ROOT / "tools"))\n',
+    1,
+)
 liftlib_anchor = "from tools.lift.lift32 import Lifter\n"
-liftlib_replacement = "from tools.ios_guest_pcrecomp.lift32 import Lifter\n"
+liftlib_replacement = "from ios_guest_pcrecomp.lift32 import Lifter\n"
 if liftlib.count(liftlib_anchor) != 1:
     raise SystemExit("liftlib.py: expected exactly one pinned Lifter import")
 liftlib = liftlib.replace(liftlib_anchor, liftlib_replacement, 1)
