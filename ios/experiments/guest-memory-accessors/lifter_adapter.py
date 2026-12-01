@@ -39,7 +39,46 @@ def install_checked_memory_adapter(lifter_class):
             return checked_write(self, op.mem, 8, value)
         return original_mm_write(self, op, value)
 
+    def checked_blob_read(self, mem, size):
+        if size <= 0 or size > 16:
+            raise ValueError(f"unsupported checked blob read width: {size}")
+        address = self._fmt_mem_addr(mem)
+        return (
+            f"({{ xmm_t _gm_blob_value; "
+            f"recomp_guest_read_bytes((uint32_t)({address}), &_gm_blob_value, {size}u); "
+            f"_gm_blob_value; }})"
+        )
+
+    def checked_bytes_read(self, mem, size, consumer):
+        if size <= 0 or size > 16:
+            raise ValueError(f"unsupported checked byte read width: {size}")
+        address = self._fmt_mem_addr(mem)
+        return (
+            f"({{ uint8_t _gm_bytes_read_data[16] = {{0}}; "
+            f"recomp_guest_read_bytes((uint32_t)({address}), _gm_bytes_read_data, {size}u); "
+            f"{consumer}; }})"
+        )
+
+    def checked_fill_at(self, address, byte_value, size):
+        if size < 0 or size > 0xFFFFFFFF:
+            raise ValueError(f"unsupported checked fill width: {size}")
+        return (
+            f"recomp_guest_fill_bytes((uint32_t)({address}), "
+            f"(uint8_t)({byte_value}), {size}u);"
+        )
+
+    def checked_write_at(self, address, size, value):
+        if size not in (1, 2, 4, 8):
+            raise ValueError(f"unsupported checked scalar write width: {size}")
+        return checked_write(self, type("Mem", (), {})(), size, value) if False else (
+            f"RECOMP_GUEST_WRITE{size * 8}((uint32_t)({address}), {value})"
+        )
+
     lifter_class._fmt_mem_read = checked_read
+    lifter_class._fmt_mem_blob_read = checked_blob_read
+    lifter_class._fmt_mem_bytes_read = checked_bytes_read
+    lifter_class._fmt_mem_fill_at = checked_fill_at
+    lifter_class._fmt_mem_write_at = checked_write_at
     lifter_class._fmt_mem_write = checked_write
     lifter_class._mm_read = checked_mm_read
     lifter_class._mm_write = checked_mm_write
