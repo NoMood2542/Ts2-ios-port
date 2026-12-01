@@ -90,6 +90,24 @@ jobs:
             -Ivendor/upstream/android/runtime /tmp/checked-lifted-expression.c
           echo "PASS: patched runtime and emitted scalar checked-access expressions compile for iOS ARM64"
 
+      - name: Run patched upstream memory runtime on 16 KiB macOS host pages
+        run: |
+          set -euo pipefail
+          HOST_PAGE="$(getconf PAGESIZE)"
+          echo "macOS host page size: $HOST_PAGE"
+          test "$HOST_PAGE" = "16384"
+          clang -std=gnu11 -O1 -g -ffixed-x18 -DVOID_GUEST_SEGMENTED=0 \\
+            -ffunction-sections -fdata-sections \\
+            -Ivendor/upstream/android/host \\
+            -Ivendor/upstream/android/runtime \\
+            -Ivendor/upstream/android/launcher/native \\
+            -Ivendor/upstream/reference/dlmalloc \\
+            -Wno-unused-function -Wno-unused-but-set-variable \\
+            vendor/upstream/android/host/memory.c \\
+            ios/experiments/guest-memory-accessors/test_upstream_runtime.c \\
+            -Wl,-dead_strip -pthread -o /tmp/test_upstream_guest_memory
+          /tmp/test_upstream_guest_memory
+
       - name: Verify SSE integration after upstream patch pipeline
         run: |
           cd ios/experiments/guest-memory-accessors
