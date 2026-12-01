@@ -48,9 +48,27 @@ These are compiled independently so one failing translation unit does not hide d
 - The next workflow revision adds `-ferror-limit=0` so the next Darwin compile exposes the complete set of thread/affinity diagnostics instead of Clang stopping after 20 errors. No runtime behavior or source compatibility has been changed by this diagnostic adjustment.
 - Run #8 artifact: [sims2-ios-upstream-audit](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46630611952/artifacts/15477578634).
 
+## Verified and failed gates — Run #9
+
+- Workflow [#46631098082](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46631098082) completed on branch `main`, commit `878de8436d380a30ed246740421a3909128f100e`, with pinned upstream `3bebe11e1067af564a3e43e3b943a6a8ed82413b`.
+- Pinned checkout, recursive submodules, static source inventory, iOS 16 ARM64 SDK probes, and guarded Darwin memory edits passed.
+- Real upstream translation units:
+  - `android/host/memory.c`: PASS (two tolerated warnings).
+  - `android/host/core.c`: PASS.
+  - `android/host/guest_jmp.c`: PASS (one tolerated unused static helper warning).
+  - `android/host/threads.c`: FAIL (117 compiler errors reported with `-ferror-limit=0`).
+- The 117 diagnostics group into these actual porting requirements:
+  1. **Signal sampler:** Apple SDK rejects the Linux `ucontext` field layout. `uc_mcontext` is a pointer on Darwin; the Linux `pc/regs[]` member accesses are invalid. The sampler also relies on `SIGRTMIN`, `SYS_tgkill`, and deprecated/unsupported `syscall`.
+  2. **Stack bounds:** `pthread_getattr_np` is not declared by the iOS SDK. A Darwin implementation must use a supported pthread stack-query API and calculate low/high bounds correctly for a downward-growing stack.
+  3. **Thread IDs:** two lock-holder paths and guest-thread registration call Linux `gettid`. Their consumers must be audited before choosing a Darwin thread identity representation; signal targeting cannot continue to assume a Linux numeric TID.
+  4. **CPU affinity:** `cpu_set_t`, `CPU_* `, and `sched_setaffinity` are unavailable. The Android big-core pinning / A-B affinity tuning is optional platform policy and should be disabled on iOS without changing guest scheduling or the machine lock.
+  5. **Shim registry:** dozens of declarations use ELF `section("void_shims")`, rejected by Mach-O. Separately, `pe.c` scans ELF `__start_void_shims/__stop_void_shims`. Both the section placement and start/end lookup need a Mach-O implementation; changing only the attribute is insufficient.
+- `core.c` and `guest_jmp.c` are now syntax-clean under the probe's intended warning policy. This does not validate their runtime semantics.
+- Artifact: [sims2-ios-upstream-audit](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46631098082/artifacts/15478973755).
+
 ## Source audit findings that remain important
 
-- `threads.c` contains Linux-specific signal sampling and scheduling paths: `pthread_getattr_np`, `gettid`, `syscall(SYS_tgkill)`, Linux AArch64 `ucontext` field access, and CPU affinity APIs.
+- `threads.c` contains Linux-specific signal sampling, stack discovery, host thread IDs, and CPU affinity. Run #9 confirmed all of these fail against the iOS SDK. Its shim declarations also require replacing ELF section placement and ELF boundary symbols.
 - `core.c` installs process fault handlers and uses a crash-marker integration; Darwin signal behavior and the launcher-specific crash-marker dependency need validation.
 - `guest_jmp.c` uses host `setjmp/longjmp` to resume lifted guest callers. The source is small, but correctness depends on the thread/register and signal/fault model around it.
 - The upstream guest model uses 4 KiB guest pages and 64 KiB allocation granularity. The verified 16 KiB host page size means independent protection of every 4 KiB guest page is not established. A successful compile does not resolve this semantic issue.
@@ -68,4 +86,4 @@ These are compiled independently so one failing translation unit does not hide d
 
 ## Current phase
 
-**Phase 2 — Darwin host portability gates.** The real upstream `memory.c` and `core.c` translation units pass iOS ARM64 syntax compilation. `threads.c` remains incompatible with Darwin signal sampling, thread-stack APIs, Linux thread identifiers, and ELF section assumptions. No full engine build, link, IPA, or device launch is claimed.
+**Phase 2 — Darwin host portability gates.** The real upstream `memory.c`, `core.c`, and `guest_jmp.c` translation units pass iOS ARM64 syntax compilation. `threads.c` fails on Darwin signal sampling, pthread stack discovery, Linux thread IDs, CPU affinity, and ELF shim registry assumptions. No runtime behavior, full engine build, link, IPA, or device launch is claimed.
