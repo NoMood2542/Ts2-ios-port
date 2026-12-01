@@ -231,6 +231,18 @@ void recomp_guest_fill_repeat(uint32_t, uint32_t, uint32_t, uint32_t);
 
 """
 types = types.replace(types_anchor, checked_macros + types_anchor, 1)
+stack_replacements = (
+    ("MEM32(sp) = _pv;", "(void)RECOMP_GUEST_WRITE32(sp, _pv);"),
+    ("uint32_t _v = MEM32(sp);", "uint32_t _v = RECOMP_GUEST_READ32(sp);"),
+    ("uint32_t v = MEM32(*sp);", "uint32_t v = RECOMP_GUEST_READ32(*sp);"),
+    ("MEM16(sp) = _pv;", "(void)RECOMP_GUEST_WRITE16(sp, _pv);"),
+    ("uint16_t v = MEM16(*sp);", "uint16_t v = RECOMP_GUEST_READ16(*sp);"),
+)
+for old_stack, new_stack in stack_replacements:
+    if types.count(old_stack) != 1:
+        raise SystemExit(f"recomp_types.h: expected exactly one stack memory anchor: {old_stack}")
+    types = types.replace(old_stack, new_stack, 1)
+changes.append("Route PUSH/POP/PUSHAD/POPAD stack memory through checked scalar accessors")
 runtime_types.write_text(types, encoding="utf-8", newline="\n")
 
 runtime_impl = """
