@@ -32,6 +32,24 @@ workflows:
           set -euo pipefail
           git -C upstream submodule update --init --recursive
 
+      - name: Lift game modules from private inputs when configured
+        script: |
+          set +e
+          python3 tools/prepare_lift_inputs.py
+          result=$?
+          set -e
+          if [ "$result" -eq 2 ]; then
+            echo "Lift skipped; private input URL and archive hash are not configured."
+            exit 0
+          elif [ "$result" -ne 0 ]; then
+            exit "$result"
+          fi
+          python3 -m pip install -r upstream/requirements.txt
+          (cd upstream && python3 tools/lift_sims2.py)
+
+      - name: Inventory guest-memory access sites
+        script: python3 tools/ios_memory_access_audit.py
+
       - name: Audit source layout and generate inventory
         script: |
           set -euo pipefail
@@ -151,6 +169,7 @@ workflows:
 
     artifacts:
       - ios-source-inventory.json
+      - ios-memory-access-audit.json
       - ios-memory-patch-report.json
       - macho-load-commands.txt
       - upstream/.gitmodules
