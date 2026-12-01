@@ -2,7 +2,7 @@
 
 ## Verified in isolated CI
 
-Latest run: https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46640220136
+Latest run: https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46640577951
 Formatter baseline run: https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46638796896
 Earlier formatter integration run: https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46638289098
 
@@ -38,6 +38,11 @@ vendor formatter's expression contract:
 - CI executes the patched upstream `lift_ext()` against representative
   Capstone operands for these instruction families, with Capstone 5.0.6,
   against upstream commit `3bebe11e1067af564a3e43e3b943a6a8ed82413b`.
+- The SSE patch is now invoked by the existing `tools/ios_patch_upstream.py`
+  ephemeral Darwin patcher on the pinned checkout. CI runs that full patcher,
+  imports the resulting patched `vendor/upstream/tools/sse_ext.py`, executes
+  representative lift cases again, and verifies the direct-memory patterns
+  are absent after the integrated patch pipeline.
 
 CI tests the adapter through the actual pinned vendor method bodies extracted
 from `tools/lift/lift32.py`, compiles representative generated C fragments
@@ -80,10 +85,9 @@ special instruction paths are intercepted.
 
 ## Next gate
 
-Next integrate the SSE patcher with the existing ephemeral upstream patch
-pipeline, then compile representative emitted SSE functions. After that,
-adapt checked bulk string-instruction paths and cover x87 4/8/10-byte
-operations end-to-end
+Next compile representative emitted SSE instruction functions against the
+actual runtime headers, then adapt checked bulk string-instruction paths and
+cover x87 4/8/10-byte operations end-to-end
 and run a full-corpus generated-C audit
 that fails if any guest-memory path still emits a raw `ADDR`, `MEM*`,
 `memcpy`, `memmove`, or `memset` access without an explicitly reviewed
