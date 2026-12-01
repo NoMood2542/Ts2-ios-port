@@ -174,6 +174,54 @@ LIFTLIB_REPLACEMENTS = (
 )
 
 
+LIFT32_SSE_REPLACEMENTS = (
+    ('return f"_xmm[{i}]" if i is not None else f"xmm_ld({addr(op)})"',
+     'return f"_xmm[{i}]" if i is not None else L._fmt_mem_blob_read(op.mem, 16)'),
+    ('return f"sse_f32(MEM32({a}))"', 'return f"sse_f32(L._fmt_mem_read(op.mem, 4))'),
+    ('return f"sse_f64(MEM64({a}))"', 'return f"sse_f64(L._fmt_mem_read(op.mem, 8))'),
+    ('return f"MEM{size * 8}({a})"', 'return L._fmt_mem_read(op.mem, size)'),
+    ('return one(f"g_mxcsr = MEM32({addr(d)});")',
+     'return one(f"g_mxcsr = {L._fmt_mem_read(d.mem, 4)};")'),
+    ('return one(f"MEM32({addr(d)}) = g_mxcsr;")',
+     'return one(f"{L._fmt_mem_write(d.mem, 4, \'g_mxcsr\')};")'),
+    ('''        k = 'u32' if m == 'movss' else 'u64'
+        mem = 'MEM32' if m == 'movss' else 'MEM64'
+        if di is not None and _xi(s) is not None:
+            return one(f"_xmm[{di}].{k}[0] = _xmm[{_xi(s)}].{k}[0];")
+        if di is not None:
+            return one(f"_xmm[{di}].u64[0] = {mem}({addr(s)}); _xmm[{di}].u64[1] = 0;")
+        return one(f"{mem}({addr(d)}) = _xmm[{_xi(s)}].{k}[0];")''',
+     '''        k = 'u32' if m == 'movss' else 'u64'
+        width = 4 if m == 'movss' else 8
+        if di is not None and _xi(s) is not None:
+            return one(f"_xmm[{di}].{k}[0] = _xmm[{_xi(s)}].{k}[0];")
+        if di is not None:
+            return one(f"_xmm[{di}].u64[0] = {L._fmt_mem_read(s.mem, width)}; _xmm[{di}].u64[1] = 0;")
+        return one(f"{L._fmt_mem_write(d.mem, width, f'_xmm[{_xi(s)}].{k}[0]')};")'''),
+    ('return one(f"xmm_st({addr(d)}, _xmm[{_xi(s)}]);")',
+     'return one(f"{L._fmt_mem_blob_write(d.mem, 16, f\'_xmm[{_xi(s)}]\')};")'),
+    ('return one(f"_xmm[{di}].u64[{h}] = MEM64({addr(s)});")',
+     'return one(f"_xmm[{di}].u64[{h}] = {L._fmt_mem_read(s.mem, 8)};")'),
+    ('return one(f"MEM64({addr(d)}) = _xmm[{_xi(s)}].u64[{h}];")',
+     'return one(f"{L._fmt_mem_write(d.mem, 8, f\'_xmm[{_xi(s)}].u64[{h}]\')};")'),
+)
+
+
+def patch_lift32_sse_source(source: str) -> str:
+    result = source
+    for old, new in LIFT32_SSE_REPLACEMENTS:
+        count = result.count(old)
+        if count != 1:
+            raise ValueError(
+                f"expected exactly one lift32_sse memory anchor, found {count}: {old[:100]!r}"
+            )
+        result = result.replace(old, new, 1)
+    for token in ("MEM8(", "MEM16(", "MEM32(", "MEM64(", "xmm_ld(", "xmm_st("):
+        if token in result:
+            raise ValueError(f"unpatched lift32_sse memory path remains: {token}")
+    return result
+
+
 def patch_liftlib_source(source: str) -> str:
     result = source
     for old, new in LIFTLIB_REPLACEMENTS:
