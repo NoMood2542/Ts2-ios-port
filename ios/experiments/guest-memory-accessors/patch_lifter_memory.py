@@ -191,7 +191,7 @@ def patch_bitops_source(source: str) -> str:
     bt_start = "        elif m in ('bt', 'bts', 'btr', 'btc'):" + chr(10)
     bt_end = "        # --- Setcc ---" + chr(10)
     if result.count(bt_start) != 1 or result.count(bt_end) != 1:
-        raise ValueError("pinned lifter BT/BTS/BTR/BTC block anchors changed")
+        raise ValueError(f"pinned lifter BT/BTS/BTR/BTC block anchors changed: start={result.count(bt_start)} end={result.count(bt_end)}")
     start = result.index(bt_start)
     end = result.index(bt_end, start)
     checked_bt_block = """        elif m in ('bt', 'bts', 'btr', 'btc'):
