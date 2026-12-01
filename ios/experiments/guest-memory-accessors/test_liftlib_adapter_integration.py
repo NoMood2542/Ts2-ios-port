@@ -1,4 +1,5 @@
 import sys
+import types
 import unittest
 from pathlib import Path
 
@@ -8,6 +9,11 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 UPSTREAM = REPO_ROOT / "vendor/upstream"
 sys.path.insert(0, str(UPSTREAM))
 sys.path.insert(0, str(UPSTREAM / "tools"))
+# The ephemeral checkout intentionally contains patched submodule sources.
+# Skip prepare_dependencies' dirty-tree guard in this isolated import test.
+prepare_stub = types.ModuleType("prepare_dependencies")
+prepare_stub.prepare = lambda name: None
+sys.modules["prepare_dependencies"] = prepare_stub
 from tools.liftlib import CheckedLifter
 
 
