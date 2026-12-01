@@ -91,9 +91,12 @@ jobs:
             -Werror ios/probes/macho_section_probe.c \
             -Wl,-dead_strip -o macho-section-probe
           file macho-section-probe
-          xcrun nm -m macho-section-probe | grep -F 'section$start$__DATA$__void_shims'
-          xcrun nm -m macho-section-probe | grep -F 'section$end$__DATA$__void_shims'
-          echo "PASS: Mach-O custom section and start/end symbols link on iOS ARM64"
+          # The probe references both synthesized boundary symbols in live code;
+          # a successful final link proves ld64 resolved them. They need not be
+          # emitted as ordinary nm-visible symbols in the final executable.
+          xcrun otool -l macho-section-probe > macho-load-commands.txt
+          grep -F '__void_shims' macho-load-commands.txt
+          echo "PASS: Mach-O custom section exists and both boundary references linked on iOS ARM64"
 
       - name: Apply guarded Darwin memory compatibility edits
         run: |
