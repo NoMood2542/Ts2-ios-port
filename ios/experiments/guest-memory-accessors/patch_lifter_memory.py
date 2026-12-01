@@ -273,7 +273,8 @@ def patch_bitops_source(source: str) -> str:
                     lines.append(self._flag_capture(a, idx))
                     if m != 'bt':
                         operation = {'bts': '|', 'btr': '& ~', 'btc': '^'}[m]
-                        lines.append(f"{self._fmt_write(ops[0], f'_flag_a {operation} (1u << _flag_b)')}; {comment}")
+                        expr = f"_flag_a {operation} (1u << _flag_b)"
+                        lines.append(f"{self._fmt_write(ops[0], expr)}; {comment}")
                 self._flag_state = ('bt', "_flag_a, _flag_b")
 
 """
