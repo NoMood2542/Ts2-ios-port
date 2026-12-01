@@ -156,7 +156,7 @@ changes.extend([
 path.write_text(source, encoding="utf-8", newline="\n")
 report = {
     "scope": "ephemeral patch to pinned upstream checkout; not yet a complete Darwin memory port",
-    "upstream_file": "android/host/memory.c",
+    "upstream_files": ["android/host/memory.c", "android/host/host.h", "android/host/pe.c", "android/host/threads.c"],
     "changes": changes,
     "host_page_size_policy": "preserve upstream host_page grouping; 16 KiB subpage protection semantics remain a separate correctness gate",
 }
