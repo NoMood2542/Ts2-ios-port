@@ -53,6 +53,19 @@
 
 **Phase 2 — Darwin host portability gates.** The real `memory.c`, `core.c`, and `guest_jmp.c` units pass syntax compilation. `threads.c` remains broken for the specific platform reasons above. No full engine build, IPA, or device launch is claimed.
 
+## Run #14 result — 1 December 2026
+
+- Workflow [#46634679811](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46634679811) completed **successfully** on commit `a6c636efb470308e6648538c4fdd924eaaa0c1aa`.
+- The corrected patcher applied successfully.
+- iOS 16 ARM64 SDK API probes: PASS.
+- Synthetic Mach-O custom-section and boundary-symbol link probe: PASS.
+- Real upstream Darwin syntax probes: `memory.c` PASS, `core.c` PASS, `threads.c` PASS, `guest_jmp.c` PASS, `pe.c` PASS.
+- The five ticket-lock/handoff helper declaration failures from Run #13 are resolved by preserving the helper definitions outside the diagnostic sampler replacement range.
+- Host mmap read/write smoke probe: PASS. Toolchain and host-page-size evidence recorded; host page size remains 16 KiB in the macOS runner environment.
+- Artifact: `sims2-ios-upstream-audit` (ID `15480538035`, SHA-256 `a8abac61bdfadd458c3610b339fc20302f5dfb54f89a194471c74ac73480f0eb`).
+- **Scope limit:** this is a source syntax/API audit, not a full engine build, static link, MoltenVK build, IPA package, install, or gameplay test.
+- **Open critical issue:** upstream guest memory uses 4 KiB guest-page semantics while the measured host page size is 16 KiB. Correct per-guest-page protection/fault semantics remain unproven and must be solved before runtime claims.
+
 ## Run #13 result — 1 December 2026
 
 - Workflow [#46634363972](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46634363972) completed with failure on commit `588937d35c37a051e986d7f2a782f22103db2130`.
