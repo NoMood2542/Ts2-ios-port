@@ -91,3 +91,20 @@ class CheckedMemoryFormatter:
         return fill_stmt(
             self.guest_memory_expr, self._fmt_mem_addr(mem), byte_value, size
         )
+
+    def _fmt_mem_read_at(self, address: str, size: int) -> str:
+        if size not in _C_TYPES:
+            raise ValueError(f"unsupported scalar operand width: {size}")
+        return read_expr(
+            Access(address, size, _C_TYPES[size], self.guest_memory_expr)
+        )
+
+    def _fmt_mem_write_at(self, address: str, size: int, value: str) -> str:
+        if size not in _C_TYPES:
+            raise ValueError(f"unsupported scalar operand width: {size}")
+        return write_stmt(
+            Access(address, size, _C_TYPES[size], self.guest_memory_expr), value
+        )
+
+    def _fmt_mem_fill_at(self, address: str, byte_value: str, size: str) -> str:
+        return fill_stmt(self.guest_memory_expr, address, byte_value, size)
