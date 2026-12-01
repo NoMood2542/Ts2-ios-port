@@ -49,7 +49,7 @@ REPLACEMENTS = (
     ('lines.append(f"fp_push(*(double*)ADDR({addr})); {comment}")',
      'lines.append(f"fp_push({self._fmt_mem_float_read(ops[0].mem, 8)}); {comment}")'),
     ('lines.append(f"fp_push(fp_ld80((const uint8_t*)ADDR({addr}))); {comment}")',
-     'lines.append(f"{{ uint8_t _v[10]; recomp_guest_read_bytes((uint32_t)({addr}), _v, sizeof _v); fp_push(fp_ld80(_v)); }} {comment}")'),
+     'lines.append(self._fmt_mem_bytes_read(ops[0].mem, 10, "uint8_t *_v = _gm_bytes_read_data; fp_push(fp_ld80(_v))") + f" {comment}")'),
     (
         'lines.append(f"fp_push((double)(int16_t)MEM16({addr})); {comment}")',
         'lines.append(f"fp_push((double)(int16_t){self._fmt_mem_read(ops[0].mem, 2)}); {comment}")',
@@ -72,7 +72,7 @@ REPLACEMENTS = (
     ),
     (
         'lines.append(f"fp_st80((uint8_t*)ADDR({addr}), fp_pop()); {comment}")',
-        'lines.append(f"{{ uint8_t _v[10]; fp_st80(_v, fp_pop()); recomp_guest_write_bytes((uint32_t)({addr}), _v, sizeof _v); }} {comment}")',
+        'lines.append(self._fmt_mem_bytes_write(ops[0].mem, 10, "fp_st80(_gm_bytes_write_data, fp_pop())") + f" {comment}")',
     ),
     (
         'lines.append(f"{{ float _v = (float)_st[0]; *(float*)ADDR({addr}) = _v; }} {comment}")',
