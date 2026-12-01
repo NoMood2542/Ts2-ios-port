@@ -84,6 +84,7 @@ class PinnedUpstreamContractTests(unittest.TestCase):
             _patched_imm = None
             reloc = None
             dos = False
+            mmx_register_map = {201: 0}
         return PatchedLifter()
 
     def test_upstream_read_dispatch_uses_checked_adapter(self):
@@ -96,6 +97,25 @@ class PinnedUpstreamContractTests(unittest.TestCase):
         self.assertIn("guest_write_bytes(memory", out)
         self.assertTrue(out.startswith("({"))
         self.assertTrue(out.endswith("})"))
+
+    def test_mmx_memory_read_bypasses_are_intercepted(self):
+        out = self.make_lifter()._mm_read(Operand())
+        self.assertIn("guest_read_bytes(memory", out)
+        self.assertIn("8u", out)
+
+    def test_mmx_memory_write_bypasses_are_intercepted(self):
+        out = self.make_lifter()._mm_write(Operand(), "mmx_value")
+        self.assertIn("guest_write_bytes(memory", out)
+        self.assertIn("8u", out)
+        self.assertTrue(out.startswith("({"))
+
+    def test_mmx_register_behavior_is_preserved(self):
+        operand = Operand()
+        operand.type = 1
+        operand.reg = 201
+        lifter = self.make_lifter()
+        self.assertEqual(lifter._mm_read(operand), "_mm[0]")
+        self.assertEqual(lifter._mm_write(operand, "v"), "_mm[0] = v")
 
     def test_upstream_unknown_width_fails_closed(self):
         operand = Operand()
