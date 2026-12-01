@@ -52,3 +52,17 @@
 ## Current phase
 
 **Phase 2 — Darwin host portability gates.** The real `memory.c`, `core.c`, and `guest_jmp.c` units pass syntax compilation. `threads.c` remains broken for the specific platform reasons above. No full engine build, IPA, or device launch is claimed.
+
+## Run #13 candidate changes — committed, not yet executed
+
+The following guarded transformations are now committed to the port workspace. They apply only to the ephemeral checkout of the pinned upstream source during Actions; upstream itself is not modified.
+
+- Patcher commit: `a255c3ea72703dd0c01fc9d97001677942a1562d`.
+- Workflow commit adding `pe.c` to the Darwin syntax gate: `19820867e3a808972d8395b0e486928709e7a6cc`.
+- On Apple, `host.h`'s shim records are placed in retained Mach-O section `__DATA,__void_shims`; non-Apple builds retain the original ELF `void_shims` section.
+- On Apple, `pe.c` declares ld64's synthesized `section$start$__DATA$__void_shims` and `section$end$__DATA$__void_shims` bounds; non-Apple builds retain `__start_void_shims/__stop_void_shims`.
+- On Apple, the urgent-holder PC/stack signal sampler is compiled out and its diagnostic entry points become no-ops. The FIFO machine lock, ticket handoff, urgent waits, borrowing/loan logic, and guest-thread execution code are left outside that conditional.
+- On Apple, optional CPU-affinity tuning is disabled. `void_is_main_guest_thread` remains functional; `void_guest_affinity` and `void_helper_cores` return 0 to signal no affinity policy. Linux affinity behavior remains unchanged.
+- The Darwin compile matrix now also syntax-compiles `android/host/pe.c`.
+
+**Not yet verified:** these are source-level patch proposals until a hosted Actions run confirms the patcher applies cleanly and Apple Clang compiles the patched `threads.c` and `pe.c`. The synthetic Mach-O probe is not a substitute for the real registry integration. No runtime thread behavior is claimed.
