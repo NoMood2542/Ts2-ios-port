@@ -3,6 +3,7 @@ import sys
 import unittest
 from pathlib import Path
 
+from capstone import Cs, CS_ARCH_X86, CS_MODE_32
 from capstone.x86 import X86_OP_IMM, X86_OP_MEM, X86_OP_REG, X86_REG_MM0, X86_REG_XMM0
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -149,6 +150,35 @@ class IntegratedPatchPipelineTests(unittest.TestCase):
         self.assertGreater(install_pos, import_pos)
         self.assertGreater(subclass_pos, install_pos)
         self.assertIn("def checked_read(self, mem, size):", adapter_path.read_text(encoding="utf-8"))
+
+    def test_actual_patched_lifter_bitops_and_control_flow_use_checked_memory(self):
+        install_checked_memory_adapter(Lifter)
+        lifter = Lifter()
+        decoder = Cs(CS_ARCH_X86, CS_MODE_32)
+        decoder.detail = True
+        cases = {
+            "bt": bytes.fromhex("0f a3 08"),
+            "bts": bytes.fromhex("0f ab 08"),
+            "btr": bytes.fromhex("0f b3 08"),
+            "btc": bytes.fromhex("0f bb 08"),
+            "indirect_call": bytes.fromhex("ff 10"),
+            "indirect_jump": bytes.fromhex("ff 20"),
+            "les": bytes.fromhex("c4 00"),
+            "fld_tbyte": bytes.fromhex("db 28"),
+            "fstp_tbyte": bytes.fromhex("db 38"),
+        }
+        rendered = {}
+        for name, code in cases.items():
+            insn = next(decoder.disasm(code, 0x1000))
+            rendered[name] = "\\n".join(lifter.lift_instruction(insn))
+        for name in ("bts", "btr", "btc"):
+            self.assertIn("recomp_guest_bitop32", rendered[name], name)
+        self.assertIn("RECOMP_GUEST_READ32", rendered["bt"])
+        self.assertIn("RECOMP_GUEST_READ32", rendered["indirect_call"])
+        self.assertIn("RECOMP_GUEST_READ32", rendered["indirect_jump"])
+        self.assertIn("RECOMP_GUEST_READ32", rendered["les"])
+        self.assertIn("recomp_guest_read_bytes", rendered["fld_tbyte"])
+        self.assertIn("recomp_guest_write_bytes", rendered["fstp_tbyte"])
 
     def test_integrated_source_has_no_direct_scalar_memory_macros(self):
         source = PATCHED_SSE.read_text(encoding="utf-8")
