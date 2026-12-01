@@ -41,6 +41,8 @@ REPLACEMENTS = (
     ("mem = {1: 'MEM8', 2: 'MEM16', 4: 'MEM32'}[size]",
      "mem = {1: 'RECOMP_GUEST_READ8', 2: 'RECOMP_GUEST_READ16', 4: 'RECOMP_GUEST_READ32'}[size]"),
     ("_flag_b = MEM32(edi);", "_flag_b = RECOMP_GUEST_READ32(edi);"),
+    ('return f"(double)*(float*)ADDR({addr})"', 'return f"({{ float _v; recomp_guest_read_bytes((uint32_t)({addr}), &_v, sizeof _v); (double)_v; }})"'),
+    ('return f"*(double*)ADDR({addr})"', 'return f"({{ double _v; recomp_guest_read_bytes((uint32_t)({addr}), &_v, sizeof _v); _v; }})"'),
     ("val = self._fmt_mem_read(ops[0].mem, 4)", "val = self._fmt_mem_float_read(ops[0].mem, 4)"),
     ('lines.append(f"fp_push(*(float*)&{val}); {comment}")',
      'lines.append(f"fp_push({val}); {comment}")'),
