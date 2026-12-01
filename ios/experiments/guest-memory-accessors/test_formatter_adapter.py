@@ -5,7 +5,8 @@ import unittest
 from pathlib import Path
 
 from ios_memory_codegen import (Access, copy_stmt, fill_stmt, read_expr, write_expr,
-                                read_x87_80_expr, write_x87_80_stmt, write_blob_stmt,\n                                read_bytes_expr)
+                                read_x87_80_expr, write_x87_80_stmt, write_blob_stmt,
+                                read_bytes_expr)
 from formatter_adapter import CheckedMemoryFormatter
 
 
