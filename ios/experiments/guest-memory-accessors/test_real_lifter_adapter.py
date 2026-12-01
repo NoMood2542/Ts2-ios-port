@@ -52,6 +52,28 @@ class RealLifterAdapterTests(unittest.TestCase):
         self.assertEqual(lifter._mm_read(op), "_mm[0]")
         self.assertEqual(lifter._mm_write(op, "value"), "_mm[0] = value")
 
+    def test_real_lifter_blob_and_byte_reads_use_checked_runtime_helpers(self):
+        lifter = Lifter()
+        self.assertIn("recomp_guest_read_bytes((uint32_t)(0x1234), &_gm_blob_value, 16u)",
+                      lifter._fmt_mem_blob_read(Mem(), 16))
+        bytes_expr = lifter._fmt_mem_bytes_read(
+            Mem(), 4, "_xmm[0] = xmm_mov(_gm_bytes_read_data)"
+        )
+        self.assertIn("recomp_guest_read_bytes((uint32_t)(0x1234), _gm_bytes_read_data, 4u)",
+                      bytes_expr)
+        self.assertIn("_xmm[0] = xmm_mov(_gm_bytes_read_data)", bytes_expr)
+
+    def test_real_lifter_bulk_fill_and_address_write_use_checked_helpers(self):
+        lifter = Lifter()
+        self.assertEqual(
+            lifter._fmt_mem_fill_at("_e", "0", 28),
+            "recomp_guest_fill_bytes((uint32_t)(_e), (uint8_t)(0), 28u);"
+        )
+        self.assertEqual(
+            lifter._fmt_mem_write_at("(_e + 4u)", 2, "value"),
+            "RECOMP_GUEST_WRITE16((uint32_t)((_e + 4u)), value)"
+        )
+
     def test_unsupported_width_fails_closed(self):
         lifter = Lifter()
         with self.assertRaises(ValueError):
