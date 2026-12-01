@@ -8,7 +8,8 @@ from capstone.x86 import X86_OP_MEM, X86_OP_REG, X86_REG_XMM0
 
 from patch_sse_ext import patch_sse_source
 
-UPSTREAM_SSE = Path("vendor/upstream/tools/sse_ext.py")
+REPO_ROOT = Path(__file__).resolve().parents[3]
+UPSTREAM_SSE = REPO_ROOT / "vendor/upstream/tools/sse_ext.py"
 
 
 class Mem:
