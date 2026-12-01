@@ -141,3 +141,17 @@ def write_x87_80_stmt(address: str, value: str,
         f"void_guest_memory_fault({temp}_va, 10u, 1); __builtin_unreachable(); }} "
         f"}} while (0)"
     )
+def write_blob_stmt(access: Access, value: str,
+                    temp: str = "_gm_blob_write") -> str:
+    """Emit a checked store for an aggregate value such as the 16-byte xmm_t."""
+    _check_temp(temp)
+    if not value.strip():
+        raise ValueError("value expression must be non-empty")
+    return (
+        f"do {{ uint32_t {temp}_va = (uint32_t)({access.address}); "
+        f"{access.c_type} {temp}_value = ({value}); "
+        f"if (!guest_write_bytes({access.memory}, {temp}_va, "
+        f"&{temp}_value, {access.width}u)) {{ "
+        f"void_guest_memory_fault({temp}_va, {access.width}u, 1); "
+        f"__builtin_unreachable(); }} }} while (0)"
+    )
