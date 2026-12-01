@@ -1,0 +1,159 @@
+workflows:
+  ios-upstream-audit:
+    name: Sims 2 iOS — Upstream Darwin Audit
+    max_build_duration: 30
+    instance_type: mac_mini_m2
+
+    environment:
+      xcode: "16.4"
+
+    scripts:
+      - name: Record toolchain
+        script: |
+          set -euo pipefail
+          sw_vers
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          clang --version
+          python3 --version
+
+      - name: Checkout pinned upstream source
+        script: |
+          set -euo pipefail
+          UPSTREAM_SHA="3bebe11e1067af564a3e43e3b943a6a8ed82413b"
+          git init upstream
+          git -C upstream remote add origin https://github.com/phys-winner/pc_decomp_ts2.git
+          git -C upstream fetch --depth 1 origin "$UPSTREAM_SHA"
+          git -C upstream checkout --detach FETCH_HEAD
+          test "$(git -C upstream rev-parse HEAD)" = "$UPSTREAM_SHA"
+
+      - name: Initialize pinned submodules
+        script: |
+          set -euo pipefail
+          git -C upstream submodule update --init --recursive
+
+      - name: Audit source layout and generate inventory
+        script: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+
+          root = Path("upstream")
+          expected = [
+              "android", "config", "patches", "reference",
+              "research", "tools", "dependencies.json",
+              "tools/lift_sims2.py", "tools/build_android.py",
+              "tools/build_desktop.py", "tools/prepare_dependencies.py",
+          ]
+          print("UPSTREAM_COMMIT=" + subprocess.check_output(
+              ["git", "-C", str(root), "rev-parse", "HEAD"], text=True
+          ).strip())
+          missing = []
+          for item in expected:
+              exists = (root / item).exists()
+              print(("OK      " if exists else "MISSING ") + item)
+              if not exists:
+                  missing.append(item)
+          print("\nTOP-LEVEL ENTRIES")
+          for item in sorted(root.iterdir()):
+              print(item.name + ("/" if item.is_dir() else ""))
+          print("\nSUBMODULE STATUS")
+          print(subprocess.check_output(
+              ["git", "-C", str(root), "submodule", "status", "--recursive"],
+              text=True
+          ))
+          if missing:
+              raise SystemExit("Required upstream paths are missing: " + ", ".join(missing))
+          PY
+          python3 tools/ios_source_inventory.py
+
+      - name: Compile iOS 16 ARM64 platform API probes
+        script: python3 tools/ios_sdk_probe.py
+
+      - name: Link-test Mach-O shim section boundaries
+        script: |
+          set -euo pipefail
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          xcrun --sdk iphoneos clang \
+            -target arm64-apple-ios16.0 -isysroot "$SDK" \
+            -Werror ios/probes/macho_section_probe.c \
+            -Wl,-dead_strip -o macho-section-probe
+          file macho-section-probe
+          xcrun otool -l macho-section-probe > macho-load-commands.txt
+          grep -F '__void_shims' macho-load-commands.txt
+          echo "PASS: Mach-O custom section and boundary references linked"
+
+      - name: Apply guarded Darwin compatibility edits
+        script: |
+          set -euo pipefail
+          python3 tools/ios_patch_upstream.py upstream
+
+      - name: Compile upstream guest-memory source for iOS ARM64
+        script: |
+          set -euo pipefail
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          xcrun --sdk iphoneos clang \
+            -target arm64-apple-ios16.0 -isysroot "$SDK" -ffixed-x18 \
+            -DVOID_GUEST_SEGMENTED=0 \
+            -Iupstream/android/host \
+            -Iupstream/android/runtime \
+            -Iupstream/android/launcher/native \
+            -Iupstream/reference/dlmalloc \
+            -Wall -Werror -Wno-error=unused-but-set-variable \
+            -Wno-error=unused-function \
+            -fsyntax-only upstream/android/host/memory.c
+
+      - name: Compile core, thread, guest-jump and PE units for Darwin
+        script: |
+          set -euo pipefail
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          failed=0
+          for source in \
+            upstream/android/host/core.c \
+            upstream/android/host/threads.c \
+            upstream/android/host/guest_jmp.c \
+            upstream/android/host/pe.c
+          do
+            echo "Darwin syntax probe: $source"
+            if xcrun --sdk iphoneos clang \
+              -target arm64-apple-ios16.0 -isysroot "$SDK" -ffixed-x18 \
+              -DVOID_GUEST_SEGMENTED=0 \
+              -Iupstream/android/host \
+              -Iupstream/android/runtime \
+              -Iupstream/android/launcher/native \
+              -Iupstream/reference/dlmalloc \
+              -Wall -Werror -Wno-error=unused-function \
+              -ferror-limit=0 -fsyntax-only "$source"
+            then
+              echo "PASS: $source"
+            else
+              echo "FAIL: $source"
+              failed=1
+            fi
+          done
+          exit "$failed"
+
+      - name: Record host page size and mmap smoke test
+        script: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import mmap, os
+          page = os.sysconf("SC_PAGE_SIZE")
+          print(f"MACOS_RUNNER_PAGE_SIZE={page}")
+          print(f"MACOS_RUNNER_PAGE_SHIFT={page.bit_length() - 1}")
+          assert page in (4096, 16384), f"Unexpected host page size: {page}"
+          with mmap.mmap(-1, page, access=mmap.ACCESS_WRITE) as region:
+              region[0:4] = b"TS2!"
+              assert region[0:4] == b"TS2!"
+          print("PASS: host mmap read/write smoke probe")
+          PY
+
+    artifacts:
+      - ios-source-inventory.json
+      - ios-memory-patch-report.json
+      - macho-load-commands.txt
+      - upstream/.gitmodules
+      - upstream/dependencies.json
+      - upstream/requirements.txt
+      - upstream/port.example.json
