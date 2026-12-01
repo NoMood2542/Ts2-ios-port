@@ -19,15 +19,15 @@ def install_checked_memory_adapter(lifter_class):
 
     def checked_read(self, mem, size):
         address = self._fmt_mem_addr(mem)
-        if size in (1, 2, 4, 8):
-            return f"RECOMP_GUEST_READ{size * 8}({address})"
-        return f"RECOMP_GUEST_READ_BYTES({address}, {size})"
+        if size not in (1, 2, 4, 8):
+            raise ValueError(f"unsupported checked scalar read width: {size}")
+        return f"RECOMP_GUEST_READ{size * 8}({address})"
 
     def checked_write(self, mem, size, value):
         address = self._fmt_mem_addr(mem)
-        if size in (1, 2, 4, 8):
-            return f"RECOMP_GUEST_WRITE{size * 8}({address}, {value})"
-        return f"RECOMP_GUEST_WRITE_BYTES({address}, {size}, &(typeof({value})){{{value}}})"
+        if size not in (1, 2, 4, 8):
+            raise ValueError(f"unsupported checked scalar write width: {size}")
+        return f"RECOMP_GUEST_WRITE{size * 8}({address}, {value})"
 
     def checked_mm_read(self, op):
         if getattr(op, "type", None) == 3:  # X86_OP_MEM
