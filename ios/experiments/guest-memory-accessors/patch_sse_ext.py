@@ -34,7 +34,7 @@ REPLACEMENTS = (
     ),
     (
         'return one(f"MEM{bits}({addr(d)}) = (uint{bits}_t)sx_fisttp(fp_pop(), {bits});")',
-        'return one(f"{L._fmt_mem_write(d.mem, bits // 8, f\"(uint{bits}_t)sx_fisttp(fp_pop(), {bits})\")};")',
+        'return one(f"{L._fmt_mem_write(d.mem, bits // 8, \'(uint\' + str(bits) + \'_t)sx_fisttp(fp_pop(), \' + str(bits) + \')\')};")',
     ),
     (
         'return one(f"{{ uint64_t _v = MEM64({addr(s)}); _xmm[{di}].u64[0] = _v; _xmm[{di}].u64[1] = _v; }}")',
@@ -42,7 +42,7 @@ REPLACEMENTS = (
     ),
     (
         'return one(f"MEM8({addr(d)}) = (uint8_t){value};")',
-        'return one(f"{L._fmt_mem_write(d.mem, 1, f\"(uint8_t){value}\")};")',
+        'return one(f"{L._fmt_mem_write(d.mem, 1, \'(uint8_t)\' + value)};")',
     ),
     (
         'src = f"MEM8({addr(s)})" if (s.type == X86_OP_MEM and m == \'pinsrb\') else L._fmt_read(s)',
