@@ -1,0 +1,27 @@
+name: Guest memory accessor experiment
+on:
+  push:
+    branches:
+      - experiment/guest-memory-accessors
+    paths:
+      - "ios/experiments/guest-memory-accessors/**"
+      - ".github/workflows/guest-memory-accessors.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  semantic-prototype:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile with warnings as errors and sanitizers
+        run: |
+          clang -std=c11 -Wall -Wextra -Werror -O1 -g \
+            -fsanitize=address,undefined -fno-omit-frame-pointer \
+            ios/experiments/guest-memory-accessors/guest_accessors.c \
+            ios/experiments/guest-memory-accessors/test_guest_accessors.c \
+            -o /tmp/test_guest_accessors
+      - name: Run semantic tests
+        run: /tmp/test_guest_accessors
