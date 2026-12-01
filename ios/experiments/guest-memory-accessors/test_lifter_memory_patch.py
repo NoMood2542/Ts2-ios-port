@@ -34,14 +34,14 @@ class PinnedLifterMemoryPatchTests(unittest.TestCase):
         for token in (
             "recomp_guest_read_bytes((uint32_t)({addr}), &_v, sizeof _v)",
             "fp_ld80(_gm_bytes_read_data)",
+            "self._fmt_mem_read(ops[0].mem, 2)",
+            "self._fmt_mem_read(ops[0].mem, 4)",
+            "self._fmt_mem_read(ops[0].mem, 8)",
+            "self._fmt_mem_write(ops[0].mem, 2",
             "self._fmt_mem_write(ops[0].mem, 4",
-            "self._fmt_mem_bytes_write(ops[0].mem, 10",
-            "RECOMP_GUEST_READ16({addr})",
-            "RECOMP_GUEST_READ32({addr})",
-            "RECOMP_GUEST_READ64({addr})",
-            "RECOMP_GUEST_WRITE16({addr}",
-            "RECOMP_GUEST_WRITE32({addr}",
-            "RECOMP_GUEST_WRITE64({addr}",
+            "self._fmt_mem_write(ops[0].mem, 8",
+            "self._fmt_mem_bytes_read(ops[0].mem, 10",
+            "self._fmt_mem_bytes_write(ops[0].mem, 10"
         ):
             self.assertIn(token, self.patched)
         for token in ("*(double*)ADDR(", "*(float*)ADDR(",
