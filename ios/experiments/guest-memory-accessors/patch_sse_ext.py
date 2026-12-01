@@ -24,7 +24,7 @@ REPLACEMENTS = (
         'return one(f"_fpu_cw = {L._fmt_mem_read(d.mem, 2)};")',
     ),
     (
-        '''return one(f"{{ uint32_t _e = {addr(d)}; memset((void *)ADDR(_e), 0, 28); MEM16(_e) = _fpu_cw; "
+        '''return one(f"{{ uint32_t _e = {a}; memset((void *)ADDR(_e), 0, 28); MEM16(_e) = _fpu_cw; "
                    f"MEM16(_e + 4) = (uint16_t)((_fp_top & 7) << 11); MEM16(_e + 8) = 0xFFFFu; }}")''',
         '''return one(f"{{ uint32_t _e = {addr(d)}; "
                    f"{L._fmt_mem_fill_at('_e', '0', '28')}; "
