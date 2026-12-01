@@ -184,8 +184,8 @@ def patch_liftlib_source(source: str) -> str:
 
 def patch_bitops_source(source: str) -> str:
     result = source
-    bt_start = "        elif m in ('bt', 'bts', 'btr', 'btc'):\\n"
-    bt_end = "        # --- Setcc ---\\n"
+    bt_start = "        elif m in ('bt', 'bts', 'btr', 'btc'):" + chr(10)
+    bt_end = "        # --- Setcc ---" + chr(10)
     if result.count(bt_start) != 1 or result.count(bt_end) != 1:
         raise ValueError("pinned lifter BT/BTS/BTR/BTC block anchors changed")
     start = result.index(bt_start)
