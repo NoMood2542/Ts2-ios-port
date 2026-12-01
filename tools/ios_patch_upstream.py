@@ -53,7 +53,7 @@ new_macro = """#if defined(__APPLE__)
 if host.count(old_macro) != 1:
     raise SystemExit("host.h: expected exactly one upstream VOID_SHIM_SECTION definition")
 host = host.replace(old_macro, new_macro, 1)
-host_path.write_text(host, encoding="utf-8", newline="\\n")
+host_path.write_text(host, encoding="utf-8", newline="\n")
 changes.append("Use a retained Mach-O __DATA,__void_shims section on Apple; preserve ELF section on other platforms")
 
 pe_path = root / "android/host/pe.c"
@@ -70,7 +70,7 @@ extern const void_shim __start_void_shims[], __stop_void_shims[];
 if pe.count(old_bounds) != 1:
     raise SystemExit("pe.c: expected exactly one ELF shim boundary declaration")
 pe = pe.replace(old_bounds, new_bounds, 1)
-pe_path.write_text(pe, encoding="utf-8", newline="\\n")
+pe_path.write_text(pe, encoding="utf-8", newline="\n")
 changes.append("Use ld64 synthesized Mach-O section boundary symbols in pe.c; preserve ELF bounds elsewhere")
 
 # The urgent-holder stack sampler is diagnostic only. On iOS it must not
@@ -100,8 +100,8 @@ static void holder_stack_publish(void) {}
 threads = threads[:start] + replacement + threads[end:]
 # Guard the Linux-only includes that exist solely for the diagnostic sampler.
 for old_inc, new_inc in [
-    ("#include <sys/syscall.h>\\n", "#if !defined(__APPLE__)\\n#include <sys/syscall.h>\\n#endif\\n"),
-    ("#include <ucontext.h>\\n", "#if !defined(__APPLE__)\\n#include <ucontext.h>\\n#endif\\n"),
+    ("#include <sys/syscall.h>\n", "#if !defined(__APPLE__)\n#include <sys/syscall.h>\n#endif\n"),
+    ("#include <ucontext.h>\n", "#if !defined(__APPLE__)\n#include <ucontext.h>\n#endif\n"),
 ]:
     if threads.count(old_inc) != 1:
         raise SystemExit(f"threads.c: expected exactly one {old_inc.strip()} include")
@@ -111,7 +111,7 @@ for old_inc, new_inc in [
 old_tid_store = "    atomic_store_explicit(&holder_host_tid, gettid(), memory_order_relaxed);"
 if threads.count(old_tid_store) != 2:
     raise SystemExit("threads.c: expected exactly two holder_host_tid gettid stores")
-threads = threads.replace(old_tid_store, "#if !defined(__APPLE__)\\n" + old_tid_store + "\\n#endif", 2)
+threads = threads.replace(old_tid_store, "#if !defined(__APPLE__)\n" + old_tid_store + "\n#endif", 2)
 # Keep the Linux affinity policy intact; iOS uses the OS scheduler and keeps
 # the guest main-thread identity API, while optional affinity APIs no-op.
 affinity_start = "/* Every guest thread waits while another holds the machine"
@@ -139,7 +139,7 @@ int void_helper_cores(void *cpu_set_out) { (void)cpu_set_out; return 0; }
 
 """
 threads = threads[:a0] + affinity_replacement + threads[a1:]
-thread_path.write_text(threads, encoding="utf-8", newline="\\n")
+thread_path.write_text(threads, encoding="utf-8", newline="\n")
 changes.extend([
     "Compile out Linux diagnostic signal sampling on Apple while preserving no-op diagnostic call sites and unchanged machine-lock logic",
     "Disable optional Linux CPU-affinity tuning on Apple while preserving main guest-thread identification and no-op affinity APIs",
