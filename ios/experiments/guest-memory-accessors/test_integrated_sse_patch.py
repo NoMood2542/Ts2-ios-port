@@ -6,8 +6,8 @@ from pathlib import Path
 from capstone.x86 import X86_OP_IMM, X86_OP_MEM, X86_OP_REG, X86_REG_MM0, X86_REG_XMM0
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(REPO_ROOT / "vendor/upstream/reference/pcrecomp/tools/lift"))
-from lift32 import Lifter
+sys.path.insert(0, str(REPO_ROOT / "vendor/upstream"))
+from tools.ios_guest_pcrecomp.lift32 import Lifter
 from lifter_adapter import install_checked_memory_adapter
 
 PATCHED_SSE = REPO_ROOT / "vendor/upstream/tools/sse_ext.py"
