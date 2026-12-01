@@ -14,10 +14,10 @@ for path in root.rglob("*.py"):
         text = path.read_text(encoding="utf-8")
     except (UnicodeDecodeError, OSError):
         continue
-    found = [name for name in needles if re.search(r"def\\s+" + re.escape(name) + r"\\s*\\(", text)]
+    found = [name for name in needles if re.search(r"def\s+" + re.escape(name) + r"\s*\(", text)]
     if found:
         for i, line in enumerate(text.splitlines(), 1):
-            if any(re.search(r"def\\s+" + re.escape(name) + r"\\s*\\(", line) for name in needles):
+            if any(re.search(r"def\s+" + re.escape(name) + r"\s*\(", line) for name in needles):
                 hits.append((str(path.relative_to(root)), i, line.strip()))
 if not hits:
     print("FAIL: no actual upstream Python formatter definitions found")
