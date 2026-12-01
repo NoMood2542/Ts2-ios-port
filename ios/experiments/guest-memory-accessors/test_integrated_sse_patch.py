@@ -186,6 +186,8 @@ class IntegratedPatchPipelineTests(unittest.TestCase):
                 self.address = capstone_insn.address
                 self.size = capstone_insn.size
                 self.bytes = capstone_insn.bytes
+                self.id = capstone_insn.id
+                self.prefix = capstone_insn.prefix
 
             def get_branch_target(self):
                 return None
