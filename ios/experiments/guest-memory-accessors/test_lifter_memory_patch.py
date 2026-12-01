@@ -33,7 +33,7 @@ class PinnedLifterMemoryPatchTests(unittest.TestCase):
     def test_x87_and_indirect_memory_paths_use_checked_helpers(self):
         for token in (
             "recomp_guest_read_bytes((uint32_t)({addr}), &_v, sizeof _v)",
-            "fp_ld80(_gm_bytes_read_data)",
+            "fp_ld80(_v)",
             "self._fmt_mem_read(ops[0].mem, 2)",
             "self._fmt_mem_read(ops[0].mem, 4)",
             "self._fmt_mem_read(ops[0].mem, 8)",
