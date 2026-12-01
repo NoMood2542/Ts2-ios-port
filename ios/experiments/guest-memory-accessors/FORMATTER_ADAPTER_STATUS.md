@@ -2,7 +2,8 @@
 
 ## Verified in isolated CI
 
-Run: https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46638289098
+Latest run: https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46638569086
+Earlier formatter integration run: https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46638289098
 
 Pinned vendor source:
 - Repository: `sp00nznet/pcrecomp`
@@ -19,10 +20,13 @@ vendor formatter's expression contract:
 - Separate vendor `_mm_read` and `_mm_write` methods are overridden so MMX
   memory operands also route through checked 8-byte accesses. MMX register
   operands retain their register behavior.
+- Dedicated 10-byte x87 extended load/store emitters stage through local byte
+  buffers and call the existing `fp_ld80` / `fp_st80` conversion routines.
 
 CI tests the adapter through the actual pinned vendor method bodies extracted
 from `tools/lift/lift32.py`, compiles representative generated C fragments
-with Clang, and runs the byte-array semantic tests with ASan/UBSan.
+(including 10-byte x87 operations) with Clang, and runs the byte-array
+semantic tests with ASan/UBSan.
 
 ## Remaining direct-memory paths — not covered
 
@@ -57,9 +61,9 @@ special instruction paths are intercepted.
 
 ## Next gate
 
-Add checked, width-aware bulk and vector access helpers, then adapt the
-string-instruction and SSE special paths one family at a time. After that,
-cover x87 4/8/10-byte loads/stores and run a full-corpus generated-C audit
+Adapt the raw-pointer SSE/vector paths and checked bulk string-instruction
+paths one family at a time. Then cover x87 4/8/10-byte operations end-to-end
+and run a full-corpus generated-C audit
 that fails if any guest-memory path still emits a raw `ADDR`, `MEM*`,
 `memcpy`, `memmove`, or `memset` access without an explicitly reviewed
 exception.
