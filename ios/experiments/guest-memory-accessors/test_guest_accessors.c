@@ -37,7 +37,7 @@ int main(void) {
     assert(guest_fill_bytes(&m,6*GUEST_PAGE_SIZE-2,0xC3,8));
     for(size_t i=6*GUEST_PAGE_SIZE-2;i<6*GUEST_PAGE_SIZE+6;i++) assert(bytes[i]==0xC3);
     perms[6]=GUEST_PAGE_READ;
-    assert(!guest_copy_bytes(&m,7*GUEST_PAGE_SIZE,6*GUEST_PAGE_SIZE,8));
+    assert(!guest_copy_bytes(&m,6*GUEST_PAGE_SIZE,7*GUEST_PAGE_SIZE,8));
     assert(!guest_fill_bytes(&m,6*GUEST_PAGE_SIZE,0xEE,8));
     assert(!guest_check_range(&m,UINT64_MAX-2,8,GUEST_PAGE_READ));
     assert(!guest_check_range(&m,SIZE-2,8,GUEST_PAGE_READ));
