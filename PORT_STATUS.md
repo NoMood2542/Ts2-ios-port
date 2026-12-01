@@ -66,11 +66,20 @@ These are compiled independently so one failing translation unit does not hide d
 - `core.c` and `guest_jmp.c` are now syntax-clean under the probe's intended warning policy. This does not validate their runtime semantics.
 - Artifact: [sims2-ios-upstream-audit](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46631098082/artifacts/15478973755).
 
+## Verified and failed gates — Run #10
+
+- Workflow [#46631562192](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46631562192) completed on branch `main`, commit `b14994b5e3649e675d1f348a3125612b9c10f032`.
+- Pinned upstream checkout, recursive submodules, source inventory, and iOS 16 ARM64 SDK probes passed.
+- The new Mach-O shim-section link probe **failed before linking**. Apple Clang rejected `probe_end < probe_start` under `-Werror=tautological-compare` because the declarations are array types and that comparison is diagnosed as always constant.
+- This is a defect in the test probe, not evidence that ld64's synthesized section-boundary symbols are unsupported. The linker was never reached, so no conclusion about those symbols can be drawn from Run #10.
+- Corrected the probe to compare the symbol addresses as `uintptr_t` values and verify the expected byte span. Fix commit: `29c6895249361582f9bb1543ca137676ed17e8de`.
+- The failed run correctly skipped memory/thread compile gates after the probe failed. Therefore Run #10 adds no new upstream compilation evidence; Run #9 remains the latest valid source compile evidence.
+- Run #10 artifact: [sims2-ios-upstream-audit](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46631562192/artifacts/15479815179).
+
 ## Next targeted proof — Mach-O shim registry
 
-- Added `ios/probes/macho_section_probe.c` to test a real iOS ARM64 Mach-O custom data section, retained with `no_dead_strip`, and the linker-generated `section$start$__DATA$__void_shims` / `section$end$__DATA$__void_shims` bounds.
-- Added a hosted macOS workflow step to compile and link this probe against the iPhoneOS SDK, then assert both boundary symbols exist in the linked binary.
-- This isolates the registry format question before modifying the upstream `host.h` and `pe.c`. It is **not yet verified**; the next Actions run must pass the link test.
+- The corrected `ios/probes/macho_section_probe.c` compiles a single retained record into `__DATA,__void_shims`, references ld64's `section$start$__DATA$__void_shims` / `section$end$__DATA$__void_shims` symbols, and checks their byte span.
+- The next Actions run must establish that the iOS ARM64 executable links and that `nm` reports both boundary symbols. Only after that should the upstream `host.h` and `pe.c` be patched.
 - Darwin thread port strategy remains: disable optional Android big-core affinity on iOS; replace or compile out the diagnostic signal sampler with no change to machine-lock semantics; use supported Darwin stack bounds only if stack sampling is retained; replace Linux host-thread IDs only where their consumers require them; implement Mach-O shim registration only after this link probe passes.
 
 ## Source audit findings that remain important
