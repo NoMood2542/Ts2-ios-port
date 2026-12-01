@@ -3,7 +3,7 @@ import sys
 import unittest
 from pathlib import Path
 
-from capstone.x86 import X86_OP_MEM, X86_OP_REG, X86_REG_XMM0
+from capstone.x86 import X86_OP_MEM, X86_OP_REG, X86_REG_MM0, X86_REG_XMM0
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO_ROOT / "vendor/pcrecomp/tools/lift"))
@@ -26,6 +26,7 @@ class Op:
         self.size = size
         self.reg = reg
         self.mem = Mem()
+        self.imm = 0
         self.imm = 0
 
 
@@ -109,6 +110,32 @@ class IntegratedPatchPipelineTests(unittest.TestCase):
         self.assertIn("_gm_bytes_read_data", pmov_out)
         self.assertIn("recomp_guest_fill_bytes", env_out)
         self.assertIn("RECOMP_GUEST_WRITE16", env_out)
+
+    def test_actual_lifter_covers_remaining_patched_x87_and_sse_memory_forms(self):
+        install_checked_memory_adapter(Lifter)
+        lifter = Lifter()
+        fldenv = Insn([Op(X86_OP_MEM, 2)])
+        fisttp = Insn([Op(X86_OP_MEM, 2)])
+        movddup = Insn([Op(X86_OP_REG, 16, X86_REG_XMM0), Op(X86_OP_MEM, 8)])
+        pextrb = Insn([Op(X86_OP_MEM, 1), Op(X86_OP_REG, 16, X86_REG_XMM0), Op(X86_OP_IMM, 1)])
+        pinsrb = Insn([Op(X86_OP_REG, 16, X86_REG_XMM0), Op(X86_OP_MEM, 1), Op(X86_OP_IMM, 1)])
+        pinsrw = Insn([Op(X86_OP_REG, 8, X86_REG_MM0), Op(X86_OP_MEM, 2), Op(X86_OP_IMM, 2)])
+
+        outputs = {
+            "fldenv": self.module.lift_ext(lifter, fldenv, "fldenv", "/* fldenv */"),
+            "fisttp": self.module.lift_ext(lifter, fisttp, "fisttp", "/* fisttp */"),
+            "movddup": self.module.lift_ext(lifter, movddup, "movddup", "/* movddup */"),
+            "pextrb": self.module.lift_ext(lifter, pextrb, "pextrb", "/* pextrb */"),
+            "pinsrb": self.module.lift_ext(lifter, pinsrb, "pinsrb", "/* pinsrb */"),
+            "pinsrw": self.module.lift_ext(lifter, pinsrw, "pinsrw", "/* pinsrw */"),
+        }
+        rendered = {name: "\\n".join(lines) for name, lines in outputs.items()}
+        self.assertIn("RECOMP_GUEST_READ16", rendered["fldenv"])
+        self.assertIn("RECOMP_GUEST_WRITE16", rendered["fisttp"])
+        self.assertIn("RECOMP_GUEST_READ64", rendered["movddup"])
+        self.assertIn("RECOMP_GUEST_WRITE8", rendered["pextrb"])
+        self.assertIn("RECOMP_GUEST_READ8", rendered["pinsrb"])
+        self.assertIn("RECOMP_GUEST_READ16", rendered["pinsrw"])
 
     def test_integrated_source_has_no_direct_scalar_memory_macros(self):
         source = PATCHED_SSE.read_text(encoding="utf-8")
