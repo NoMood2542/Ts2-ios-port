@@ -155,3 +155,23 @@ def write_blob_stmt(access: Access, value: str,
         f"void_guest_memory_fault({temp}_va, {access.width}u, 1); "
         f"__builtin_unreachable(); }} }} while (0)"
     )
+def read_bytes_expr(address: str, width: int, consumer: str,
+                   memory: str = "g_guest_memory",
+                   temp: str = "_gm_bytes_read") -> str:
+    """Read a fixed-size guest byte span, then evaluate a consumer expression.
+
+    Intended for SSE conversion helpers that consume a byte pointer. Width is
+    explicit and bounded; this does not silently turn a short read into 16B.
+    """
+    _check_temp(temp)
+    if width not in (1, 2, 4, 8, 10, 16):
+        raise ValueError(f"unsupported guest byte-span width: {width}")
+    if not address.strip() or not memory.strip() or not consumer.strip():
+        raise ValueError("address, memory and consumer must be non-empty")
+    return (
+        f"({{ uint32_t {temp}_va = (uint32_t)({address}); "
+        f"uint8_t {temp}_data[{width}]; "
+        f"if (!guest_read_bytes({memory}, {temp}_va, {temp}_data, {width}u)) {{ "
+        f"void_guest_memory_fault({temp}_va, {width}u, 0); __builtin_unreachable(); }} "
+        f"({consumer}); }})"
+    )
