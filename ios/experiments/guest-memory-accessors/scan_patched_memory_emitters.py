@@ -16,10 +16,10 @@ targets = (
     root / "tools/sse_ext.py",
 )
 patterns = (
-    re.compile(r"\\bMEM(?:8|16|32|64|F|D)\\s*\\("),
-    re.compile(r"\\bADDR\\s*\\("),
-    re.compile(r"\\b(?:memcpy|memmove|memset)\\s*\\([^\\n]*ADDR\\s*\\("),
-    re.compile(r"\\bfp_(?:ld|st)80\\s*\\([^\\n]*ADDR\\s*\\("),
+    re.compile(r"\bMEM(?:8|16|32|64|F|D)\s*\("),
+    re.compile(r"\bADDR\s*\("),
+    re.compile(r"\b(?:memcpy|memmove|memset)\s*\([^\n]*ADDR\s*\("),
+    re.compile(r"\bfp_(?:ld|st)80\s*\([^\n]*ADDR\s*\("),
 )
 total = 0
 for path in targets:
