@@ -18,7 +18,7 @@ extern uint64_t recomp_guest_write64(uint32_t, uint64_t);
 
 static _Thread_local jmp_buf *active_trap;
 
-void void_log(const char *fmt, ...) { (void)fmt; }
+void void_log(const char *fmt, ...) { va_list ap; va_start(ap, fmt); vfprintf(stderr, fmt, ap); fputc(10, stderr); va_end(ap); }
 void void_set_last_error(uint32_t error) { (void)error; }
 void void_lift_trap(uint32_t address, const char *instruction)
 {
