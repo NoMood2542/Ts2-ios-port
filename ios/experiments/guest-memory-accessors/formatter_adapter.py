@@ -6,7 +6,8 @@ Clang/GNU statement-expression and yields the stored value, matching C
 assignment-expression behavior closely enough for this isolated experiment.
 """
 
-from ios_memory_codegen import (Access, read_expr, write_expr, write_blob_stmt,\n                                read_bytes_expr, fill_stmt)
+from ios_memory_codegen import (Access, read_expr, write_expr, write_blob_stmt,
+                                read_bytes_expr, fill_stmt)
 
 _C_TYPES = {
     1: "uint8_t",
