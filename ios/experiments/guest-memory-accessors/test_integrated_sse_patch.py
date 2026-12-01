@@ -1,0 +1,102 @@
+import importlib.util
+import sys
+import unittest
+from pathlib import Path
+
+from capstone.x86 import X86_OP_MEM, X86_OP_REG, X86_REG_XMM0
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+PATCHED_SSE = REPO_ROOT / "vendor/upstream/tools/sse_ext.py"
+
+
+class Mem:
+    base = 0
+    index = 0
+    disp = 0
+    segment = 0
+
+
+class Op:
+    def __init__(self, kind, size=16, reg=0):
+        self.type = kind
+        self.size = size
+        self.reg = reg
+        self.mem = Mem()
+        self.imm = 0
+
+
+class Insn:
+    def __init__(self, operands):
+        self.operands = operands
+
+
+class IntegratedFormatter:
+    def _fmt_mem_addr(self, mem):
+        return "effective_address()"
+
+    def _fmt_mem_blob_read(self, mem, size):
+        return f"CHECKED_BLOB_READ({size}, effective_address())"
+
+    def _fmt_mem_bytes_read(self, mem, size, consumer):
+        return f"CHECKED_BYTES_READ({size}, {consumer})"
+
+    def _fmt_mem_read(self, mem, size):
+        return f"CHECKED_SCALAR_READ({size}, effective_address())"
+
+    def _fmt_mem_write(self, mem, size, value):
+        return f"CHECKED_SCALAR_WRITE({size}, effective_address(), {value})"
+
+    def _fmt_mem_fill_at(self, address, byte_value, size):
+        return f"CHECKED_FILL({address}, {size})"
+
+    def _fmt_mem_write_at(self, address, size, value):
+        return f"CHECKED_WRITE_AT({address}, {size}, {value});"
+
+
+def load_patched_sse():
+    if not PATCHED_SSE.is_file():
+        raise FileNotFoundError(f"integrated patched SSE source missing: {PATCHED_SSE}")
+    spec = importlib.util.spec_from_file_location("integrated_sse_ext", PATCHED_SSE)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+class IntegratedPatchPipelineTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.module = load_patched_sse()
+
+    def test_integrated_xmm_and_pmov_use_checked_memory_hooks(self):
+        lifter = IntegratedFormatter()
+        xmm = Insn([Op(X86_OP_REG, 16, X86_REG_XMM0), Op(X86_OP_MEM, 16)])
+        pmov = Insn([Op(X86_OP_REG, 16, X86_REG_XMM0), Op(X86_OP_MEM, 4)])
+        xmm_out = "\n".join(self.module.lift_ext(lifter, xmm, "paddb", "/* xmm */"))
+        pmov_out = "\n".join(self.module.lift_ext(lifter, pmov, "pmovzxbd", "/* pmov */"))
+        self.assertIn("CHECKED_BLOB_READ(16", xmm_out)
+        self.assertIn("CHECKED_BYTES_READ(4", pmov_out)
+
+    def test_integrated_scalar_and_fpu_paths_use_checked_hooks(self):
+        lifter = IntegratedFormatter()
+        fldenv = Insn([Op(X86_OP_MEM, 2)])
+        fnstenv = Insn([Op(X86_OP_MEM, 28)])
+        movddup = Insn([Op(X86_OP_REG, 16, X86_REG_XMM0), Op(X86_OP_MEM, 8)])
+        a = "\n".join(self.module.lift_ext(lifter, fldenv, "fldenv", "/* fldenv */"))
+        b = "\n".join(self.module.lift_ext(lifter, fnstenv, "fnstenv", "/* fnstenv */"))
+        c = "\n".join(self.module.lift_ext(lifter, movddup, "movddup", "/* movddup */"))
+        self.assertIn("CHECKED_SCALAR_READ(2", a)
+        self.assertIn("CHECKED_FILL(_e, 28)", b)
+        self.assertIn("CHECKED_WRITE_AT((_e + 8u), 2", b)
+        self.assertIn("CHECKED_SCALAR_READ(8", c)
+
+    def test_integrated_source_has_no_direct_scalar_memory_macros(self):
+        source = PATCHED_SSE.read_text(encoding="utf-8")
+        for token in ("MEM8(", "MEM16(", "MEM32(", "MEM64(",
+                      "memcpy(_b, (const void *)ADDR(",
+                      "memset((void *)ADDR(", "xmm_ld({addr(op)})"):
+            self.assertNotIn(token, source)
+
+
+if __name__ == "__main__":
+    unittest.main()
