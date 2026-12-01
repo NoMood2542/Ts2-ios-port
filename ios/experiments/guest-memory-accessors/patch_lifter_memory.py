@@ -2,6 +2,10 @@
 
 REPLACEMENTS = (
     (
+        'lines.append(f"POP32(esp, {self._fmt_read(ops[0])}); {comment}")',
+        'lines.append(f"{self._fmt_write(ops[0], \'POP32_VAL(esp)\')}; {comment}")',
+    ),
+    (
         'f" if (_df > 0) {{ memmove((void*)ADDR(edi),"',
         'f" if (_df > 0) {{ recomp_guest_copy_bytes(edi, esi, _b);"',
     ),
