@@ -71,6 +71,27 @@ int main(void)
         return 3;
     }
 
+    /* Exercise real bulk, SIMD-sized, and x87-sized checked operations. */
+    uint8_t simd_in[16], simd_out[16], x87_in[10], x87_out[10];
+    for (unsigned i = 0; i < sizeof simd_in; ++i) simd_in[i] = (uint8_t)(i * 7u + 3u);
+    for (unsigned i = 0; i < sizeof x87_in; ++i) x87_in[i] = (uint8_t)(0xA0u + i);
+    recomp_guest_write_bytes(guest_base + 4088u, simd_in, sizeof simd_in);
+    recomp_guest_read_bytes(guest_base + 4088u, simd_out, sizeof simd_out);
+    if (memcmp(simd_in, simd_out, sizeof simd_in)) {
+        fputs("16-byte SIMD-sized checked read/write mismatch\\n", stderr);
+        return 11;
+    }
+    recomp_guest_write_bytes(guest_base + 5000u, x87_in, sizeof x87_in);
+    recomp_guest_read_bytes(guest_base + 5000u, x87_out, sizeof x87_out);
+    if (memcmp(x87_in, x87_out, sizeof x87_in)) {
+        fputs("10-byte x87-sized checked read/write mismatch\\n", stderr);
+        return 12;
+    }
+    recomp_guest_fill_bytes(guest_base + 6000u, 0x5Au, 28u);
+    uint8_t env[28];
+    recomp_guest_read_bytes(guest_base + 6000u, env, sizeof env);
+    for (unsigned i = 0; i < sizeof env; ++i) if (env[i] != 0x5Au) return 13;
+
     /* A mixed 4 KiB permission boundary inside a 16 KiB host page. */
     if (recomp_guest_write32(guest_base + 4092u, 0xA1B2C3D4u) != 0xA1B2C3D4u) return 4;
     if (!void_vm_protect(guest_base + 4096u, 4096u, 0x02u, NULL)) return 5;
