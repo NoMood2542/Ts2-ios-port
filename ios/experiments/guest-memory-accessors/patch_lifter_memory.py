@@ -138,6 +138,32 @@ REPLACEMENTS = (
 EXTRA_REPLACEMENTS = ()
 
 
+LIFTLIB_REPLACEMENTS = (
+    ('return ["{ uint32_t _rt = MEM32(esp);",',
+     'return ["{ uint32_t _rt = RECOMP_GUEST_READ32(esp);",'),
+    ('f"  RECOMP_ITAIL(MEM32(0x{slot:08X}u));"',
+     'f"  RECOMP_ITAIL(RECOMP_GUEST_READ32(0x{slot:08X}u));"'),
+    ('f"{{ uint32_t _rt = MEM32(esp); esp += {4 + cleanup}; RECOMP_FLAGS_OUT(); "',
+     'f"{{ uint32_t _rt = RECOMP_GUEST_READ32(esp); esp += {4 + cleanup}; RECOMP_FLAGS_OUT(); "'),
+    ('f"while (ecx) {{ MEM{size * 8}(edi) = MEM{size * 8}(esi); "',
+     'f"while (ecx) {{ RECOMP_GUEST_WRITE{size * 8}(edi, RECOMP_GUEST_READ{size * 8}(esi)); "'),
+    ('value = f"xmm_ld({self._fmt_mem_addr(source.mem)})"',
+     'value = self._fmt_mem_blob_read(source.mem, 16)'),
+)
+
+
+def patch_liftlib_source(source: str) -> str:
+    result = source
+    for old, new in LIFTLIB_REPLACEMENTS:
+        count = result.count(old)
+        if count != 1:
+            raise ValueError(
+                f"expected exactly one liftlib memory patch anchor, found {count}: {old[:100]!r}"
+            )
+        result = result.replace(old, new, 1)
+    return result
+
+
 def patch_lifter_source(source: str) -> str:
     result = source
     for old, new in EXTRA_REPLACEMENTS:
