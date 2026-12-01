@@ -47,7 +47,7 @@ REPLACEMENTS = (
     ('lines.append(f"fp_push(*(double*)ADDR({addr})); {comment}")',
      'lines.append(f"fp_push({self._fmt_mem_float_read(ops[0].mem, 8)}); {comment}")'),
     ('lines.append(f"fp_push(fp_ld80((const uint8_t*)ADDR({addr}))); {comment}")',
-     'lines.append(self._fmt_mem_bytes_read(ops[0].mem, 10, "fp_push(fp_ld80(_gm_bytes_read_data))") + f" {comment}")'),
+     'lines.append(f"{{ uint8_t _v[10]; recomp_guest_read_bytes((uint32_t)({addr}), _v, sizeof _v); fp_push(fp_ld80(_v)); }} {comment}")'),
     (
         'lines.append(f"fp_push((double)(int16_t)MEM16({addr})); {comment}")',
         'lines.append(f"fp_push((double)(int16_t){self._fmt_mem_read(ops[0].mem, 2)}); {comment}")',
@@ -62,23 +62,23 @@ REPLACEMENTS = (
     ),
     (
         'lines.append(f"{{ float _v = (float)fp_pop(); *(float*)ADDR({addr}) = _v; }} {comment}")',
-        'lines.append(f"{{ float _v = (float)fp_pop(); uint32_t _bits; memcpy(&_bits, &_v, 4u); {self._fmt_mem_write(ops[0].mem, 4, \'_bits\')}; }} {comment}")',
+        'lines.append(f"{{ float _v = (float)fp_pop(); recomp_guest_write_bytes((uint32_t)({addr}), &_v, sizeof _v); }} {comment}")',
     ),
     (
         'lines.append(f"{{ double _v = fp_pop(); *(double*)ADDR({addr}) = _v; }} {comment}")',
-        'lines.append(f"{{ double _v = fp_pop(); uint64_t _bits; memcpy(&_bits, &_v, 8u); {self._fmt_mem_write(ops[0].mem, 8, \'_bits\')}; }} {comment}")',
+        'lines.append(f"{{ double _v = fp_pop(); recomp_guest_write_bytes((uint32_t)({addr}), &_v, sizeof _v); }} {comment}")',
     ),
     (
         'lines.append(f"fp_st80((uint8_t*)ADDR({addr}), fp_pop()); {comment}")',
-        'lines.append(self._fmt_mem_bytes_write(ops[0].mem, 10, "fp_st80(_gm_bytes_write_data, fp_pop())") + f" {comment}")',
+        'lines.append(f"{{ uint8_t _v[10]; fp_st80(_v, fp_pop()); recomp_guest_write_bytes((uint32_t)({addr}), _v, sizeof _v); }} {comment}")',
     ),
     (
         'lines.append(f"{{ float _v = (float)_st[0]; *(float*)ADDR({addr}) = _v; }} {comment}")',
-        'lines.append(f"{{ float _v = (float)_st[0]; uint32_t _bits; memcpy(&_bits, &_v, 4u); {self._fmt_mem_write(ops[0].mem, 4, \'_bits\')}; }} {comment}")',
+        'lines.append(f"{{ float _v = (float)_st[0]; recomp_guest_write_bytes((uint32_t)({addr}), &_v, sizeof _v); }} {comment}")',
     ),
     (
         'lines.append(f"*(double*)ADDR({addr}) = _st[0]; {comment}")',
-        'lines.append(f"{{ double _v = _st[0]; uint64_t _bits; memcpy(&_bits, &_v, 8u); {self._fmt_mem_write(ops[0].mem, 8, \'_bits\')}; }} {comment}")',
+        'lines.append(f"{{ double _v = _st[0]; recomp_guest_write_bytes((uint32_t)({addr}), &_v, sizeof _v); }} {comment}")',
     ),
     (
         'lines.append(f"MEM16({addr}) = (int16_t)fp_to_int({src}); {comment}")',
