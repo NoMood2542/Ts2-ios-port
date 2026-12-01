@@ -98,7 +98,9 @@ jobs:
             -Iupstream/android/runtime \
             -Iupstream/android/launcher/native \
             -Iupstream/reference/dlmalloc \
+            # This TU does not emit lifted x87 code, so its header-local helper is unused here.
             -Wall -Werror -Wno-error=unused-but-set-variable \
+            -Wno-error=unused-function \
             -fsyntax-only upstream/android/host/memory.c
 
       - name: Record host memory page size
