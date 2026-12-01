@@ -50,6 +50,7 @@ jobs:
           python3 -m unittest -v test_codegen.py
           python3 -m unittest -v test_formatter_adapter.py
           python3 -m unittest -v test_upstream_formatter_contract.py
+          python3 -m unittest -v test_lifter_memory_patch.py
           python3 -m venv /tmp/sse-test-venv
           /tmp/sse-test-venv/bin/python -m pip install capstone==5.0.6
           /tmp/sse-test-venv/bin/python -m unittest -v test_sse_memory_patch.py
