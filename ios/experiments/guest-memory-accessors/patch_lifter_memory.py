@@ -130,6 +130,18 @@ REPLACEMENTS = (
         'lines.append(f"_fpu_cw = MEM16({addr}); {comment}")',
         'lines.append(f"_fpu_cw = {self._fmt_mem_read(ops[0].mem, 2)}; {comment}")',
     ),
+    (
+        'return f"(double)*(float*)ADDR({addr})"',
+        'return f"({{ float _v; recomp_guest_read_bytes((uint32_t)({addr}), &_v, sizeof _v); (double)_v; }})"',
+    ),
+    (
+        'return f"*(double*)ADDR({addr})"',
+        'return f"({{ double _v; recomp_guest_read_bytes((uint32_t)({addr}), &_v, sizeof _v); _v; }})"',
+    ),
+    (
+        'return f"(double)MEM32({addr})"',
+        'return f"(double)RECOMP_GUEST_READ32({addr})"',
+    ),
 )
 
 
