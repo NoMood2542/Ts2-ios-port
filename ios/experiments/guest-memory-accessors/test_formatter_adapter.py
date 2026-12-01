@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from ios_memory_codegen import (Access, copy_stmt, fill_stmt, read_expr, write_expr,
-                                read_x87_80_expr, write_x87_80_stmt)
+                                read_x87_80_expr, write_x87_80_stmt, write_blob_stmt)
 from formatter_adapter import CheckedMemoryFormatter
 
 
@@ -52,6 +52,13 @@ class FormatterAdapterTests(unittest.TestCase):
         self.assertIn("fp_ld80(_gm_x87_read_raw)", read)
         self.assertIn("fp_st80(_gm_x87_write_raw", write)
 
+    def test_xmm_blob_store_uses_exact_sixteen_bytes(self):
+        access = Access("xmm_ea()", 16, "xmm_t", "memory")
+        out = write_blob_stmt(access, "next_xmm()")
+        self.assertEqual(out.count("xmm_ea()"), 1)
+        self.assertEqual(out.count("next_xmm()"), 1)
+        self.assertIn("&_gm_blob_write_value, 16u", out)
+
     def test_generated_expressions_compile(self):
         clang = shutil.which("clang")
         if not clang:
@@ -62,10 +69,12 @@ class FormatterAdapterTests(unittest.TestCase):
         fill = fill_stmt("memory", "dst", "byte", "length")
         x87_read = read_x87_80_expr("va", "memory")
         x87_write = write_x87_80_stmt("va", "value", "memory")
+        xmm_write = write_blob_stmt(Access("va", 16, "xmm_t", "memory"), "xmm_value")
         source = f"""
 #include <stdint.h>
 #include <stddef.h>
 typedef struct guest_memory guest_memory;
+typedef struct { uint8_t bytes[16]; } xmm_t;
 int guest_read_bytes(guest_memory *, uint64_t, void *, size_t);
 int guest_write_bytes(guest_memory *, uint64_t, const void *, size_t);
 int guest_copy_bytes(guest_memory *, uint64_t, uint64_t, size_t);
@@ -78,6 +87,7 @@ uint32_t test_read(uint32_t va) {{ return {read}; }}
 uint32_t test_write(uint32_t va, uint32_t value) {{ return {write}; }}
 double test_x87_read(uint32_t va) {{ return {x87_read}; }}
 void test_x87_write(uint32_t va, double value) {{ {x87_write}; }}
+void test_xmm_write(uint32_t va, xmm_t xmm_value) {{ {xmm_write}; }}
 void test_bulk(uint32_t dst, uint32_t src, uint8_t byte, size_t length) {{
     {copy};
     {fill};
