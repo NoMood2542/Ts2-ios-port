@@ -87,6 +87,16 @@ int main(void)
         fputs("10-byte x87-sized checked read/write mismatch\\n", stderr);
         return 12;
     }
+    uint8_t overlap_in[16], overlap_out[16];
+    for (unsigned i = 0; i < sizeof overlap_in; ++i) overlap_in[i] = (uint8_t)(0x30u + i);
+    recomp_guest_write_bytes(guest_base + 7000u, overlap_in, sizeof overlap_in);
+    recomp_guest_copy_bytes(guest_base + 7004u, guest_base + 7000u, 12u);
+    recomp_guest_read_bytes(guest_base + 7000u, overlap_out, sizeof overlap_out);
+    if (memcmp(overlap_out, overlap_in, 4u) ||
+        memcmp(overlap_out + 4u, overlap_in, 12u)) {
+        fputs("checked overlapping copy did not preserve memmove semantics\\n", stderr);
+        return 14;
+    }
     recomp_guest_fill_bytes(guest_base + 6000u, 0x5Au, 28u);
     uint8_t env[28];
     recomp_guest_read_bytes(guest_base + 6000u, env, sizeof env);
