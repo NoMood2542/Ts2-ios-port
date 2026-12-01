@@ -30,6 +30,23 @@ class PinnedLifterMemoryPatchTests(unittest.TestCase):
         for token in ("memset((void*)ADDR(", "MEMSET16((void*)ADDR(", "MEMSET32((void*)ADDR("):
             self.assertNotIn(token, self.patched)
 
+    def test_x87_and_indirect_memory_paths_use_checked_helpers(self):
+        for token in (
+            "recomp_guest_read_bytes((uint32_t)({addr}), &_v, sizeof _v)",
+            "fp_ld80(_v)",
+            "recomp_guest_write_bytes((uint32_t)({addr}), &_v, sizeof _v)",
+            "RECOMP_GUEST_READ16({addr})",
+            "RECOMP_GUEST_READ32({addr})",
+            "RECOMP_GUEST_READ64({addr})",
+            "RECOMP_GUEST_WRITE16({addr}",
+            "RECOMP_GUEST_WRITE32({addr}",
+            "RECOMP_GUEST_WRITE64({addr}",
+        ):
+            self.assertIn(token, self.patched)
+        for token in ("*(double*)ADDR(", "*(float*)ADDR(",
+                      "fp_ld80((const uint8_t*)ADDR(", "fp_st80((uint8_t*)ADDR("):
+            self.assertNotIn(token, self.patched)
+
     def test_scalar_string_operations_use_checked_accessors(self):
         for token in (
             "RECOMP_GUEST_WRITE8(edi, RECOMP_GUEST_READ8(esi))",
