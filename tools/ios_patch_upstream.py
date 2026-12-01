@@ -211,6 +211,7 @@ uint64_t recomp_guest_write64(uint32_t, uint64_t);
 void recomp_guest_read_bytes(uint32_t, void *, uint32_t);
 void recomp_guest_write_bytes(uint32_t, const void *, uint32_t);
 void recomp_guest_fill_bytes(uint32_t, uint8_t, uint32_t);
+void recomp_guest_copy_bytes(uint32_t, uint32_t, uint32_t);
 #define RECOMP_GUEST_READ8(a)  recomp_guest_read8((uint32_t)(a))
 #define RECOMP_GUEST_READ16(a) recomp_guest_read16((uint32_t)(a))
 #define RECOMP_GUEST_READ32(a) recomp_guest_read32((uint32_t)(a))
@@ -251,6 +252,13 @@ void recomp_guest_fill_bytes(uint32_t a, uint8_t value, uint32_t width) {
     if (ok) memset(GPTR(a), value, width);
     pthread_mutex_unlock(&vm_lock);
     if (!ok) void_lift_trap(a, "guest fill protection");
+}
+void recomp_guest_copy_bytes(uint32_t dst, uint32_t src, uint32_t width) {
+    pthread_mutex_lock(&vm_lock);
+    int ok = range_access(src, width, 0) && range_access(dst, width, 1);
+    if (ok) memmove(GPTR(dst), GPTR(src), width);
+    pthread_mutex_unlock(&vm_lock);
+    if (!ok) void_lift_trap(dst, "guest copy protection");
 }
 uint8_t recomp_guest_read8(uint32_t a) {
     uint8_t v = 0; recomp_guest_read_bytes(a, &v, sizeof v); return v;
