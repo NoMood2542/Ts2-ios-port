@@ -25,6 +25,11 @@ class PinnedLifterMemoryPatchTests(unittest.TestCase):
         self.assertIn("self._fmt_mem_blob_read(source.mem, 16)", self.liftlib_patched)
         self.assertNotIn("xmm_ld({self._fmt_mem_addr(source.mem)})", self.liftlib_patched)
 
+    def test_memory_bit_modify_uses_atomic_checked_runtime_helper(self):
+        self.assertIn("recomp_guest_bitop32", self.patched)
+        self.assertIn("RECOMP_GUEST_READ32", self.patched)
+        self.assertNotIn("MEM32({addr}) = {v}", self.patched)
+
     def test_pop_memory_destination_uses_checked_write_formatter(self):
         self.assertIn("self._fmt_write(ops[0]", self.patched)
         self.assertNotIn("POP32(esp, {self._fmt_read(ops[0])}", self.patched)
