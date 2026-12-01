@@ -14,6 +14,12 @@ sys.path.insert(0, str(UPSTREAM / "tools"))
 prepare_stub = types.ModuleType("prepare_dependencies")
 prepare_stub.prepare = lambda name: None
 sys.modules["prepare_dependencies"] = prepare_stub
+tools_package = types.ModuleType("tools")
+tools_package.__path__ = [
+    str(UPSTREAM / "tools"),
+    str(UPSTREAM / "reference/pcrecomp/tools"),
+]
+sys.modules["tools"] = tools_package
 from tools.liftlib import CheckedLifter
 
 
