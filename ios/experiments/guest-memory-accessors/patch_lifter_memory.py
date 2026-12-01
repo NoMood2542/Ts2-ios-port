@@ -41,26 +41,13 @@ REPLACEMENTS = (
     ("mem = {1: 'MEM8', 2: 'MEM16', 4: 'MEM32'}[size]",
      "mem = {1: 'RECOMP_GUEST_READ8', 2: 'RECOMP_GUEST_READ16', 4: 'RECOMP_GUEST_READ32'}[size]"),
     ("_flag_b = MEM32(edi);", "_flag_b = RECOMP_GUEST_READ32(edi);"),
-    (
-        '''                        val = self._fmt_mem_read(ops[0].mem, 4)
-                        lines.append(f"fp_push(*(float*)&{val}); {comment}")
-                    elif ops[0].size == 8:
-                        addr = self._fmt_mem_addr(ops[0].mem)
-                        lines.append(f"fp_push(*(double*)ADDR({addr})); {comment}")
-                    else:
-                        addr = self._fmt_mem_addr(ops[0].mem)
-                        lines.append(f"fp_push(fp_ld80((const uint8_t*)ADDR({addr}))); {comment}")''',
-        '''addr = self._fmt_mem_addr(ops[0].mem)
-                        if ops[0].size == 4:
-                            lines.append(f"{{ uint32_t _bits = {self._fmt_mem_read(ops[0].mem, 4)}; float _v; memcpy(&_v, &_bits, 4u); fp_push(_v); }} {comment}")
-                        elif ops[0].size == 8:
-                            lines.append(f"{{ uint64_t _bits = {self._fmt_mem_read(ops[0].mem, 8)}; double _v; memcpy(&_v, &_bits, 8u); fp_push(_v); }} {comment}")
-                        else:
-                            lines.append(self._fmt_mem_bytes_read(
-                                ops[0].mem, 10,
-                                "fp_push(fp_ld80(_gm_bytes_read_data))"
-                            ) + f" {comment}")''',
-    ),
+    ("val = self._fmt_mem_read(ops[0].mem, 4)", "val = self._fmt_mem_float_read(ops[0].mem, 4)"),
+    ('lines.append(f"fp_push(*(float*)&{val}); {comment}")',
+     'lines.append(f"fp_push({val}); {comment}")'),
+    ('lines.append(f"fp_push(*(double*)ADDR({addr})); {comment}")',
+     'lines.append(f"fp_push({self._fmt_mem_float_read(ops[0].mem, 8)}); {comment}")'),
+    ('lines.append(f"fp_push(fp_ld80((const uint8_t*)ADDR({addr}))); {comment}")',
+     'lines.append(self._fmt_mem_bytes_read(ops[0].mem, 10, "fp_push(fp_ld80(_gm_bytes_read_data))") + f" {comment}")'),
     (
         'lines.append(f"fp_push((double)(int16_t)MEM16({addr})); {comment}")',
         'lines.append(f"fp_push((double)(int16_t){self._fmt_mem_read(ops[0].mem, 2)}); {comment}")',
