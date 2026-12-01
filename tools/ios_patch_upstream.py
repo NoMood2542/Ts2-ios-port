@@ -164,7 +164,7 @@ from patch_lifter_memory import patch_lifter_source
 lifter_path = root / "reference/pcrecomp/tools/lift/lift32.py"
 lifter_source = lifter_path.read_text(encoding="utf-8")
 lifter_patched = patch_lifter_source(lifter_source)
-lifter_path.write_text(lifter_patched, encoding="utf-8", newline="\\n")
+lifter_path.write_text(lifter_patched, encoding="utf-8", newline="\n")
 changes.append("Route pinned lifter string/bulk memory forms through checked copy/read/write/fill ABI")
 
 sse_path = root / "tools/sse_ext.py"
