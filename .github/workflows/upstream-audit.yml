@@ -82,6 +82,24 @@ jobs:
           set -euo pipefail
           python3 tools/ios_sdk_probe.py
 
+      - name: Apply guarded Darwin memory compatibility edits
+        run: |
+          set -euo pipefail
+          python3 tools/ios_patch_upstream.py upstream
+
+      - name: Compile upstream guest-memory source for iOS ARM64
+        run: |
+          set -euo pipefail
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          xcrun --sdk iphoneos clang \
+            -target arm64-apple-ios16.0 -isysroot "$SDK" -ffixed-x18 \
+            -DVOID_GUEST_SEGMENTED=0 \
+            -Iupstream/android/host \
+            -Iupstream/android/runtime \
+            -Iupstream/android/launcher/native \
+            -Iupstream/reference/dlmalloc \
+            -Wall -Werror -fsyntax-only upstream/android/host/memory.c
+
       - name: Record host memory page size
         run: |
           set -euo pipefail
@@ -115,5 +133,6 @@ jobs:
             upstream/requirements.txt
             upstream/port.example.json
             ios-source-inventory.json
+            ios-memory-patch-report.json
           if-no-files-found: warn
           retention-days: 14
