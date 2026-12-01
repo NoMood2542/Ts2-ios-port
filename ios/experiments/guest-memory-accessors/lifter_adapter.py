@@ -59,6 +59,47 @@ def install_checked_memory_adapter(lifter_class):
             f"{consumer}; }}); "
         )
 
+    def checked_bytes_write(self, mem, size, producer):
+        if size <= 0 or size > 16:
+            raise ValueError(f"unsupported checked byte write width: {size}")
+        address = self._fmt_mem_addr(mem)
+        return (
+            f"{{ uint8_t _gm_bytes_write_data[16] = {{0}}; "
+            f"{producer}; "
+            f"recomp_guest_write_bytes((uint32_t)({address}), "
+            f"_gm_bytes_write_data, {size}u); }}"
+        )
+
+    def checked_float_read(self, mem, size):
+        address = self._fmt_mem_addr(mem)
+        if size == 4:
+            return (
+                f"({{ uint32_t _gm_float_bits = RECOMP_GUEST_READ32({address}); "
+                "float _gm_float_value; "
+                "memcpy(&_gm_float_value, &_gm_float_bits, 4u); "
+                "(double)_gm_float_value; })"
+            )
+        if size == 8:
+            return (
+                f"({{ uint64_t _gm_float_bits = RECOMP_GUEST_READ64({address}); "
+                "double _gm_float_value; "
+                "memcpy(&_gm_float_value, &_gm_float_bits, 8u); "
+                "_gm_float_value; })"
+            )
+        raise ValueError(f"unsupported checked floating read width: {size}")
+
+    def checked_fpu_src(self, ops):
+        if not ops:
+            return "_st[1]"
+        op = ops[0] if len(ops) == 1 else ops[1]
+        if getattr(op, "type", None) == 3:
+            if op.size in (4, 8):
+                return self._fmt_mem_float_read(op.mem, op.size)
+            return f"(double)RECOMP_GUEST_READ32({self._fmt_mem_addr(op.mem)})"
+        if getattr(op, "type", None) == 1:
+            return f"_st[{op.reg - 35}]"
+        return "_st[1]"
+
     def checked_fill_at(self, address, byte_value, size):
         size = int(size)
         if size < 0 or size > 0xFFFFFFFF:
@@ -76,6 +117,9 @@ def install_checked_memory_adapter(lifter_class):
     lifter_class._fmt_mem_read = checked_read
     lifter_class._fmt_mem_blob_read = checked_blob_read
     lifter_class._fmt_mem_bytes_read = checked_bytes_read
+    lifter_class._fmt_mem_bytes_write = checked_bytes_write
+    lifter_class._fmt_mem_float_read = checked_float_read
+    lifter_class._fmt_fpu_src = checked_fpu_src
     lifter_class._fmt_mem_fill_at = checked_fill_at
     lifter_class._fmt_mem_write_at = checked_write_at
     lifter_class._fmt_mem_write = checked_write
