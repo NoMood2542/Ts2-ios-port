@@ -35,7 +35,8 @@ def main():
     if not builder.is_file():
         raise SystemExit("Pinned upstream tools/build_android.py is missing")
     host = sorted((ROOT / "android/host").glob("*.c"))
-    host = [p for p in host if p.name not in {"sims2_resource.c", "sims2_safe_quit.c", "castaway_resolver.c"}]
+    # Default build candidates; release-specific exclusions are conditional upstream.
+    # Castaway resolver is only excluded when no Castaway lift report exists.
     host.append(ROOT / "android/launcher/native/zipmount.c")
     render = sorted(list((ROOT / "android/render").glob("*.c")) +
                     list((ROOT / "android/render").glob("*.cpp")))
