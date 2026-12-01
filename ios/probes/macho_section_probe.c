@@ -1,4 +1,3 @@
-#include <stddef.h>
 #include <stdint.h>
 
 typedef struct {
@@ -16,7 +15,9 @@ extern const probe_entry probe_end[]
 
 int main(void)
 {
-    if (probe_end < probe_start) return 1;
-    if ((size_t)(probe_end - probe_start) != 1u) return 2;
+    const uintptr_t start = (uintptr_t)probe_start;
+    const uintptr_t end = (uintptr_t)probe_end;
+    if (end < start) return 1;
+    if (end - start != sizeof(probe_entry)) return 2;
     return probe_start[0].value == 0x545332u ? 0 : 3;
 }
