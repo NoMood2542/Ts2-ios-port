@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from capstone import Cs, CS_ARCH_X86, CS_MODE_32
-from capstone.x86 import X86_OP_IMM, X86_OP_MEM, X86_OP_REG, X86_REG_MM0, X86_REG_XMM0
+from capstone.x86 import X86_OP_IMM, X86_OP_MEM, X86_OP_REG, X86_REG_EAX, X86_REG_MM0, X86_REG_XMM0
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO_ROOT / "vendor/upstream"))
@@ -237,6 +237,62 @@ class IntegratedPatchPipelineTests(unittest.TestCase):
             decoded = next(decoder.disasm(bytes.fromhex(encoding), 0x2000))
             rendered = "\\n".join(lifter.lift_instruction(InstructionProxy(decoded)))
             self.assertIn(expected, rendered, name)
+
+    def test_actual_lifter_x87_segment_stack_and_string_memory_paths_use_checked_abi(self):
+        install_checked_memory_adapter(Lifter)
+
+        class SyntheticInstruction:
+            def __init__(self, mnemonic, operands=()):
+                self.mnemonic = mnemonic
+                self.op_str = ""
+                self.operands = list(operands)
+                self.address = 0x3000
+                self.size = 1
+                self.bytes = b"\\x90"
+                self.id = 0
+                self.prefix = [0, 0, 0, 0]
+
+            def get_branch_target(self):
+                return None
+
+        def mem(size):
+            return Op(X86_OP_MEM, size)
+
+        def reg(size=4):
+            return Op(X86_OP_REG, size, X86_REG_EAX)
+
+        cases = {
+            "fild16": ("fild", [mem(2)], "RECOMP_GUEST_READ16"),
+            "fild32": ("fild", [mem(4)], "RECOMP_GUEST_READ32"),
+            "fild64": ("fild", [mem(8)], "RECOMP_GUEST_READ64"),
+            "fstp32": ("fstp", [mem(4)], "recomp_guest_write_bytes"),
+            "fstp64": ("fstp", [mem(8)], "recomp_guest_write_bytes"),
+            "fstp80": ("fstp", [mem(10)], "recomp_guest_write_bytes"),
+            "fistp16": ("fistp", [mem(2)], "RECOMP_GUEST_WRITE16"),
+            "fistp32": ("fistp", [mem(4)], "RECOMP_GUEST_WRITE32"),
+            "fistp64": ("fistp", [mem(8)], "RECOMP_GUEST_WRITE64"),
+            "fimul16": ("fimul", [mem(2)], "RECOMP_GUEST_READ16"),
+            "fnstsw": ("fnstsw", [mem(2)], "RECOMP_GUEST_WRITE16"),
+            "fnstcw": ("fnstcw", [mem(2)], "RECOMP_GUEST_WRITE16"),
+            "fldcw": ("fldcw", [mem(2)], "RECOMP_GUEST_READ16"),
+            "xlat": ("xlat", [], "RECOMP_GUEST_READ8"),
+            "scasd": ("scasd", [], "RECOMP_GUEST_READ32"),
+            "les": ("les", [reg(), mem(6)], "RECOMP_GUEST_READ32"),
+            "indirect_call": ("call", [mem(4)], "RECOMP_GUEST_READ32"),
+            "indirect_jump": ("jmp", [mem(4)], "RECOMP_GUEST_READ32"),
+            "push_mem": ("push", [mem(4)], "RECOMP_GUEST_READ32"),
+            "pop_mem": ("pop", [mem(4)], "RECOMP_GUEST_WRITE32"),
+        }
+        lifter = Lifter(computed_ret=True)
+        rendered = {}
+        for name, (mnemonic, operands, expected) in cases.items():
+            instruction = SyntheticInstruction(mnemonic, operands)
+            rendered[name] = "\\n".join(lifter.lift_instruction(instruction))
+            self.assertIn(expected, rendered[name], name)
+
+        ret = SyntheticInstruction("ret")
+        ret_code = "\\n".join(lifter.lift_instruction(ret))
+        self.assertIn("RECOMP_GUEST_READ32(esp)", ret_code)
 
     def test_integrated_source_has_no_direct_scalar_memory_macros(self):
         source = PATCHED_SSE.read_text(encoding="utf-8")
