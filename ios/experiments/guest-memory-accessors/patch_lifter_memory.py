@@ -175,6 +175,8 @@ LIFTLIB_REPLACEMENTS = (
 
 
 LIFT32_SSE_REPLACEMENTS = (
+    ('never visits the x87. Memory goes through MEM32/MEM64 and xmm_ld/xmm_st.',
+     'never visits the x87. Memory accesses use the checked guest-memory adapter.'),
     ('return f"_xmm[{i}]" if i is not None else f"xmm_ld({addr(op)})"',
      'return f"_xmm[{i}]" if i is not None else L._fmt_mem_blob_read(op.mem, 16)'),
     ('return f"sse_f32(MEM32({a}))"', 'return f"sse_f32(L._fmt_mem_read(op.mem, 4))'),
