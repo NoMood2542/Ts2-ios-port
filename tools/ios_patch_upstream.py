@@ -152,6 +152,19 @@ changes.extend([
     "Disable optional Linux CPU-affinity tuning on Apple while preserving main guest-thread identification and no-op affinity APIs",
 ])
 
+# Checked guest-memory experiment: patch only the ephemeral upstream SSE
+# lifter source. The guarded transformer is kept on this experiment branch;
+# the upstream repository itself is never modified.
+experiment_dir = Path(__file__).resolve().parents[1] / "ios/experiments/guest-memory-accessors"
+sys.path.insert(0, str(experiment_dir))
+from patch_sse_ext import patch_sse_source
+
+sse_path = root / "tools/sse_ext.py"
+sse_source = sse_path.read_text(encoding="utf-8")
+sse_patched = patch_sse_source(sse_source)
+sse_path.write_text(sse_patched, encoding="utf-8", newline="\n")
+changes.append("Route pinned SSE/XMM/PMOV and scalar special memory paths through checked formatter hooks")
+
 path.write_text(source, encoding="utf-8", newline="\n")
 report = {
     "scope": "ephemeral patch to pinned upstream checkout; not yet a complete Darwin memory port",
