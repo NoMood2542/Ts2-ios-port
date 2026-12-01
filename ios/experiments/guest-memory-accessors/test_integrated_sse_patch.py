@@ -137,6 +137,19 @@ class IntegratedPatchPipelineTests(unittest.TestCase):
         self.assertIn("RECOMP_GUEST_READ8", rendered["pinsrb"])
         self.assertIn("RECOMP_GUEST_READ16", rendered["pinsrw"])
 
+    def test_real_liftlib_installs_adapter_before_checked_lifter_subclass(self):
+        liftlib_path = REPO_ROOT / "vendor/upstream/tools/liftlib.py"
+        adapter_path = REPO_ROOT / "vendor/upstream/tools/ios_guest_memory_adapter.py"
+        self.assertTrue(adapter_path.is_file(), "adapter must be copied into upstream tools")
+        source = liftlib_path.read_text(encoding="utf-8")
+        import_pos = source.find("from tools.lift.lift32 import Lifter")
+        install_pos = source.find("install_checked_memory_adapter(Lifter)")
+        subclass_pos = source.find("class CheckedLifter(Lifter)")
+        self.assertGreaterEqual(import_pos, 0)
+        self.assertGreater(install_pos, import_pos)
+        self.assertGreater(subclass_pos, install_pos)
+        self.assertIn("def checked_read(self, mem, size):", adapter_path.read_text(encoding="utf-8"))
+
     def test_integrated_source_has_no_direct_scalar_memory_macros(self):
         source = PATCHED_SSE.read_text(encoding="utf-8")
         for token in ("MEM8(", "MEM16(", "MEM32(", "MEM64(",
