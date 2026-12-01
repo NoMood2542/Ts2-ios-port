@@ -180,7 +180,7 @@ liftlib = liftlib_path.read_text(encoding="utf-8")
 liftlib_anchor = "from tools.lift.lift32 import Lifter\n"
 liftlib_install = (
     liftlib_anchor
-    + "from ios_guest_memory_adapter import install_checked_memory_adapter\\n"
+    + "from ios_guest_memory_adapter import install_checked_memory_adapter\n"
     + "install_checked_memory_adapter(Lifter)\n"
 )
 if liftlib.count(liftlib_anchor) != 1:
