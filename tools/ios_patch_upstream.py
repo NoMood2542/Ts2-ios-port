@@ -87,7 +87,7 @@ if threads.count(old_tid_decl) != 1:
     raise SystemExit("threads.c: expected exactly one holder_host_tid declaration")
 threads = threads.replace(old_tid_decl, new_tid_decl, 1)
 old_sampler_start = "/* Where the holder is when an urgent wait reaches URGENT_REPORT_NS:"
-old_sampler_end = "/* A FIFO ticket lock; a waiter sleeps on the condition"
+old_sampler_end = "static int park_ticket(uint64_t ticket)"
 if threads.count(old_sampler_start) != 1 or threads.count(old_sampler_end) != 1:
     raise SystemExit("threads.c: expected exactly one diagnostic sampler block boundary")
 start = threads.index(old_sampler_start)
