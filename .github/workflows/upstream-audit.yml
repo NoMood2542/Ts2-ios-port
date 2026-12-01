@@ -82,6 +82,19 @@ jobs:
           set -euo pipefail
           python3 tools/ios_sdk_probe.py
 
+      - name: Link-test Mach-O shim section boundaries
+        run: |
+          set -euo pipefail
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          xcrun --sdk iphoneos clang \
+            -target arm64-apple-ios16.0 -isysroot "$SDK" \
+            -Werror ios/probes/macho_section_probe.c \
+            -Wl,-dead_strip -o macho-section-probe
+          file macho-section-probe
+          xcrun nm -m macho-section-probe | grep 'section$start$__DATA$__void_shims'
+          xcrun nm -m macho-section-probe | grep 'section$end$__DATA$__void_shims'
+          echo "PASS: Mach-O custom section and start/end symbols link on iOS ARM64"
+
       - name: Apply guarded Darwin memory compatibility edits
         run: |
           set -euo pipefail
