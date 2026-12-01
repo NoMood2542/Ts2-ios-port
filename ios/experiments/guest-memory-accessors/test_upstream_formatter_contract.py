@@ -7,8 +7,12 @@ from pathlib import Path
 
 from formatter_adapter import CheckedMemoryFormatter
 
+REPO_ROOT = Path(__file__).resolve().parents[3]
 UPSTREAM_LIFT32 = Path(
-    os.environ.get("PCRECOMP_LIFT32", "vendor/pcrecomp/tools/lift/lift32.py")
+    os.environ.get(
+        "PCRECOMP_LIFT32",
+        str(REPO_ROOT / "vendor/pcrecomp/tools/lift/lift32.py"),
+    )
 )
 
 
