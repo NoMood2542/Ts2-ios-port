@@ -96,7 +96,9 @@ def install_checked_memory_adapter(lifter_class):
         if getattr(op, "type", None) == 3:
             if op.size in (4, 8):
                 return self._fmt_mem_float_read(op.mem, op.size)
-            return f"(double)RECOMP_GUEST_READ32({self._fmt_mem_addr(op.mem)})"
+            if op.size in (1, 2):
+                return f"(double)RECOMP_GUEST_READ{op.size * 8}({self._fmt_mem_addr(op.mem)})"
+            raise ValueError(f"unsupported checked FPU source width: {op.size}")
         return original_fpu_src(self, ops)
 
     def checked_fill_at(self, address, byte_value, size):
