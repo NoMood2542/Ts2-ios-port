@@ -8,11 +8,12 @@ This branch is isolated from `main`. All upstream changes are applied only to an
 ## Latest activity — 2026-12-01
 
 - Added an actual-pinned-Lifter integration test for x87 scalar and 80-bit accesses, FPU control/status words, segment loads, indirect call/jump, stack push/pop/return, XLAT and SCASD. This test is committed but **not yet executed successfully**.
+- Corrected indentation in the guarded x87 integer-store source rewrites and added a Python `compile()` gate for every patched emitter module. These changes are committed but **not yet CI-verified**.
 - Added a separate Ubuntu lifter-audit workflow so Python patch and emission tests do not depend on the macOS SDK runner.
 - The latest Actions attempts on both `ubuntu-latest` and `macos-15` fail before any job step is created. Job records contain an empty step list; the macOS retry also reports runner ID 0 and no runner name. No workflow log is available. This is a pre-runner allocation failure, not evidence that the Python patch or C runtime passed or failed.
 - GitHub Status currently reports Actions operational and no incident on 2026-12-01. The repository is private; account-level Actions usage/budget and repository Actions policy still need checking. Do not modify source code merely to work around a job that never receives a runner.
-- Latest experiment branch commit at this update: `7f65c071ef3513a9b839e1a2d786dd196a4813c4`.
-- Recent blocked runs: [46654605230](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46654605230) (macOS), [46654605301](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46654605301) (Ubuntu), [46654391273](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46654391273) (macOS), and [46654391493](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46654391493) (Ubuntu). All four expose no executed steps; the macOS run [46653524657](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46653524657) also returned runner ID 0 after retry.
+- Latest experiment branch commit at this update: `faf9e0c413f9b779191bcb4bd9a2210673efdd3a`.
+- Recent blocked runs: [46654850354](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46654850354) (macOS) and [46654850352](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46654850352) (Ubuntu). Both expose no executed steps. Earlier blocked pairs: [46654605230](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46654605230) (macOS) and [46654605301](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46654605301) (Ubuntu). The macOS run [46653524657](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46653524657) also returned runner ID 0 after retry.
 
 ## Verified
 
