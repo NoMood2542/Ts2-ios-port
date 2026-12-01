@@ -12,10 +12,10 @@ This branch is isolated from `main`. All upstream changes are applied only to an
 - The real upstream VM runtime executes on a macOS 15 runner with a measured 16 KiB host page. Native tests pass for 4 KiB guest-page cross-boundary access, permission denial, no partial write, 16-byte SIMD-sized reads/writes, 10-byte x87-sized reads/writes, bulk fill, and concurrent protection changes.
 - Runtime checked accesses hold `vm_lock` across guest-page metadata validation and the actual copy/fill. VM protection/free operations use the same lock.
 - The real pinned pcrecomp `Lifter` adapter emits checked scalar reads/writes, MMX memory reads/writes, XMM blob reads, PMOV byte reads, and checked fill/address-write expressions.
-- The patched upstream SSE extension source has passed integration tests with the actual pinned Lifter for XMM/PMOV/FNSTENV paths. A broader actual-Lifter test is in progress for FLDENV, FISTTP, MOVDDUP, PEXTRB, PINSRB and PINSRW.
+- The patched upstream SSE extension source passes integration tests with the actual pinned Lifter for XMM/PMOV/FNSTENV and the targeted FLDENV, FISTTP, MOVDDUP, PEXTRB, PINSRB and PINSRW memory paths.
 - iOS compile probes include scalar and byte-blob/fill helper expressions.
 
-Latest fully successful workflow before the expanded special-instruction coverage:
+Latest fully successful workflow including actual-Lifter SSE integration and native runtime SIMD/x87-sized checks:
 - Run: https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46646197541
 - Commit: `ee8c8e833caa65eb617e2021589222b9b1cb8a28`
 
@@ -23,7 +23,7 @@ Latest fully successful workflow before the expanded special-instruction coverag
 
 - The native macOS test overrides `VOID_GUEST_BASE` to `0x7000000000`, the address macOS selected for the reservation hint. The production ARM64 default is `0x2000000000`; macOS returned `0x7000000000` when asked for the production address. Exact guest-window reservation on Darwin/iOS remains unresolved and requires its own safe reservation design. The native test does not prove that production address reservation works on iOS.
 - The runtime experiment proves semantics only for operations routed through the checked ABI. It does not prove every generated guest-memory operation is instrumented.
-- Full lifted Sims 2 C corpus has not been regenerated and scanned. Stack helpers, REP MOVS/STOS/LODS/CMPS/SCAS, x87 memory forms beyond the patched special paths, SIMD stores/other raw memcpy paths, bit-test/modify RMW, and other special emitters still require coverage review.
+- Full lifted Sims 2 C corpus has not been regenerated and scanned. A source audit of the pinned lifter found numerous remaining direct-memory emitter families: computed-return stack reads; REP and non-REP MOVS/STOS/LODS; CMPS/SCAS; x87 FLD/FST/FSTP/FILD/FIST/FISTP and integer arithmetic sources; BT/BTS/BTR/BTC read-modify-write; indirect memory JMP; XLAT; SCASD; LES/LDS/LFS/LGS/LSS; FNSTCW/FLDCW; and additional scalar/special handlers. These are not yet proven to route through the checked ABI. See `LIFTER_MEMORY_BYPASS_AUDIT.md`.
 - No performance benchmark has been run. The global VM mutex on each checked access may be too expensive.
 - The helpers are not merged into `main` and are not production-ready.
 
