@@ -179,8 +179,13 @@ def patch_liftlib_source(source: str) -> str:
                 f"expected exactly one liftlib memory patch anchor, found {count}: {old[:100]!r}"
             )
         result = result.replace(old, new, 1)
-    bt_start = "        elif m in ('bt', 'bts', 'btr', 'btc'):\n"
-    bt_end = "        # --- Setcc ---\n"
+    return result
+
+
+def patch_bitops_source(source: str) -> str:
+    result = source
+    bt_start = "        elif m in ('bt', 'bts', 'btr', 'btc'):\\n"
+    bt_end = "        # --- Setcc ---\\n"
     if result.count(bt_start) != 1 or result.count(bt_end) != 1:
         raise ValueError("pinned lifter BT/BTS/BTR/BTC block anchors changed")
     start = result.index(bt_start)
@@ -215,8 +220,7 @@ def patch_liftlib_source(source: str) -> str:
                 self._flag_state = ('bt', "_flag_a, _flag_b")
 
 """
-    result = result[:start] + checked_bt_block + result[end:]
-    return result
+    return result[:start] + checked_bt_block + result[end:]
 
 
 def patch_lifter_source(source: str) -> str:
@@ -235,6 +239,7 @@ def patch_lifter_source(source: str) -> str:
                 f"expected exactly one lifter memory patch anchor, found {count}: {old[:100]!r}"
             )
         result = result.replace(old, new, 1)
+    result = patch_bitops_source(result)
     for token in ("memmove((void*)ADDR(", "memset((void*)ADDR(",
                   "MEMSET16((void*)ADDR(", "MEMSET32((void*)ADDR("):
         if token in result:
