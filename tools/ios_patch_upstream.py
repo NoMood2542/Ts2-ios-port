@@ -326,6 +326,27 @@ void recomp_guest_fill_repeat(uint32_t a, uint32_t value, uint32_t elem_size, ui
     pthread_mutex_unlock(&vm_lock);
     if (!ok) void_lift_trap(a, "guest repeated fill protection");
 }
+uint32_t recomp_guest_bitop32(uint32_t a, uint32_t bit, uint32_t operation) {
+    if (operation < 1u || operation > 3u) {
+        void_lift_trap(a, "guest bit operation");
+        return 0;
+    }
+    pthread_mutex_lock(&vm_lock);
+    int ok = range_access(a, sizeof(uint32_t), 1);
+    uint32_t old = 0;
+    if (ok) {
+        uint32_t *p = GPTR(a);
+        memcpy(&old, p, sizeof old);
+        uint32_t mask = 1u << (bit & 31u);
+        uint32_t value = operation == 1u ? (old | mask)
+                       : operation == 2u ? (old & ~mask)
+                                         : (old ^ mask);
+        memcpy(p, &value, sizeof value);
+    }
+    pthread_mutex_unlock(&vm_lock);
+    if (!ok) void_lift_trap(a, "guest bit operation protection");
+    return old;
+}
 uint32_t recomp_guest_bitop32(uint32_t a, uint32_t bit, uint32_t op) {
     if (bit >= 32u || op > 3u) {
         void_lift_trap(a, "guest bit operation arguments");
