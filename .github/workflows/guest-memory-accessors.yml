@@ -97,6 +97,7 @@ jobs:
           echo "macOS host page size: $HOST_PAGE"
           test "$HOST_PAGE" = "16384"
           clang -std=gnu11 -O1 -g -ffixed-x18 -DVOID_GUEST_SEGMENTED=0 \
+            -DVOID_GUEST_BASE=0x100000000ULL -DVOID_GUEST_SPAN=0x100000000ULL \
             -ffunction-sections -fdata-sections \
             -Ivendor/upstream/android/host \
             -Ivendor/upstream/android/runtime \
