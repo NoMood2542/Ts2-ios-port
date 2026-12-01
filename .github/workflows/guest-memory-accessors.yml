@@ -6,6 +6,7 @@ on:
     paths:
       - "ios/experiments/guest-memory-accessors/**"
       - ".github/workflows/guest-memory-accessors.yml"
+      - "tools/ios_patch_upstream.py"
   workflow_dispatch:
 
 permissions:
