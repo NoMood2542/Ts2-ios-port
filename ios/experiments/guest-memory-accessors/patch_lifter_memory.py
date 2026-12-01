@@ -133,20 +133,7 @@ REPLACEMENTS = (
 )
 
 
-EXTRA_REPLACEMENTS = (
-    (
-        'return f"(double)*(float*)ADDR({addr})"',
-        'return f"({{ float _v; recomp_guest_read_bytes((uint32_t)({addr}), &_v, sizeof _v); (double)_v; }})"',
-    ),
-    (
-        'return f"*(double*)ADDR({addr})"',
-        'return f"({{ double _v; recomp_guest_read_bytes((uint32_t)({addr}), &_v, sizeof _v); _v; }})"',
-    ),
-    (
-        'return f"(double)MEM32({addr})"',
-        'return f"(double)RECOMP_GUEST_READ32({addr})"',
-    ),
-)
+EXTRA_REPLACEMENTS = ()
 
 
 LIFTLIB_REPLACEMENTS = (
