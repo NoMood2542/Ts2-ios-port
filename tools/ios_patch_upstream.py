@@ -330,12 +330,12 @@ uint64_t recomp_guest_write64(uint32_t a, uint64_t v) {
 if "uint8_t recomp_guest_read8(uint32_t a)" in source:
     raise SystemExit("memory.c: checked accessor implementation already present")
 source += "\n" + runtime_impl
-changes.append("Add synchronized checked scalar, blob, and fill guest-memory accessors to ephemeral runtime")
+changes.append("Add synchronized checked scalar, blob, fill, copy, and repeated-fill guest-memory accessors to ephemeral runtime")
 
 path.write_text(source, encoding="utf-8", newline="\n")
 report = {
     "scope": "ephemeral patch to pinned upstream checkout; not yet a complete Darwin memory port",
-    "upstream_files": ["android/host/memory.c", "android/host/host.h", "android/host/pe.c", "android/host/threads.c", "tools/sse_ext.py"],
+    "upstream_files": ["android/host/memory.c", "android/host/host.h", "android/host/pe.c", "android/host/threads.c", "tools/sse_ext.py", "tools/liftlib.py", "reference/pcrecomp/tools/lift/lift32.py", "tools/ios_guest_memory_adapter.py"],
     "changes": changes,
     "host_page_size_policy": "preserve upstream host_page grouping; 16 KiB subpage protection semantics remain a separate correctness gate",
 }
