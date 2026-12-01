@@ -4,7 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ios_memory_codegen import Access, copy_stmt, fill_stmt, read_expr, write_expr
+from ios_memory_codegen import (Access, copy_stmt, fill_stmt, read_expr, write_expr,
+                                read_x87_80_expr, write_x87_80_stmt)
 from formatter_adapter import CheckedMemoryFormatter
 
 
@@ -41,6 +42,16 @@ class FormatterAdapterTests(unittest.TestCase):
         self.assertIn("uint16_t _gm_write_value = (uint16_t)(rhs)", out)
         self.assertTrue(out.endswith("_gm_write_value; })"))
 
+    def test_x87_80_emitters_preserve_ten_byte_width_and_single_evaluation(self):
+        read = read_x87_80_expr("next_ea()", "memory")
+        write = write_x87_80_stmt("next_ea()", "next_value()", "memory")
+        for out in (read, write):
+            self.assertEqual(out.count("next_ea()"), 1)
+            self.assertIn("10u", out)
+        self.assertEqual(write.count("next_value()"), 1)
+        self.assertIn("fp_ld80(_gm_x87_read_raw)", read)
+        self.assertIn("fp_st80(_gm_x87_write_raw", write)
+
     def test_generated_expressions_compile(self):
         clang = shutil.which("clang")
         if not clang:
@@ -49,6 +60,8 @@ class FormatterAdapterTests(unittest.TestCase):
         write = write_expr(Access("va", 4, "uint32_t", "memory"), "value")
         copy = copy_stmt("memory", "dst", "src", "length")
         fill = fill_stmt("memory", "dst", "byte", "length")
+        x87_read = read_x87_80_expr("va", "memory")
+        x87_write = write_x87_80_stmt("va", "value", "memory")
         source = f"""
 #include <stdint.h>
 #include <stddef.h>
@@ -58,9 +71,13 @@ int guest_write_bytes(guest_memory *, uint64_t, const void *, size_t);
 int guest_copy_bytes(guest_memory *, uint64_t, uint64_t, size_t);
 int guest_fill_bytes(guest_memory *, uint64_t, uint8_t, size_t);
 __attribute__((noreturn)) void void_guest_memory_fault(uint64_t, size_t, int);
+double fp_ld80(const uint8_t *);
+void fp_st80(uint8_t *, double);
 guest_memory *memory;
 uint32_t test_read(uint32_t va) {{ return {read}; }}
 uint32_t test_write(uint32_t va, uint32_t value) {{ return {write}; }}
+double test_x87_read(uint32_t va) {{ return {x87_read}; }}
+void test_x87_write(uint32_t va, double value) {{ {x87_write}; }}
 void test_bulk(uint32_t dst, uint32_t src, uint8_t byte, size_t length) {{
     {copy};
     {fill};
