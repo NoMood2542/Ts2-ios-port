@@ -53,6 +53,27 @@
 
 **Phase 2 — Darwin host portability gates.** The real `memory.c`, `core.c`, and `guest_jmp.c` units pass syntax compilation. `threads.c` remains broken for the specific platform reasons above. No full engine build, IPA, or device launch is claimed.
 
+## Lifted memory-access generator audit — 1 December 2026
+
+- Reviewed the pinned `tools/liftlib.py`, pinned `tools/sse_ext.py`, pinned `android/runtime/recomp_types.h`, and the exact `pcrecomp` submodule revision `904ac3129d0c9d05efbeec19a1dce6abbe7f5d26` (`tools/lift/lift32.py`).
+- Generic scalar x86 memory operands funnel through the vendor lifter's `_fmt_read()` / `_fmt_write()`, which emit direct `MEM8/16/32/64` lvalues/rvalues. This is a useful central instrumentation point for ordinary scalar instruction operands, but it is not the only access path.
+- Special paths identified in the pinned sources:
+  1. Stack helpers `PUSH32/POP32_VAL/PUSH16/POP16_VAL` use `MEM*` directly.
+  2. SIMD helpers `xmm_ld/xmm_st` use 16-byte `memcpy`; SSE extension lowering also emits direct `memcpy(ADDR(...))` for PMOV loads.
+  3. `REP MOVS` may emit sequential per-element `MEM*` operations in the port override or bulk `memmove` in vendor lowering, depending on opcode/prefix.
+  4. `REP STOS` emits `memset` or `MEMSET16/32` bulk loops; non-REP forms emit direct `MEM*` stores.
+  5. `LODS` emits direct `MEM*` loads.
+  6. `CMPS/SCAS` use direct `MEM*` accesses in generated loops and update flags/ECX.
+  7. x87 memory forms include direct typed pointer dereferences for float/double/80-bit values, plus `MEM16/32/64` for integer forms.
+  8. Bit-test/modify instructions can use direct `MEM32` read/modify/write expressions.
+  9. The SSE extension layer uses direct `MEM8/16/64`, `L._fmt_read/_fmt_write`, `xmm_ld`, and raw `memcpy`; the PMULUDQ special case in `liftlib.py` uses `xmm_ld`.
+- This establishes that a rewrite of only `_fmt_read/_fmt_write` is incomplete. A safe transformation needs an exhaustive inventory of every generated memory primitive, including host helper bulk operations and special inline paths.
+- Likely design direction for an experiment: introduce explicit read/write accessors by width and operation class; make the lifter emit value temporaries plus checked write calls instead of relying on assignable `MEM*` lvalues; provide explicit checked bulk-copy/fill/string helpers; route SIMD and x87 loads/stores through width-aware accessors. Preserve x86 unaligned and cross-guest-page semantics. This is a design proposal only, not implemented.
+- Important semantic risk: an access may cross a 4 KiB guest-page boundary, and 16-byte SIMD / 80-bit x87 accesses may span multiple pages. The checker must validate the entire byte range and access direction, not just the starting address.
+- Performance is not quantified. The default upstream generated build uses `-O2` and ordinary `MEM*` accesses; helper calls or inlined metadata checks may be expensive. A benchmark on representative generated functions is required before accepting this route.
+- **Coverage gap:** the full generated Sims2 C corpus was not regenerated or scanned in this source audit. The audit identifies emitter families, not a measured count of emitted access sites or proof that no additional generated patterns exist.
+- No source implementation changes made.
+
 ## Lifted guest-access / fault-path audit — 1 December 2026
 
 - Inspected pinned `android/runtime/recomp_types.h`: `MEM8/16/32/64/F/D` expand to direct typed dereferences of `ADDR(guest_va)`. Generated code defaults to volatile accesses; upstream production build modes also define `RECOMP_PLAIN_MEMORY`, which removes volatile but still performs direct pointer accesses. Neither mode inserts a per-access call to `void_vm_readable/writable`.
