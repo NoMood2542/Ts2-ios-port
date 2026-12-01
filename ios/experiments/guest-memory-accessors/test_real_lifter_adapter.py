@@ -74,6 +74,15 @@ class RealLifterAdapterTests(unittest.TestCase):
             "RECOMP_GUEST_WRITE16((uint32_t)((_e + 4u)), value);"
         )
 
+    def test_real_lifter_x87_memory_source_uses_checked_reads(self):
+        lifter = Lifter()
+        f32 = lifter._fmt_fpu_src([Operand(X86_OP_MEM, 4)])
+        f64 = lifter._fmt_fpu_src([Operand(X86_OP_MEM, 8)])
+        integer = lifter._fmt_fpu_src([Operand(X86_OP_MEM, 2)])
+        self.assertIn("recomp_guest_read_bytes", f32)
+        self.assertIn("recomp_guest_read_bytes", f64)
+        self.assertIn("RECOMP_GUEST_READ16", integer)
+
     def test_unsupported_width_fails_closed(self):
         lifter = Lifter()
         with self.assertRaises(ValueError):
