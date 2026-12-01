@@ -1,0 +1,70 @@
+name: Guest memory lifter audit
+
+on:
+  push:
+    branches:
+      - experiment/guest-memory-accessors
+    paths:
+      - "ios/experiments/guest-memory-accessors/**"
+      - "tools/ios_patch_upstream.py"
+      - ".github/workflows/guest-memory-lifter-audit.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lifter-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Checkout pinned upstream project source
+        uses: actions/checkout@v4
+        with:
+          repository: phys-winner/pc_decomp_ts2
+          ref: 3bebe11e1067af564a3e43e3b943a6a8ed82413b
+          path: vendor/upstream
+          submodules: recursive
+
+      - name: Checkout pinned upstream formatter source
+        uses: actions/checkout@v4
+        with:
+          repository: sp00nznet/pcrecomp
+          ref: 904ac3129d0c9d05efbeec19a1dce6abbe7f5d26
+          path: vendor/pcrecomp
+
+      - name: Install pinned Python test dependency
+        run: python -m pip install capstone==5.0.6
+
+      - name: Test source-level memory patch contracts
+        run: |
+          cd ios/experiments/guest-memory-accessors
+          python -m unittest -v test_codegen.py
+          python -m unittest -v test_formatter_adapter.py
+          python -m unittest -v test_upstream_formatter_contract.py
+          python -m unittest -v test_lifter_memory_patch.py
+          python -m unittest -v test_sse_memory_patch.py
+
+      - name: Prepare pinned upstream Python dependencies
+        run: python vendor/upstream/tools/prepare_dependencies.py
+
+      - name: Locate real upstream formatter definitions
+        run: python ios/experiments/guest-memory-accessors/inspect_upstream_formatter.py vendor/upstream vendor/pcrecomp
+
+      - name: Apply complete ephemeral upstream patch pipeline
+        run: python tools/ios_patch_upstream.py vendor/upstream
+
+      - name: Audit remaining direct guest-memory emitter paths
+        run: python ios/experiments/guest-memory-accessors/scan_patched_memory_emitters.py vendor/upstream
+
+      - name: Test patched SSE, actual Lifter and production CheckedLifter integration
+        run: |
+          cd ios/experiments/guest-memory-accessors
+          python -m unittest -v test_integrated_sse_patch.py
+          python -m unittest -v test_real_lifter_adapter.py
+          python -m unittest -v test_liftlib_adapter_integration.py
