@@ -11,7 +11,7 @@ import sys
 
 root = Path(sys.argv[1])
 targets = (
-    root / "reference/pcrecomp/tools/lift/lift32.py",
+    root / "tools/ios_guest_pcrecomp/lift32.py",
     root / "tools/liftlib.py",
     root / "tools/sse_ext.py",
 )
