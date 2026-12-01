@@ -169,9 +169,9 @@ changes.append("Route pinned SSE/XMM/PMOV and scalar special memory paths throug
 # the full guest range before touching GPTR; failures trap and never dereference.
 runtime_types = root / "android/runtime/recomp_types.h"
 types = runtime_types.read_text(encoding="utf-8")
-types_anchor = "#define MEM8(addr)"
+types_anchor = "#if defined(__arm__) && !defined(__aarch64__)\ntypedef uint16_t"
 if types.count(types_anchor) != 1:
-    raise SystemExit("recomp_types.h: expected exactly one MEM8 macro family")
+    raise SystemExit("recomp_types.h: expected exactly one ARM unaligned-access branch")
 checked_macros = """/* iOS experiment: checked accesses validate 4 KiB guest metadata before
  * dereferencing. These are function calls, not lvalue-compatible macros. */
 uint8_t recomp_guest_read8(uint32_t);
