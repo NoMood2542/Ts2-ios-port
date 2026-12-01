@@ -50,6 +50,15 @@ def install_checked_memory_adapter(lifter_class):
             f"_gm_blob_value; }})"
         )
 
+    def checked_blob_write(self, mem, size, value):
+        if size <= 0 or size > 16:
+            raise ValueError(f"unsupported checked blob write width: {size}")
+        address = self._fmt_mem_addr(mem)
+        return (
+            f"recomp_guest_write_bytes((uint32_t)({address}), "
+            f"&({value}), {size}u)"
+        )
+
     def checked_bytes_read(self, mem, size, consumer):
         if size <= 0 or size > 16:
             raise ValueError(f"unsupported checked byte read width: {size}")
@@ -127,6 +136,7 @@ def install_checked_memory_adapter(lifter_class):
 
     lifter_class._fmt_mem_read = checked_read
     lifter_class._fmt_mem_blob_read = checked_blob_read
+    lifter_class._fmt_mem_blob_write = checked_blob_write
     lifter_class._fmt_mem_bytes_read = checked_bytes_read
     lifter_class._fmt_mem_bytes_write = checked_bytes_write
     lifter_class._fmt_mem_bytes_write = checked_bytes_write
