@@ -101,6 +101,7 @@ jobs:
               recomp_guest_fill_bytes(va, 0u, 28u);
               recomp_guest_copy_bytes(va + 16u, va, 16u);
               recomp_guest_fill_repeat(va + 32u, 0x1234u, 2u, 8u);
+              (void)recomp_guest_bitop32(va + 48u, 3u, 1u);
               (void)RECOMP_GUEST_WRITE16(va + 4u, 0x1234u);
           }
           void checked_stack_probe(void) {
