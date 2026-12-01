@@ -41,3 +41,23 @@ class CheckedMemoryFormatter:
             Access(address, size, _C_TYPES[size], self.guest_memory_expr),
             value,
         )
+    # The pinned vendor has separate MMX helpers that bypass _fmt_mem_read
+    # and _fmt_mem_write. These overrides route their memory operands back
+    # through the checked formatter while retaining register behavior.
+    operand_reg_type = 1
+    operand_mem_type = 3
+    mmx_register_map = {}
+
+    def _mm_read(self, op) -> str:
+        if op.type == self.operand_reg_type and op.reg in self.mmx_register_map:
+            return f"_mm[{self.mmx_register_map[op.reg]}]"
+        if op.type == self.operand_mem_type:
+            return self._fmt_mem_read(op.mem, 8)
+        return f"(uint64_t)({self._fmt_read(op)})"
+
+    def _mm_write(self, op, value: str) -> str:
+        if op.type == self.operand_reg_type and op.reg in self.mmx_register_map:
+            return f"_mm[{self.mmx_register_map[op.reg]}] = {value}"
+        if op.type == self.operand_mem_type:
+            return self._fmt_mem_write(op.mem, 8, value)
+        return self._fmt_write(op, f"(uint32_t)({value})")
