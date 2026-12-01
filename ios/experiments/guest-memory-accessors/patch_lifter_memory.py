@@ -150,6 +150,7 @@ EXTRA_REPLACEMENTS = (
      'return f"({{ double _v; recomp_guest_read_bytes((uint32_t)({addr}), &_v, sizeof _v); _v; }})"'),
     ('return f"(double)MEM32({addr})"',
      'return f"(double)RECOMP_GUEST_READ32({addr})"'),
+)
 
 
 def patch_lifter_source(source: str) -> str:
