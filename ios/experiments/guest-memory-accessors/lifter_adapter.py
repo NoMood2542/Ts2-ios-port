@@ -75,16 +75,16 @@ def install_checked_memory_adapter(lifter_class):
         address = self._fmt_mem_addr(mem)
         if size == 4:
             return (
-                f"({{ uint32_t _gm_float_bits = RECOMP_GUEST_READ32({address}); "
-                "float _gm_float_value; "
-                "memcpy(&_gm_float_value, &_gm_float_bits, 4u); "
+                f"({{ float _gm_float_value; "
+                f"recomp_guest_read_bytes((uint32_t)({address}), "
+                "&_gm_float_value, sizeof _gm_float_value); "
                 "(double)_gm_float_value; })"
             )
         if size == 8:
             return (
-                f"({{ uint64_t _gm_float_bits = RECOMP_GUEST_READ64({address}); "
-                "double _gm_float_value; "
-                "memcpy(&_gm_float_value, &_gm_float_bits, 8u); "
+                f"({{ double _gm_float_value; "
+                f"recomp_guest_read_bytes((uint32_t)({address}), "
+                "&_gm_float_value, sizeof _gm_float_value); "
                 "_gm_float_value; })"
             )
         raise ValueError(f"unsupported checked floating read width: {size}")
