@@ -101,6 +101,16 @@ def install_checked_memory_adapter(lifter_class):
             raise ValueError(f"unsupported checked FPU source width: {op.size}")
         return original_fpu_src(self, ops)
 
+    def checked_bytes_write(self, mem, size, producer):
+        if size <= 0 or size > 16:
+            raise ValueError(f"unsupported checked byte write width: {size}")
+        address = self._fmt_mem_addr(mem)
+        return (
+            f"({{ uint8_t _gm_bytes_write_data[16] = {{0}}; "
+            f"{producer}; "
+            f"recomp_guest_write_bytes((uint32_t)({address}), _gm_bytes_write_data, {size}u); }});"
+        )
+
     def checked_fill_at(self, address, byte_value, size):
         size = int(size)
         if size < 0 or size > 0xFFFFFFFF:
@@ -118,6 +128,7 @@ def install_checked_memory_adapter(lifter_class):
     lifter_class._fmt_mem_read = checked_read
     lifter_class._fmt_mem_blob_read = checked_blob_read
     lifter_class._fmt_mem_bytes_read = checked_bytes_read
+    lifter_class._fmt_mem_bytes_write = checked_bytes_write
     lifter_class._fmt_mem_bytes_write = checked_bytes_write
     lifter_class._fmt_mem_float_read = checked_float_read
     lifter_class._fmt_fpu_src = checked_fpu_src
