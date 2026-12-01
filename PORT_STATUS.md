@@ -8,42 +8,50 @@
 - Pinned upstream commit: `3bebe11e1067af564a3e43e3b943a6a8ed82413b`
 - Intended deliverable: unsigned iOS ARM64 IPA, minimum iOS 16 (subject to source/API compatibility validation).
 
-## Verified
+## Verified — Run #7
 
-- Workflow runs #1–#3 verified the pinned upstream checkout, recursive submodules, source inventory, iOS 16 ARM64 SDK declaration probes, `-ffixed-x18`, and macOS host page size of 16 KiB.
-- Run [#46628850111](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46628850111) verified that the guarded Darwin patch executes and that Apple Clang reaches the real upstream `android/host/memory.c` translation unit.
-- The compile then failed on two diagnostics:
-  - Bundled dlmalloc `nfences` is set but unused; this warning was promoted to an error by the probe's global `-Werror`.
-  - `memory.c:951` passes `unsigned char *` to Darwin's `mincore(..., char *)`.
-- These are observed compiler diagnostics, not inferred compatibility problems.
+- Workflow [#46630177354](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46630177354) completed successfully on commit `225d4802dbd733667e96939745a6e60bc18ff7c1`.
+- Pinned upstream checkout and recursive submodules passed.
+- Static source inventory passed with `critical_path_missing: []`. This remains an inventory, not an iOS compatibility verdict.
+- iOS 16 ARM64 SDK declaration probes passed for Darwin memory APIs, ARM64 fault-context declarations, Metal, AudioUnit, GameController, and `-ffixed-x18`.
+- The guarded patch applied to the ephemeral pinned checkout:
+  - Guard Linux-only `sys/prctl.h`.
+  - Define `MAP_NORESERVE` as 0 only if the platform does not define it.
+  - Cast the `mincore` residency vector to Darwin's required `char *`.
+- **The real upstream `android/host/memory.c` translation unit passed Apple Clang syntax compilation** for `arm64-apple-ios16.0`.
+- The memory compile emitted two tolerated warnings: bundled dlmalloc `nfences` unused, and header-local `fp_recentre_by` unused in this translation unit. They were not platform compile errors.
+- Hosted macOS runner measured a 16,384-byte (16 KiB) host page size; the mmap read/write smoke probe passed.
+- Toolchain: macOS 15.8.2 ARM64, Xcode 16.4, iPhoneOS SDK 18.5, Apple Clang 17.0.
+- Artifact: [sims2-ios-upstream-audit](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46630177354/artifacts/15478317722).
 
-## Run #5 — compiler result and next narrow fix
+## Newly added Darwin compile probes
 
-- Run [#46629133951](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46629133951) used commit `885c8713770689e5f8c290080d7bc75754f6c12a`.
-- Checkout, submodules, source inventory, iOS SDK probes, and guarded memory patch all passed.
-- The real `memory.c` compile advanced past the earlier `mincore` type mismatch.
-- It now fails because `recomp_types.h:1100` defines the static header helper `fp_recentre_by`, which is unused in the `memory.c` translation unit. That helper is intended for lifted x87 code, which this translation unit does not emit.
-- The dlmalloc `nfences` diagnostic is now a warning, not the failure.
-- Commit `570f8187121063aaba52ed5652ed36e4b574334f` adds only `-Wno-error=unused-function` to this syntax-only probe. Other warning classes remain errors. This is a probe-specific warning classification; it does not change production build flags or upstream source.
-- This targeted adjustment is **not yet verified**. No successful compile or IPA is claimed.
+Commit `049a8ae35d75032d204f9f807a86ea7993d6b050` adds actual iOS ARM64 syntax-compilation gates for:
 
-## Latest changes — pending CI execution
+- `android/host/core.c`
+- `android/host/threads.c`
+- `android/host/guest_jmp.c`
 
-- `tools/ios_patch_upstream.py` now adds an exact-match-guarded `(char *)vec` cast at the Darwin `mincore` call.
-- The memory compile gate now leaves only the known third-party `unused-but-set-variable` warning non-fatal while retaining `-Werror` for other diagnostics.
-- Linux-only `sys/prctl.h` remains guarded and `MAP_NORESERVE` is defined as a no-op only when absent.
-- These edits are applied only to the ephemeral pinned upstream checkout during CI; upstream source is not modified.
-- This patch does not solve the 16 KiB guest-page protection granularity issue.
+These are compiled independently so one failing translation unit does not hide diagnostics from the others. This workflow change is committed but **has not yet been run**.
+
+## Source audit findings that remain important
+
+- `threads.c` contains Linux-specific signal sampling and scheduling paths: `pthread_getattr_np`, `gettid`, `syscall(SYS_tgkill)`, Linux AArch64 `ucontext` field access, and CPU affinity APIs.
+- `core.c` installs process fault handlers and uses a crash-marker integration; Darwin signal behavior and the launcher-specific crash-marker dependency need validation.
+- `guest_jmp.c` uses host `setjmp/longjmp` to resume lifted guest callers. The source is small, but correctness depends on the thread/register and signal/fault model around it.
+- The upstream guest model uses 4 KiB guest pages and 64 KiB allocation granularity. The verified 16 KiB host page size means independent protection of every 4 KiB guest page is not established. A successful compile does not resolve this semantic issue.
+- The Android host source glob is not an iOS manifest. Android lifecycle glue, AAudio, Android APIs, and Android Vulkan WSI must be excluded or replaced explicitly.
 
 ## Not yet verified
 
-- Recompilation of `memory.c` after the latest targeted fixes.
 - Correct guest-page protection behavior when 4 KiB guest pages share a 16 KiB Darwin host page.
-- Darwin thread scheduling, signal sampling, and fault handling.
-- MoltenVK build/link and Metal WSI.
-- iOS audio/input/lifecycle adapters and app wrapper.
+- Full Darwin fault-handler behavior at runtime.
+- Darwin thread creation, TLS, scheduling, and signal sampling.
+- Complete explicit iOS source manifest derived from the pinned upstream builder.
+- MoltenVK static build/link and Metal-surface WSI.
+- iOS audio/input/lifecycle adapters and UIKit app wrapper.
 - Engine link, unsigned IPA packaging, installation, and gameplay on a physical iPhone.
 
 ## Current phase
 
-**Phase 2 — First real upstream-source compile gate.** The latest CI failure has been analyzed and two narrowly-scoped fixes committed. The next run must prove whether the memory translation unit compiles; further errors will be treated as new evidence rather than masked.
+**Phase 2 — Darwin host portability gates.** The first real upstream source file, `memory.c`, now passes iOS ARM64 syntax compilation. The next run checks the core, threading, and guest-jump translation units before any broad implementation work. No full engine build, link, IPA, or device launch is claimed.
