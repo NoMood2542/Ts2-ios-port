@@ -196,7 +196,7 @@ void recomp_guest_fill_bytes(uint32_t, uint8_t, uint32_t);
 
 """
 types = types.replace(types_anchor, checked_macros + types_anchor, 1)
-runtime_types.write_text(types, encoding="utf-8", newline="\\n")
+runtime_types.write_text(types, encoding="utf-8", newline="\n")
 
 runtime_impl = """
 /* Experimental checked guest-memory accessors. Hold vm_lock across metadata
@@ -253,13 +253,8 @@ uint64_t recomp_guest_write64(uint32_t a, uint64_t v) {
 """
 if "uint8_t recomp_guest_read8(uint32_t a)" in source:
     raise SystemExit("memory.c: checked accessor implementation already present")
-source += "\\n" + runtime_impl
-changes.append("Add synchronized checked scalar, blob, and fill guest-memory accessors to ephemeral runtime")
-
-if "uint8_t recomp_guest_read8(uint32_t a)" in source:
-    raise SystemExit("memory.c: checked accessor implementation already present")
 source += "\n" + runtime_impl
-changes.append("Add experimental checked scalar guest read/write functions and RECOMP_GUEST_* macros to ephemeral runtime")
+changes.append("Add synchronized checked scalar, blob, and fill guest-memory accessors to ephemeral runtime")
 
 path.write_text(source, encoding="utf-8", newline="\n")
 report = {
