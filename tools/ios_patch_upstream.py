@@ -6,6 +6,7 @@ Every edit is guarded by an exact-match assertion so upstream drift fails closed
 """
 from pathlib import Path
 import json
+import shutil
 import sys
 
 root = Path(sys.argv[1] if len(sys.argv) > 1 else "upstream")
@@ -164,6 +165,31 @@ sse_source = sse_path.read_text(encoding="utf-8")
 sse_patched = patch_sse_source(sse_source)
 sse_path.write_text(sse_patched, encoding="utf-8", newline="\n")
 changes.append("Route pinned SSE/XMM/PMOV and scalar special memory paths through checked formatter hooks")
+
+# Install the checked formatter adapter in the actual upstream lifting module,
+# before CheckedLifter subclasses the vendor Lifter. This makes generated code
+# use the ABI during a real lift, rather than only in isolated adapter tests.
+adapter_source = experiment_dir / "lifter_adapter.py"
+adapter_target = root / "tools/ios_guest_memory_adapter.py"
+if not adapter_source.is_file():
+    raise SystemExit("missing experiment lifter_adapter.py")
+shutil.copyfile(adapter_source, adapter_target)
+
+liftlib_path = root / "tools/liftlib.py"
+liftlib = liftlib_path.read_text(encoding="utf-8")
+liftlib_anchor = "from tools.lift.lift32 import Lifter\\n"
+liftlib_install = (
+    liftlib_anchor
+    + "from ios_guest_memory_adapter import install_checked_memory_adapter\\n"
+    + "install_checked_memory_adapter(Lifter)\\n"
+)
+if liftlib.count(liftlib_anchor) != 1:
+    raise SystemExit("liftlib.py: expected exactly one pinned Lifter import")
+if "install_checked_memory_adapter(Lifter)" in liftlib:
+    raise SystemExit("liftlib.py: checked Lifter adapter already installed")
+liftlib = liftlib.replace(liftlib_anchor, liftlib_install, 1)
+liftlib_path.write_text(liftlib, encoding="utf-8", newline="\\n")
+changes.append("Install checked formatter adapter in the actual liftlib import path before CheckedLifter definition")
 
 # Add a scalar checked-access ABI to the ephemeral runtime. The helpers validate
 # the full guest range before touching GPTR; failures trap and never dereference.
