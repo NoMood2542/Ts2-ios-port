@@ -42,7 +42,7 @@ REPLACEMENTS = (
      "mem = {1: 'RECOMP_GUEST_READ8', 2: 'RECOMP_GUEST_READ16', 4: 'RECOMP_GUEST_READ32'}[size]"),
     ("_flag_b = MEM32(edi);", "_flag_b = RECOMP_GUEST_READ32(edi);"),
     (
-        '''val = self._fmt_mem_read(ops[0].mem, 4)
+        '''                        val = self._fmt_mem_read(ops[0].mem, 4)
                         lines.append(f"fp_push(*(float*)&{val}); {comment}")
                     elif ops[0].size == 8:
                         addr = self._fmt_mem_addr(ops[0].mem)
