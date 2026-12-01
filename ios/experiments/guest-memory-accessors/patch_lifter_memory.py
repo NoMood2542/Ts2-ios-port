@@ -142,6 +142,14 @@ REPLACEMENTS = (
         'return f"(double)MEM32({addr})"',
         'return f"(double)RECOMP_GUEST_READ32({addr})"',
     ),
+    ('expr = f"MEM32(0x{site:08X}u)"',
+     'expr = f"RECOMP_GUEST_READ32(0x{site:08X}u)"'),
+    ('lines.append(f"PUSH32(esp, _seg_cs); RECOMP_ICALL(MEM32({addr})); {comment}")',
+     'lines.append(f"PUSH32(esp, _seg_cs); RECOMP_ICALL(RECOMP_GUEST_READ32({addr})); {comment}")'),
+    ('lines.append(f"RECOMP_ICALL(MEM32({addr})); {comment}")',
+     'lines.append(f"RECOMP_ICALL(RECOMP_GUEST_READ32({addr})); {comment}")'),
+    ('lines.append(f"if (MEM32(esp) != RECOMP_RETADDR) {{ uint32_t _rt = MEM32(esp); esp += 4;"',
+     'lines.append(f"if (RECOMP_GUEST_READ32(esp) != RECOMP_RETADDR) {{ uint32_t _rt = RECOMP_GUEST_READ32(esp); esp += 4;"'),
 )
 
 
