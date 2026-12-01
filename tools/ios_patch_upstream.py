@@ -165,6 +165,81 @@ sse_patched = patch_sse_source(sse_source)
 sse_path.write_text(sse_patched, encoding="utf-8", newline="\n")
 changes.append("Route pinned SSE/XMM/PMOV and scalar special memory paths through checked formatter hooks")
 
+# Add a scalar checked-access ABI to the ephemeral runtime. The helpers validate
+# the full guest range before touching GPTR; failures trap and never dereference.
+runtime_types = root / "android/runtime/recomp_types.h"
+types = runtime_types.read_text(encoding="utf-8")
+types_anchor = "#define MEM8(addr)"
+if types.count(types_anchor) != 1:
+    raise SystemExit("recomp_types.h: expected exactly one MEM8 macro family")
+checked_macros = """/* iOS experiment: checked accesses validate 4 KiB guest metadata before
+ * dereferencing. These are function calls, not lvalue-compatible macros. */
+uint8_t recomp_guest_read8(uint32_t);
+uint16_t recomp_guest_read16(uint32_t);
+uint32_t recomp_guest_read32(uint32_t);
+uint64_t recomp_guest_read64(uint32_t);
+void recomp_guest_write8(uint32_t, uint8_t);
+void recomp_guest_write16(uint32_t, uint16_t);
+void recomp_guest_write32(uint32_t, uint32_t);
+void recomp_guest_write64(uint32_t, uint64_t);
+#define RECOMP_GUEST_READ8(a)  recomp_guest_read8((uint32_t)(a))
+#define RECOMP_GUEST_READ16(a) recomp_guest_read16((uint32_t)(a))
+#define RECOMP_GUEST_READ32(a) recomp_guest_read32((uint32_t)(a))
+#define RECOMP_GUEST_READ64(a) recomp_guest_read64((uint32_t)(a))
+#define RECOMP_GUEST_WRITE8(a,v)  (recomp_guest_write8((uint32_t)(a),(uint8_t)(v)),(uint8_t)(v))
+#define RECOMP_GUEST_WRITE16(a,v) (recomp_guest_write16((uint32_t)(a),(uint16_t)(v)),(uint16_t)(v))
+#define RECOMP_GUEST_WRITE32(a,v) (recomp_guest_write32((uint32_t)(a),(uint32_t)(v)),(uint32_t)(v))
+#define RECOMP_GUEST_WRITE64(a,v) (recomp_guest_write64((uint32_t)(a),(uint64_t)(v)),(uint64_t)(v))
+
+"""
+types = types.replace(types_anchor, checked_macros + types_anchor, 1)
+runtime_types.write_text(types, encoding="utf-8", newline="\n")
+
+runtime_impl = """
+/* Experimental checked scalar accessors. Metadata is checked for the complete
+ * width before any host pointer is formed or read/written. */
+uint8_t recomp_guest_read8(uint32_t a) {
+    uint8_t v = 0;
+    if (!void_vm_readable(a, 1)) { void_lift_trap(a, "guest read8 protection"); return 0; }
+    memcpy(&v, GPTR(a), sizeof v); return v;
+}
+uint16_t recomp_guest_read16(uint32_t a) {
+    uint16_t v = 0;
+    if (!void_vm_readable(a, 2)) { void_lift_trap(a, "guest read16 protection"); return 0; }
+    memcpy(&v, GPTR(a), sizeof v); return v;
+}
+uint32_t recomp_guest_read32(uint32_t a) {
+    uint32_t v = 0;
+    if (!void_vm_readable(a, 4)) { void_lift_trap(a, "guest read32 protection"); return 0; }
+    memcpy(&v, GPTR(a), sizeof v); return v;
+}
+uint64_t recomp_guest_read64(uint32_t a) {
+    uint64_t v = 0;
+    if (!void_vm_readable(a, 8)) { void_lift_trap(a, "guest read64 protection"); return 0; }
+    memcpy(&v, GPTR(a), sizeof v); return v;
+}
+void recomp_guest_write8(uint32_t a, uint8_t v) {
+    if (!void_vm_writable(a, 1)) { void_lift_trap(a, "guest write8 protection"); return; }
+    memcpy(GPTR(a), &v, sizeof v);
+}
+void recomp_guest_write16(uint32_t a, uint16_t v) {
+    if (!void_vm_writable(a, 2)) { void_lift_trap(a, "guest write16 protection"); return; }
+    memcpy(GPTR(a), &v, sizeof v);
+}
+void recomp_guest_write32(uint32_t a, uint32_t v) {
+    if (!void_vm_writable(a, 4)) { void_lift_trap(a, "guest write32 protection"); return; }
+    memcpy(GPTR(a), &v, sizeof v);
+}
+void recomp_guest_write64(uint32_t a, uint64_t v) {
+    if (!void_vm_writable(a, 8)) { void_lift_trap(a, "guest write64 protection"); return; }
+    memcpy(GPTR(a), &v, sizeof v);
+}
+"""
+if "uint8_t recomp_guest_read8(uint32_t a)" in source:
+    raise SystemExit("memory.c: checked accessor implementation already present")
+source += "\n" + runtime_impl
+changes.append("Add experimental checked scalar guest read/write functions and RECOMP_GUEST_* macros to ephemeral runtime")
+
 path.write_text(source, encoding="utf-8", newline="\n")
 report = {
     "scope": "ephemeral patch to pinned upstream checkout; not yet a complete Darwin memory port",
