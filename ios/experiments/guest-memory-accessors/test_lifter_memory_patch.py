@@ -34,7 +34,8 @@ class PinnedLifterMemoryPatchTests(unittest.TestCase):
         for token in (
             "recomp_guest_read_bytes((uint32_t)({addr}), &_v, sizeof _v)",
             "fp_ld80(_gm_bytes_read_data)",
-            "recomp_guest_write_bytes((uint32_t)({addr}), &_v, sizeof _v)",
+            "self._fmt_mem_write(ops[0].mem, 4",
+            "self._fmt_mem_bytes_write(ops[0].mem, 10",
             "RECOMP_GUEST_READ16({addr})",
             "RECOMP_GUEST_READ32({addr})",
             "RECOMP_GUEST_READ64({addr})",
