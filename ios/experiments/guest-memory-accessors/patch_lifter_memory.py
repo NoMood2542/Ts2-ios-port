@@ -41,6 +41,108 @@ REPLACEMENTS = (
     ("mem = {1: 'MEM8', 2: 'MEM16', 4: 'MEM32'}[size]",
      "mem = {1: 'RECOMP_GUEST_READ8', 2: 'RECOMP_GUEST_READ16', 4: 'RECOMP_GUEST_READ32'}[size]"),
     ("_flag_b = MEM32(edi);", "_flag_b = RECOMP_GUEST_READ32(edi);"),
+    (
+        '''val = self._fmt_mem_read(ops[0].mem, 4)
+                        lines.append(f"fp_push(*(float*)&{val}); {comment}")
+                    elif ops[0].size == 8:
+                        addr = self._fmt_mem_addr(ops[0].mem)
+                        lines.append(f"fp_push(*(double*)ADDR({addr})); {comment}")
+                    else:
+                        addr = self._fmt_mem_addr(ops[0].mem)
+                        lines.append(f"fp_push(fp_ld80((const uint8_t*)ADDR({addr}))); {comment}")''',
+        '''addr = self._fmt_mem_addr(ops[0].mem)
+                        if ops[0].size == 4:
+                            lines.append(f"{{ uint32_t _bits = {self._fmt_mem_read(ops[0].mem, 4)}; float _v; memcpy(&_v, &_bits, 4u); fp_push(_v); }} {comment}")
+                        elif ops[0].size == 8:
+                            lines.append(f"{{ uint64_t _bits = {self._fmt_mem_read(ops[0].mem, 8)}; double _v; memcpy(&_v, &_bits, 8u); fp_push(_v); }} {comment}")
+                        else:
+                            lines.append(self._fmt_mem_bytes_read(
+                                ops[0].mem, 10,
+                                "fp_push(fp_ld80(_gm_bytes_read_data))"
+                            ) + f" {comment}")''',
+    ),
+    (
+        'lines.append(f"fp_push((double)(int16_t)MEM16({addr})); {comment}")',
+        'lines.append(f"fp_push((double)(int16_t){self._fmt_mem_read(ops[0].mem, 2)}); {comment}")',
+    ),
+    (
+        'lines.append(f"fp_push((double)(int32_t)MEM32({addr})); {comment}")',
+        'lines.append(f"fp_push((double)(int32_t){self._fmt_mem_read(ops[0].mem, 4)}); {comment}")',
+    ),
+    (
+        'lines.append(f"fp_push_i64((int64_t)MEM64({addr})); {comment}")',
+        'lines.append(f"fp_push_i64((int64_t){self._fmt_mem_read(ops[0].mem, 8)}); {comment}")',
+    ),
+    (
+        'lines.append(f"{{ float _v = (float)fp_pop(); *(float*)ADDR({addr}) = _v; }} {comment}")',
+        'lines.append(f"{{ float _v = (float)fp_pop(); uint32_t _bits; memcpy(&_bits, &_v, 4u); {self._fmt_mem_write(ops[0].mem, 4, \'_bits\')}; }} {comment}")',
+    ),
+    (
+        'lines.append(f"{{ double _v = fp_pop(); *(double*)ADDR({addr}) = _v; }} {comment}")',
+        'lines.append(f"{{ double _v = fp_pop(); uint64_t _bits; memcpy(&_bits, &_v, 8u); {self._fmt_mem_write(ops[0].mem, 8, \'_bits\')}; }} {comment}")',
+    ),
+    (
+        'lines.append(f"fp_st80((uint8_t*)ADDR({addr}), fp_pop()); {comment}")',
+        'lines.append(self._fmt_mem_bytes_write(ops[0].mem, 10, "fp_st80(_gm_bytes_write_data, fp_pop())") + f" {comment}")',
+    ),
+    (
+        'lines.append(f"{{ float _v = (float)_st[0]; *(float*)ADDR({addr}) = _v; }} {comment}")',
+        'lines.append(f"{{ float _v = (float)_st[0]; uint32_t _bits; memcpy(&_bits, &_v, 4u); {self._fmt_mem_write(ops[0].mem, 4, \'_bits\')}; }} {comment}")',
+    ),
+    (
+        'lines.append(f"*(double*)ADDR({addr}) = _st[0]; {comment}")',
+        'lines.append(f"{{ double _v = _st[0]; uint64_t _bits; memcpy(&_bits, &_v, 8u); {self._fmt_mem_write(ops[0].mem, 8, \'_bits\')}; }} {comment}")',
+    ),
+    (
+        'lines.append(f"MEM16({addr}) = (int16_t)fp_to_int({src}); {comment}")',
+        'lines.append(f"{self._fmt_mem_write(ops[0].mem, 2, f\'(int16_t)fp_to_int({src})\')}; {comment}")',
+    ),
+    (
+        'lines.append(f"MEM32({addr}) = (uint32_t)(int32_t)fp_to_int({src}); {comment}")',
+        'lines.append(f"{self._fmt_mem_write(ops[0].mem, 4, f\'(uint32_t)(int32_t)fp_to_int({src})\')}; {comment}")',
+    ),
+    (
+        'f"MEM64({addr}) = (uint64_t)_q; }} {comment}")',
+        'f"{self._fmt_mem_write(ops[0].mem, 8, \'(uint64_t)_q\')}; }} {comment}")',
+    ),
+    (
+        'src = (f"(double)(int16_t)MEM16({addr})" if ops[0].size == 2\n'
+        '                       else f"(double)(int32_t)MEM32({addr})")',
+        'src = (f"(double)(int16_t){self._fmt_mem_read(ops[0].mem, 2)}" if ops[0].size == 2\n'
+        '                       else f"(double)(int32_t){self._fmt_mem_read(ops[0].mem, 4)}")',
+    ),
+    (
+        'lines.append(f"MEM16({addr}) = (uint16_t){sw}; {comment}")',
+        'lines.append(f"{self._fmt_mem_write(ops[0].mem, 2, f\'(uint16_t){sw}\')}; {comment}")',
+    ),
+    (
+        'lines.append(f"SET_LO8(eax, MEM8(ebx + LO8(eax))); {comment}")',
+        'lines.append(f"SET_LO8(eax, RECOMP_GUEST_READ8(ebx + LO8(eax))); {comment}")',
+    ),
+    (
+        'lines.extend(self._computed_jump(\n                        f"MEM32({self._fmt_mem_addr(ops[0].mem)})", comment))',
+        'lines.extend(self._computed_jump(\n                        self._fmt_mem_read(ops[0].mem, 4), comment))',
+    ),
+    (
+        'lines.append(f"recomp_set_seg({DOS_SEG_IDX[seg]}, MEM16({addr} + 4)); "',
+        'lines.append(f"recomp_set_seg({DOS_SEG_IDX[seg]}, {self._fmt_mem_read(ops[1].mem, 2)}); "',
+    ),
+    (
+        'f"{self._fmt_write(ops[0], f\'MEM32({addr})\')}; {comment}")',
+        'f"{self._fmt_write(ops[0], self._fmt_mem_read(ops[1].mem, 4))}; {comment}")',
+    ),
+    (
+        'f"_seg_{m[1:]} = MEM16({addr} + 4); {comment}")',
+        'f"_seg_{m[1:]} = {self._fmt_mem_read(ops[1].mem, 2)}; {comment}")',
+    ),
+    (
+        'lines.append(f"MEM16({addr}) = _fpu_cw; {comment}")',
+        'lines.append(f"{self._fmt_mem_write(ops[0].mem, 2, \'_fpu_cw\')}; {comment}")',
+    ),
+    (
+        'lines.append(f"_fpu_cw = MEM16({addr}); {comment}")',
+        'lines.append(f"_fpu_cw = {self._fmt_mem_read(ops[0].mem, 2)}; {comment}")',
+    ),
 )
 
 
