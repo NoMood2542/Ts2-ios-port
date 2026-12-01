@@ -159,7 +159,7 @@ changes.extend([
 experiment_dir = Path(__file__).resolve().parents[1] / "ios/experiments/guest-memory-accessors"
 sys.path.insert(0, str(experiment_dir))
 from patch_sse_ext import patch_sse_source
-from patch_lifter_memory import patch_lifter_source, patch_liftlib_source
+from patch_lifter_memory import patch_lifter_source, patch_liftlib_source, patch_lift32_sse_source
 
 # Never dirty the pinned pcrecomp submodule: prepare("pcrecomp") validates
 # its working tree on every liftlib import. Copy only the two lifter modules
@@ -174,6 +174,10 @@ lifter_path = ios_lifter_dir / "lift32.py"
 lifter_source = lifter_path.read_text(encoding="utf-8")
 lifter_patched = patch_lifter_source(lifter_source)
 lifter_path.write_text(lifter_patched, encoding="utf-8", newline="\n")
+lift32_sse_path = ios_lifter_dir / "lift32_sse.py"
+lift32_sse_source = lift32_sse_path.read_text(encoding="utf-8")
+lift32_sse_patched = patch_lift32_sse_source(lift32_sse_source)
+lift32_sse_path.write_text(lift32_sse_patched, encoding="utf-8", newline="\n")
 liftlib_path = root / "tools/liftlib.py"
 liftlib_source = liftlib_path.read_text(encoding="utf-8")
 liftlib_patched = patch_liftlib_source(liftlib_source)
