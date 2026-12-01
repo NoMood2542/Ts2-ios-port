@@ -111,3 +111,33 @@ def fill_stmt(memory: str, destination: str, byte_value: str, length: str,
         f"void_guest_memory_fault({temp}_dst, {temp}_len, 1); "
         f"__builtin_unreachable(); }} }} while (0)"
     )
+def read_x87_80_expr(address: str, memory: str = "g_guest_memory",
+                     temp: str = "_gm_x87_read") -> str:
+    """Emit a checked 10-byte x87 extended load converted by fp_ld80()."""
+    _check_temp(temp)
+    if not address.strip() or not memory.strip():
+        raise ValueError("address and memory expressions must be non-empty")
+    return (
+        f"({{ uint32_t {temp}_va = (uint32_t)({address}); "
+        f"uint8_t {temp}_raw[10]; "
+        f"if (!guest_read_bytes({memory}, {temp}_va, {temp}_raw, 10u)) {{ "
+        f"void_guest_memory_fault({temp}_va, 10u, 0); __builtin_unreachable(); }} "
+        f"fp_ld80({temp}_raw); }})"
+    )
+
+
+def write_x87_80_stmt(address: str, value: str,
+                      memory: str = "g_guest_memory",
+                      temp: str = "_gm_x87_write") -> str:
+    """Emit an x87 80-bit conversion into a local buffer and checked 10-byte store."""
+    _check_temp(temp)
+    if not address.strip() or not value.strip() or not memory.strip():
+        raise ValueError("address, value and memory expressions must be non-empty")
+    return (
+        f"do {{ uint32_t {temp}_va = (uint32_t)({address}); "
+        f"double {temp}_value = (double)({value}); "
+        f"uint8_t {temp}_raw[10]; fp_st80({temp}_raw, {temp}_value); "
+        f"if (!guest_write_bytes({memory}, {temp}_va, {temp}_raw, 10u)) {{ "
+        f"void_guest_memory_fault({temp}_va, 10u, 1); __builtin_unreachable(); }} "
+        f"}} while (0)"
+    )
