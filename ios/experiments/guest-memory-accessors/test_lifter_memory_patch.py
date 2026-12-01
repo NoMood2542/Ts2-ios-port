@@ -1,0 +1,43 @@
+import sys
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from patch_lifter_memory import patch_lifter_source
+
+
+class PinnedLifterMemoryPatchTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.path = REPO_ROOT / "vendor/upstream/reference/pcrecomp/tools/lift/lift32.py"
+        if not cls.path.is_file():
+            raise FileNotFoundError(cls.path)
+        cls.original = cls.path.read_text(encoding="utf-8")
+        cls.patched = patch_lifter_source(cls.original)
+
+    def test_rep_movs_uses_checked_copy_helper(self):
+        self.assertIn("recomp_guest_copy_bytes(edi, esi, _b)", self.patched)
+        self.assertIn("recomp_guest_copy_bytes(edi - _b", self.patched)
+        self.assertNotIn("memmove((void*)ADDR(", self.patched)
+
+    def test_rep_stos_uses_checked_repeated_fill(self):
+        self.assertIn("recomp_guest_fill_repeat", self.patched)
+        for token in ("memset((void*)ADDR(", "MEMSET16((void*)ADDR(", "MEMSET32((void*)ADDR("):
+            self.assertNotIn(token, self.patched)
+
+    def test_scalar_string_operations_use_checked_accessors(self):
+        for token in (
+            "RECOMP_GUEST_WRITE8(edi, RECOMP_GUEST_READ8(esi))",
+            "RECOMP_GUEST_WRITE16(edi, RECOMP_GUEST_READ16(esi))",
+            "RECOMP_GUEST_WRITE32(edi, RECOMP_GUEST_READ32(esi))",
+            "SET_LO8(eax, RECOMP_GUEST_READ8(esi))",
+            "SET_LO16(eax, RECOMP_GUEST_READ16(esi))",
+            "eax = RECOMP_GUEST_READ32(esi)",
+            "RECOMP_GUEST_READ8', 2: 'RECOMP_GUEST_READ16'",
+        ):
+            self.assertIn(token, self.patched)
+
+
+if __name__ == "__main__":
+    unittest.main()
