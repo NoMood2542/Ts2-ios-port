@@ -29,67 +29,85 @@ class Access:
             raise ValueError(f"unsupported guest access width: {self.width}")
         if not self.address.strip() or not self.memory.strip():
             raise ValueError("address and memory expressions must be non-empty")
+        if not self.c_type.strip():
+            raise ValueError("C value type must be non-empty")
+
+
+def _check_temp(temp: str) -> None:
+    if not temp.isidentifier():
+        raise ValueError("temporary must be a C identifier")
 
 
 def read_expr(access: Access, temp: str = "_gm_read") -> str:
-    """Emit a GNU/Clang statement-expression read with one address evaluation."""
-    if not temp.isidentifier():
-        raise ValueError("temporary must be a C identifier")
+    """Emit a GNU/Clang statement-expression read with one address evaluation.
+
+    void_guest_memory_fault is required to be non-returning. The unreachable
+    marker makes the failure contract explicit to the compiler as well.
+    """
+    _check_temp(temp)
     return (
         f"({{ uint32_t {temp}_va = (uint32_t)({access.address}); "
         f"{access.c_type} {temp}_value; "
         f"if (!guest_read_bytes({access.memory}, {temp}_va, "
-        f"&{temp}_value, {access.width}u)) "
+        f"&{temp}_value, {access.width}u)) {{ "
         f"void_guest_memory_fault({temp}_va, {access.width}u, 0); "
+        f"__builtin_unreachable(); }} "
+        f"{temp}_value; }})"
+    )
+
+
+def write_expr(access: Access, value: str, temp: str = "_gm_write") -> str:
+    """Emit an assignment-compatible checked write expression.
+
+    The address and RHS are evaluated once; the expression yields the value
+    stored, as a C assignment expression does.
+    """
+    _check_temp(temp)
+    if not value.strip():
+        raise ValueError("value expression must be non-empty")
+    return (
+        f"({{ uint32_t {temp}_va = (uint32_t)({access.address}); "
+        f"{access.c_type} {temp}_value = ({access.c_type})({value}); "
+        f"if (!guest_write_bytes({access.memory}, {temp}_va, "
+        f"&{temp}_value, {access.width}u)) {{ "
+        f"void_guest_memory_fault({temp}_va, {access.width}u, 1); "
+        f"__builtin_unreachable(); }} "
         f"{temp}_value; }})"
     )
 
 
 def write_stmt(access: Access, value: str, temp: str = "_gm_write") -> str:
-    """Emit a checked store; address and value are each evaluated once."""
-    if not temp.isidentifier():
-        raise ValueError("temporary must be a C identifier")
-    if not value.strip():
-        raise ValueError("value expression must be non-empty")
-    return (
-        f"do {{ uint32_t {temp}_va = (uint32_t)({access.address}); "
-        f"{access.c_type} {temp}_value = ({access.c_type})({value}); "
-        f"if (!guest_write_bytes({access.memory}, {temp}_va, "
-        f"&{temp}_value, {access.width}u)) "
-        f"void_guest_memory_fault({temp}_va, {access.width}u, 1); "
-        f"}} while (0)"
-    )
+    """Statement form retained for instruction paths that require a statement."""
+    return f"(void){write_expr(access, value, temp)};"
 
 
 def copy_stmt(memory: str, destination: str, source: str, length: str,
               temp: str = "_gm_copy") -> str:
     """Emit a checked bulk copy; runtime must define overlap semantics."""
+    _check_temp(temp)
     if not all(x.strip() for x in (memory, destination, source, length)):
         raise ValueError("copy arguments must be non-empty")
-    if not temp.isidentifier():
-        raise ValueError("temporary must be a C identifier")
     return (
         f"do {{ uint32_t {temp}_dst = (uint32_t)({destination}); "
         f"uint32_t {temp}_src = (uint32_t)({source}); "
         f"size_t {temp}_len = (size_t)({length}); "
-        f"if (!guest_copy_bytes({memory}, {temp}_dst, {temp}_src, {temp}_len)) "
+        f"if (!guest_copy_bytes({memory}, {temp}_dst, {temp}_src, {temp}_len)) {{ "
         f"void_guest_memory_fault({temp}_dst, {temp}_len, 1); "
-        f"}} while (0)"
+        f"__builtin_unreachable(); }} }} while (0)"
     )
 
 
 def fill_stmt(memory: str, destination: str, byte_value: str, length: str,
               temp: str = "_gm_fill") -> str:
     """Emit a checked bulk fill with single-evaluation arguments."""
+    _check_temp(temp)
     if not all(x.strip() for x in (memory, destination, byte_value, length)):
         raise ValueError("fill arguments must be non-empty")
-    if not temp.isidentifier():
-        raise ValueError("temporary must be a C identifier")
     return (
         f"do {{ uint32_t {temp}_dst = (uint32_t)({destination}); "
         f"uint8_t {temp}_byte = (uint8_t)({byte_value}); "
         f"size_t {temp}_len = (size_t)({length}); "
-        f"if (!guest_fill_bytes({memory}, {temp}_dst, {temp}_byte, {temp}_len)) "
+        f"if (!guest_fill_bytes({memory}, {temp}_dst, {temp}_byte, {temp}_len)) {{ "
         f"void_guest_memory_fault({temp}_dst, {temp}_len, 1); "
-        f"}} while (0)"
+        f"__builtin_unreachable(); }} }} while (0)"
     )
