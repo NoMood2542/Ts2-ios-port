@@ -39,6 +39,112 @@ if source.count(old_call) != 1:
 source = source.replace(old_call, new_call, 1)
 changes.append("Cast mincore residency vector to Darwin's required char pointer type")
 
+
+# Mach-O shim registry: preserve ELF section semantics on Linux and use
+# ld64's synthesized section bounds on Apple platforms.
+host_path = root / "android/host/host.h"
+host = host_path.read_text(encoding="utf-8")
+old_macro = '#define VOID_SHIM_SECTION __attribute__((used, section("void_shims"), aligned(8)))'
+new_macro = """#if defined(__APPLE__)
+#define VOID_SHIM_SECTION __attribute__((used, section("__DATA,__void_shims,regular,no_dead_strip"), aligned(8)))
+#else
+#define VOID_SHIM_SECTION __attribute__((used, section("void_shims"), aligned(8)))
+#endif"""
+if host.count(old_macro) != 1:
+    raise SystemExit("host.h: expected exactly one upstream VOID_SHIM_SECTION definition")
+host = host.replace(old_macro, new_macro, 1)
+host_path.write_text(host, encoding="utf-8", newline="\\n")
+changes.append("Use a retained Mach-O __DATA,__void_shims section on Apple; preserve ELF section on other platforms")
+
+pe_path = root / "android/host/pe.c"
+pe = pe_path.read_text(encoding="utf-8")
+old_bounds = "extern const void_shim __start_void_shims[], __stop_void_shims[];"
+new_bounds = """#if defined(__APPLE__)
+extern const void_shim __start_void_shims[]
+    __asm("section$start$__DATA$__void_shims");
+extern const void_shim __stop_void_shims[]
+    __asm("section$end$__DATA$__void_shims");
+#else
+extern const void_shim __start_void_shims[], __stop_void_shims[];
+#endif"""
+if pe.count(old_bounds) != 1:
+    raise SystemExit("pe.c: expected exactly one ELF shim boundary declaration")
+pe = pe.replace(old_bounds, new_bounds, 1)
+pe_path.write_text(pe, encoding="utf-8", newline="\\n")
+changes.append("Use ld64 synthesized Mach-O section boundary symbols in pe.c; preserve ELF bounds elsewhere")
+
+# The urgent-holder stack sampler is diagnostic only. On iOS it must not
+# import Linux signal/TID/ucontext assumptions; machine lock and wait logic
+# remain compiled unchanged.
+thread_path = root / "android/host/threads.c"
+threads = thread_path.read_text(encoding="utf-8")
+old_sampler_start = "/* Where the holder is when an urgent wait reaches URGENT_REPORT_NS:"
+old_sampler_end = "/* A FIFO ticket lock; a waiter sleeps on the condition"
+if threads.count(old_sampler_start) != 1 or threads.count(old_sampler_end) != 1:
+    raise SystemExit("threads.c: expected exactly one diagnostic sampler block boundary")
+start = threads.index(old_sampler_start)
+end = threads.index(old_sampler_end)
+sampler = threads[start:end]
+if "static void hold_sample_request(void)" not in sampler or "static void hold_sample_text(char *out, size_t size)" not in sampler or "static void holder_stack_publish(void)" not in sampler:
+    raise SystemExit("threads.c: diagnostic sampler block does not contain expected functions")
+replacement = """#if !defined(__APPLE__)
+""" + sampler + """#else
+/* Diagnostic host-PC sampling is unavailable on iOS. This is deliberately
+ * a no-op: it does not participate in the guest machine lock or scheduling. */
+static void hold_sample_request(void) {}
+static void hold_sample_text(char *out, size_t size) { if (size) out[0] = 0; }
+static void holder_stack_publish(void) {}
+#endif
+
+"""
+threads = threads[:start] + replacement + threads[end:]
+# Guard the Linux-only includes that exist solely for the diagnostic sampler.
+for old_inc, new_inc in [
+    ("#include <sys/syscall.h>\\n", "#if !defined(__APPLE__)\\n#include <sys/syscall.h>\\n#endif\\n"),
+    ("#include <ucontext.h>\\n", "#if !defined(__APPLE__)\\n#include <ucontext.h>\\n#endif\\n"),
+]:
+    if threads.count(old_inc) != 1:
+        raise SystemExit(f"threads.c: expected exactly one {old_inc.strip()} include")
+    threads = threads.replace(old_inc, new_inc, 1)
+# gettid is only used to address the Linux diagnostic sampler; retain stores
+# on Linux and omit them on Apple.
+old_tid_store = "    atomic_store_explicit(&holder_host_tid, gettid(), memory_order_relaxed);"
+if threads.count(old_tid_store) != 2:
+    raise SystemExit("threads.c: expected exactly two holder_host_tid gettid stores")
+threads = threads.replace(old_tid_store, "#if !defined(__APPLE__)\\n" + old_tid_store + "\\n#endif", 2)
+# Keep the Linux affinity policy intact; iOS uses the OS scheduler and keeps
+# the guest main-thread identity API, while optional affinity APIs no-op.
+affinity_start = "/* Every guest thread waits while another holds the machine"
+affinity_end = "static void *thread_main(void *arg)"
+if threads.count(affinity_start) != 1 or threads.count(affinity_end) != 1:
+    raise SystemExit("threads.c: expected exactly one affinity block")
+a0, a1 = threads.index(affinity_start), threads.index(affinity_end)
+affinity = threads[a0:a1]
+if "int void_is_main_guest_thread(void)" not in affinity or "int void_guest_affinity(int mode)" not in affinity or "int void_helper_cores(void *cpu_set_out)" not in affinity:
+    raise SystemExit("threads.c: affinity block is missing expected exported APIs")
+affinity_replacement = """#if !defined(__APPLE__)
+""" + affinity + """#else
+/* iOS does not expose per-thread CPU affinity. Preserve main guest-thread
+ * identification; leave scheduling to the Darwin kernel. */
+static atomic_int main_pinned;
+int void_is_main_guest_thread(void) { return t_main_thread; }
+static void pin_guest_thread(void)
+{
+    t_main_thread = atomic_exchange(&main_pinned, 1) == 0;
+    if (t_main_thread) void_stat_main_thread();
+}
+int void_guest_affinity(int mode) { (void)mode; return 0; }
+int void_helper_cores(void *cpu_set_out) { (void)cpu_set_out; return 0; }
+#endif
+
+"""
+threads = threads[:a0] + affinity_replacement + threads[a1:]
+thread_path.write_text(threads, encoding="utf-8", newline="\\n")
+changes.extend([
+    "Compile out Linux diagnostic signal sampling on Apple while preserving no-op diagnostic call sites and unchanged machine-lock logic",
+    "Disable optional Linux CPU-affinity tuning on Apple while preserving main guest-thread identification and no-op affinity APIs",
+])
+
 path.write_text(source, encoding="utf-8", newline="\n")
 report = {
     "scope": "ephemeral patch to pinned upstream checkout; not yet a complete Darwin memory port",
