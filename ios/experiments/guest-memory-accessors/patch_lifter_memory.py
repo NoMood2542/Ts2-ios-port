@@ -133,24 +133,7 @@ REPLACEMENTS = (
 )
 
 
-EXTRA_REPLACEMENTS = (
-    ('expr = f"MEM32(0x{site:08X}u)"', 'expr = f"RECOMP_GUEST_READ32(0x{site:08X}u)"'),
-    ('a = f"MEM32({addr})"', 'a = f"RECOMP_GUEST_READ32({addr})"'),
-    ('write = lambda v: f"MEM32({addr}) = {v}"',
-     'write = lambda v: f"RECOMP_GUEST_WRITE32({addr}, {v})"'),
-    ('lines.append(f"RECOMP_ICALL(MEM32({addr})); {comment}")',
-     'lines.append(f"RECOMP_ICALL(RECOMP_GUEST_READ32({addr})); {comment}")'),
-    ('lines.append(f"PUSH32(esp, _seg_cs); RECOMP_ICALL(MEM32({addr})); {comment}")',
-     'lines.append(f"PUSH32(esp, _seg_cs); RECOMP_ICALL(RECOMP_GUEST_READ32({addr})); {comment}")'),
-    ('if (MEM32(esp) != RECOMP_RETADDR) {{ uint32_t _rt = MEM32(esp); esp += 4;',
-     'if (RECOMP_GUEST_READ32(esp) != RECOMP_RETADDR) {{ uint32_t _rt = RECOMP_GUEST_READ32(esp); esp += 4;'),
-    ('return f"(double)*(float*)ADDR({addr})"',
-     'return f"({{ float _v; recomp_guest_read_bytes((uint32_t)({addr}), &_v, sizeof _v); (double)_v; }})"'),
-    ('return f"*(double*)ADDR({addr})"',
-     'return f"({{ double _v; recomp_guest_read_bytes((uint32_t)({addr}), &_v, sizeof _v); _v; }})"'),
-    ('return f"(double)MEM32({addr})"',
-     'return f"(double)RECOMP_GUEST_READ32({addr})"'),
-)
+EXTRA_REPLACEMENTS = ()
 
 
 def patch_lifter_source(source: str) -> str:
