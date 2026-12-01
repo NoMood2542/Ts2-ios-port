@@ -173,17 +173,17 @@ for filename in ("lift32.py", "lift32_sse.py"):
 lifter_path = ios_lifter_dir / "lift32.py"
 lifter_source = lifter_path.read_text(encoding="utf-8")
 lifter_patched = patch_lifter_source(lifter_source)
-lifter_path.write_text(lifter_patched, encoding="utf-8", newline="\\n")
+lifter_path.write_text(lifter_patched, encoding="utf-8", newline="\n")
 liftlib_path = root / "tools/liftlib.py"
 liftlib_source = liftlib_path.read_text(encoding="utf-8")
 liftlib_patched = patch_liftlib_source(liftlib_source)
-liftlib_path.write_text(liftlib_patched, encoding="utf-8", newline="\\n")
+liftlib_path.write_text(liftlib_patched, encoding="utf-8", newline="\n")
 changes.append("Use isolated patched Lifter copy; preserve pinned pcrecomp submodule clean for prepare_dependencies")
 
 sse_path = root / "tools/sse_ext.py"
 sse_source = sse_path.read_text(encoding="utf-8")
 sse_patched = patch_sse_source(sse_source)
-sse_path.write_text(sse_patched, encoding="utf-8", newline="\\n")
+sse_path.write_text(sse_patched, encoding="utf-8", newline="\n")
 changes.append("Route pinned SSE/XMM/PMOV and scalar special memory paths through checked formatter hooks")
 
 # Install the checked formatter adapter in the actual upstream lifting module,
@@ -196,21 +196,21 @@ shutil.copyfile(adapter_source, adapter_target)
 
 liftlib_path = root / "tools/liftlib.py"
 liftlib = liftlib_path.read_text(encoding="utf-8")
-liftlib_anchor = "from tools.lift.lift32 import Lifter\\n"
-liftlib_replacement = "from ios_guest_pcrecomp.lift32 import Lifter\\n"
+liftlib_anchor = "from tools.lift.lift32 import Lifter\n"
+liftlib_replacement = "from ios_guest_pcrecomp.lift32 import Lifter\n"
 if liftlib.count(liftlib_anchor) != 1:
     raise SystemExit("liftlib.py: expected exactly one pinned Lifter import")
 liftlib = liftlib.replace(liftlib_anchor, liftlib_replacement, 1)
 liftlib_anchor = liftlib_replacement
 liftlib_install = (
     liftlib_anchor
-    + "from ios_guest_memory_adapter import install_checked_memory_adapter\\n"
-    + "install_checked_memory_adapter(Lifter)\\n"
+    + "from ios_guest_memory_adapter import install_checked_memory_adapter\n"
+    + "install_checked_memory_adapter(Lifter)\n"
 )
 if "install_checked_memory_adapter(Lifter)" in liftlib:
     raise SystemExit("liftlib.py: checked Lifter adapter already installed")
 liftlib = liftlib.replace(liftlib_anchor, liftlib_install, 1)
-liftlib_path.write_text(liftlib, encoding="utf-8", newline="\\n")
+liftlib_path.write_text(liftlib, encoding="utf-8", newline="\n")
 changes.append("Install checked formatter adapter in the actual liftlib import path before CheckedLifter definition")
 
 # Add a scalar checked-access ABI to the ephemeral runtime. The helpers validate
