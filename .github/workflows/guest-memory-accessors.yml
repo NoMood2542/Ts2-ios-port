@@ -50,6 +50,39 @@ jobs:
         run: python3 ios/experiments/guest-memory-accessors/inspect_upstream_formatter.py vendor/upstream vendor/pcrecomp
       - name: Apply complete ephemeral upstream patch pipeline
         run: python3 tools/ios_patch_upstream.py vendor/upstream
+      - name: Compile patched runtime and real generated scalar access expressions
+        run: |
+          set -euo pipefail
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          xcrun --sdk iphoneos clang -target arm64-apple-ios16.0 -isysroot "$SDK" \
+            -ffixed-x18 -DVOID_GUEST_SEGMENTED=0 \
+            -Ivendor/upstream/android/host \
+            -Ivendor/upstream/android/runtime \
+            -Ivendor/upstream/android/launcher/native \
+            -Ivendor/upstream/reference/dlmalloc \
+            -Wall -Werror -Wno-error=unused-but-set-variable \
+            -Wno-error=unused-function -fsyntax-only \
+            vendor/upstream/android/host/memory.c
+          cat > /tmp/checked-lifted-expression.c <<'EOF'
+          #define RECOMP_GENERATED_CODE 1
+          #include "recomp_types.h"
+          uint32_t checked_generated_probe(uint32_t va, uint32_t value) {
+              uint8_t a = RECOMP_GUEST_READ8(va);
+              uint16_t b = RECOMP_GUEST_READ16(va + 1u);
+              uint32_t c = RECOMP_GUEST_READ32(va + 3u);
+              uint64_t d = RECOMP_GUEST_READ64(va + 7u);
+              (void)RECOMP_GUEST_WRITE8(va, a);
+              (void)RECOMP_GUEST_WRITE16(va + 1u, b);
+              (void)RECOMP_GUEST_WRITE32(va + 3u, value);
+              (void)RECOMP_GUEST_WRITE64(va + 7u, d);
+              return c;
+          }
+          EOF
+          xcrun --sdk iphoneos clang -target arm64-apple-ios16.0 -isysroot "$SDK" \
+            -ffixed-x18 -Wall -Werror -fsyntax-only \
+            -Ivendor/upstream/android/runtime /tmp/checked-lifted-expression.c
+          echo "PASS: patched runtime and emitted scalar checked-access expressions compile for iOS ARM64"
+
       - name: Verify SSE integration after upstream patch pipeline
         run: |
           cd ios/experiments/guest-memory-accessors
