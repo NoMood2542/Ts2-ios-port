@@ -17,6 +17,16 @@
   - `memory.c:951` passes `unsigned char *` to Darwin's `mincore(..., char *)`.
 - These are observed compiler diagnostics, not inferred compatibility problems.
 
+## Run #5 — compiler result and next narrow fix
+
+- Run [#46629133951](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46629133951) used commit `885c8713770689e5f8c290080d7bc75754f6c12a`.
+- Checkout, submodules, source inventory, iOS SDK probes, and guarded memory patch all passed.
+- The real `memory.c` compile advanced past the earlier `mincore` type mismatch.
+- It now fails because `recomp_types.h:1100` defines the static header helper `fp_recentre_by`, which is unused in the `memory.c` translation unit. That helper is intended for lifted x87 code, which this translation unit does not emit.
+- The dlmalloc `nfences` diagnostic is now a warning, not the failure.
+- Commit `570f8187121063aaba52ed5652ed36e4b574334f` adds only `-Wno-error=unused-function` to this syntax-only probe. Other warning classes remain errors. This is a probe-specific warning classification; it does not change production build flags or upstream source.
+- This targeted adjustment is **not yet verified**. No successful compile or IPA is claimed.
+
 ## Latest changes — pending CI execution
 
 - `tools/ios_patch_upstream.py` now adds an exact-match-guarded `(char *)vec` cast at the Darwin `mincore` call.
