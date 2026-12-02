@@ -343,6 +343,14 @@ jobs:
           set -euo pipefail
           git -C upstream submodule update --init --recursive
 
+      - name: Download pinned MoltenVK static package for native-engine link
+        uses: actions/download-artifact@v4
+        with:
+          name: moltenvk-ios-static
+          run-id: 46794433190
+          github-token: ${{ github.token }}
+          path: MoltenVK/Package/Release
+
       - name: Audit source layout and build entry points
         run: |
           set -euo pipefail
@@ -466,6 +474,74 @@ jobs:
             --mojo build/renderer-evidence/build/ios-renderer-objects/libS2MojoShader.a \
             --glslang build/glslang-evidence/libS2Glslang.a \
             --output ios-combined-symbol-audit.json
+
+      # The proprietary generated C is kept in a separate private repository.
+      # Without that repository configured, CI deliberately stops at the
+      # launcher/host audit and never fabricates a game-engine build.
+      - name: Checkout private generated Sims 2 source bundle
+        if: ${{ vars.S2_GENERATED_SOURCE_REPO != '' }}
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.S2_GENERATED_SOURCE_REPO }}
+          token: ${{ secrets.S2_GENERATED_SOURCE_TOKEN }}
+          path: private-generated-source
+          persist-credentials: false
+
+      - name: Compile generated game engine and perform final iOS app link
+        if: ${{ vars.S2_GENERATED_SOURCE_REPO != '' }}
+        env:
+          PRIVATE_SOURCE_REPO: ${{ vars.S2_GENERATED_SOURCE_REPO }}
+        run: |
+          set -euo pipefail
+          test -s private-generated-source/sims2-ios-generated-source.zip
+          test -f build/renderer-evidence/ios-renderer-object-report.json
+          test -f build/glslang-evidence/libS2Glslang.a
+          test -f MoltenVK/Package/Release/MoltenVK/static/MoltenVK.xcframework/ios-arm64/libMoltenVK.a
+          python3 tools/ios_build_generated_engine.py \
+            --bundle private-generated-source/sims2-ios-generated-source.zip \
+            --renderer-report build/renderer-evidence/ios-renderer-object-report.json \
+            --renderer-artifact-root build/renderer-evidence \
+            --glslang build/glslang-evidence/libS2Glslang.a
+          brew install xcodegen
+          xcodegen generate --spec ios/App/project.yml --project ios/App/Sims2iOS.xcodeproj
+          plutil -lint ios/App/Sims2iOS.xcodeproj/project.pbxproj
+          xcodebuild \
+            -project ios/App/Sims2iOS.xcodeproj \
+            -scheme Sims2iOS \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/ios-native-app \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            GCC_PREPROCESSOR_DEFINITIONS='$(inherited) S2_ENGINE_LINKED=1' \
+            OTHER_LDFLAGS='$(inherited) -Wl,-force_load,$(SRCROOT)/../../build/ios-engine/libS2Engine.a -Wl,-force_load,$(SRCROOT)/../../build/glslang-evidence/libS2Glslang.a $(SRCROOT)/../../MoltenVK/Package/Release/MoltenVK/static/MoltenVK.xcframework/ios-arm64/libMoltenVK.a -framework Metal -framework Foundation -framework QuartzCore -framework CoreGraphics -framework IOSurface -framework UIKit -framework OpenGLES -framework AVFAudio -framework AudioToolbox -lc++' \
+            build
+          APP="build/ios-native-app/Build/Products/Release-iphoneos/Sims2iOS.app"
+          test -d "$APP"
+          test -s "$APP/Sims2iOS"
+          nm "$APP/Sims2iOS" > build/ios-native-app-symbols.txt
+          grep -q '_void_game_main' build/ios-native-app-symbols.txt
+          grep -q '_recomp_dispatch_table' build/ios-native-app-symbols.txt
+          grep -q '_s2r_ios_renderer_init' build/ios-native-app-symbols.txt
+          echo "PASS: final unsigned native Sims 2 iOS app link"
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("ios-engine-link-boundary.json").read_text())
+          report["final_app_link"] = "PASS"
+          report["app_path"] = "build/ios-native-app/Build/Products/Release-iphoneos/Sims2iOS.app"
+          Path("ios-engine-link-boundary.json").write_text(json.dumps(report, indent=2) + "\\n")
+          PY
+
+      - name: Upload native engine link evidence (no game-derived binaries)
+        if: ${{ vars.S2_GENERATED_SOURCE_REPO != '' && always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: sims2-ios-native-engine-link-evidence
+          path: ios-engine-link-boundary.json
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Compile upstream guest-memory source for iOS ARM64
         run: |
