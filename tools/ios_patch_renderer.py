@@ -63,13 +63,13 @@ def main():
         vulkan = replace_once(vulkan, old, new, label)
         changes.append(label)
 
-    vulkan = replace_once(vulkan, "void_android_gpu_strings(V.props.deviceName, version);",
+    vulkan = replace_once(vulkan, "if (void_android_gpu_strings) void_android_gpu_strings(V.props.deviceName, version);",
         "/* The Vulkan device properties are already retained in V.props. */",
         "remove Android-only GPU reporting callback")
     if vulkan.count("ANativeWindow_release((ANativeWindow *)current);") != 2:
         raise SystemExit("Expected two Android window release sites in pinned Vulkan backend")
     vulkan = vulkan.replace("ANativeWindow_release((ANativeWindow *)current);",
-                            "void_ios_metal_window_release(current)")
+                            "void_ios_metal_window_release(current);")
     changes.append("release retained layer references")
     vulkan = replace_once(vulkan, "ANativeWindow_release((ANativeWindow *)first);",
         "void_ios_metal_window_release(first);", "release initial retained CAMetalLayer")
@@ -78,14 +78,18 @@ def main():
     vulkan = replace_once(vulkan, 'V.sc_failed = "vkCreateAndroidSurfaceKHR";',
         'V.sc_failed = "vkCreateMetalSurfaceEXT";', "update stored Metal surface failure name")
 
+    vulkan = replace_once(vulkan, '#include <vulkan/vulkan_metal.h>\n#include "metal_window.h"',
+        '#include <vulkan/vulkan_metal.h>\n#include "metal_window.h"\n#ifndef VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME\n#define VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME "VK_KHR_portability_subset"\n#endif',
+        "provide portability subset extension name for older SDK headers")
+
     # Enable portability enumeration only when the loader advertises it.
     old = """    const char *iext[2] = { VK_KHR_SURFACE_EXTENSION_NAME, VK_EXT_METAL_SURFACE_EXTENSION_NAME };
     VkInstanceCreateInfo ii = { VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO };
     ii.pApplicationInfo = &app; ii.enabledExtensionCount = 2; ii.ppEnabledExtensionNames = iext;"""
     new = """    uint32_t instance_ext_count = 0;
-    r = vkEnumerateInstanceExtensionProperties(NULL, &instance_ext_count, NULL);
-    if (r != VK_SUCCESS || instance_ext_count > 256) {
-        LOGVK("could not enumerate Vulkan instance extensions (%d, %u)", (int)r, instance_ext_count);
+    VkResult extension_result = vkEnumerateInstanceExtensionProperties(NULL, &instance_ext_count, NULL);
+    if (extension_result != VK_SUCCESS || instance_ext_count > 256) {
+        LOGVK("could not enumerate Vulkan instance extensions (%d, %u)", (int)extension_result, instance_ext_count);
         s2r_fail_note("MoltenVK: could not enumerate Vulkan instance extensions");
         return 0;
     }
