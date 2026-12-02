@@ -103,6 +103,12 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
     self.lowerButton.enabled=self.raiseButton.enabled;
     self.cancelButton.enabled=self.pendingCommandSerial==0;
 }
+- (void)scheduleObjectControlRefresh:(unsigned)attempts {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.12*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+        [self refreshObjectControls];
+        if(attempts>1)[self scheduleObjectControlRefresh:attempts-1];
+    });
+}
 - (void)layoutObjectControls {
     CGFloat right=MAX(12.0,self.safeAreaInsets.right+8.0);
     CGFloat top=MAX(12.0,self.safeAreaInsets.top+8.0);
@@ -450,7 +456,7 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
         if(self.heldPress&&self.heldButton&&!self.moved)
             s2i_touch_mouse_warp((float)(self.downPoint.x/self.bounds.size.width),(float)(self.downPoint.y/self.bounds.size.height),(float)self.bounds.size.width,(float)self.bounds.size.height);
         s2i_touch_mouse_button(0,0);self.heldPress=self.heldButton=NO;
-        self.primary=nil;if(!self.targetMenu)self.validOrigin=NO;self.multi=self.pairGestureActive=self.singleCameraContinuation=NO;self.catalogDrag=self.catalogPressStarted=NO;[self refreshObjectControls];
+        self.primary=nil;if(!self.targetMenu)self.validOrigin=NO;self.multi=self.pairGestureActive=self.singleCameraContinuation=NO;self.catalogDrag=self.catalogPressStarted=NO;[self refreshObjectControls];[self scheduleObjectControlRefresh:4];
     }
 }
 - (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {(void)touches;(void)event;[self cancelActiveTouches];}
