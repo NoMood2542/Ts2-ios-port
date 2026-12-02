@@ -185,8 +185,9 @@ uint64_t s2i_touch_rotate_object_status(unsigned serial)
 uint64_t s2i_touch_height_object(float x, float y, uint64_t tool, unsigned context,
                                  uint64_t size, unsigned epoch, int direction)
 {
-    int gx, gy;
-    if (!s2i_point(x, y, 1.0f, 1.0f, &gx, &gy) ||
+    int gx, gy, w = 0, h = 0;
+    void_input_screen_size(&w, &h);
+    if (w <= 0 || h <= 0 || !s2i_point(x, y, (float)w, (float)h, &gx, &gy) ||
         epoch != s2_touch_layout_epoch() || size != s2i_touch_game_size() ||
         context != s2_touch_context()) return 0;
     return s2_touch_height_object(gx, gy, tool, context, size, epoch, direction);
@@ -194,8 +195,9 @@ uint64_t s2i_touch_height_object(float x, float y, uint64_t tool, unsigned conte
 uint64_t s2i_touch_fill_room(float x, float y, uint64_t tool, unsigned context,
                              uint64_t size, unsigned epoch)
 {
-    int gx, gy;
-    if (!s2i_point(x, y, 1.0f, 1.0f, &gx, &gy) ||
+    int gx, gy, w = 0, h = 0;
+    void_input_screen_size(&w, &h);
+    if (w <= 0 || h <= 0 || !s2i_point(x, y, (float)w, (float)h, &gx, &gy) ||
         epoch != s2_touch_layout_epoch() || size != s2i_touch_game_size() ||
         context != s2_touch_context()) return 0;
     return s2_touch_fill_room(gx, gy, tool, context, size, epoch);
