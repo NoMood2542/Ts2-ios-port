@@ -718,8 +718,8 @@ changes.append("Route custom computed-RET stack reads and sequential REP-MOVS el
 # PC parameter, so diagnostics use PC=0 until stack lowering is instruction-aware.
 runtime_types_path = root / "android/runtime/recomp_types.h"
 runtime_types = runtime_types_path.read_text(encoding="utf-8")
-proto_anchor = """#define RECOMP_TYPES_H"""
-proto_addition = """#define RECOMP_TYPES_H
+proto_anchor = """#include <stdint.h>"""
+proto_addition = """#include <stdint.h>
 /* iOS checked guest accessors: declarations must precede every inline helper. */
 uint64_t void_guest_load(uint32_t address, uint32_t width, uint32_t pc);
 void void_guest_store(uint32_t address, uint64_t value, uint32_t width, uint32_t pc);
