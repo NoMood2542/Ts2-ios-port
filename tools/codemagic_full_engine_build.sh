@@ -12,13 +12,8 @@ PRIVATE_BUNDLE="sims2-ios-generated-source.zip"
 MOLTENVK_STATIC="MoltenVK/Package/Release/MoltenVK/static/MoltenVK.xcframework/ios-arm64/libMoltenVK.a"
 GLSLANG_ROOT="build/ndk/sources/third_party/shaderc/third_party/glslang"
 
-: "${S2_GENERATED_SOURCE_REPO:?Set S2_GENERATED_SOURCE_REPO in Codemagic environment group sims2_ios_private}"
-: "${S2_GENERATED_SOURCE_TOKEN:?Set S2_GENERATED_SOURCE_TOKEN as a Secret in Codemagic environment group sims2_ios_private}"
-export GIT_TERMINAL_PROMPT=0
-
 cleanup() {
   rm -f upstream/original/Sims2EP9.exe upstream/original/ijl15.dll 2>/dev/null || true
-  git config --global --unset-all http.https://github.com/.extraheader >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
@@ -33,9 +28,6 @@ echo "== Fail-fast Darwin fixed guest-window probe =="
 clang -std=c11 -O2 -Wall -Wextra -Werror \
   ios/probes/darwin_guest_window_probe.c -o build/darwin_guest_window_probe
 ./build/darwin_guest_window_probe
-
-AUTH="$(printf 'x-access-token:%s' "$S2_GENERATED_SOURCE_TOKEN" | base64 | tr -d '\r\n')"
-git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH"
 
 echo "== Checkout pinned upstream =="
 if [ ! -d upstream/.git ]; then
@@ -70,55 +62,31 @@ unzip -l build/upstream-runtime/runtime.zip | grep -F 'overlay/EP9/TSBin/Sims2EP
 unzip -l build/upstream-runtime/runtime.zip | grep -F 'overlay/EP9/TSBin/ijl15.dll'
 rm -f build/upstream-runtime/sims2-0.4-dev.apk
 
-echo "== Open private generated-source repository =="
-git lfs install
-if [ ! -d private-generated-source/.git ]; then
-  rm -rf private-generated-source
-  git clone "https://github.com/$S2_GENERATED_SOURCE_REPO.git" private-generated-source
-fi
-git -C private-generated-source lfs install --local
-git -C private-generated-source lfs pull
-
-if [ ! -s "private-generated-source/$PRIVATE_BUNDLE" ]; then
-  echo "== Generate pinned game-derived C source bundle =="
-  mkdir -p upstream/original
-  unzip -p build/upstream-runtime/runtime.zip overlay/EP9/TSBin/Sims2EP9.exe > upstream/original/Sims2EP9.exe
-  unzip -p build/upstream-runtime/runtime.zip overlay/EP9/TSBin/ijl15.dll > upstream/original/ijl15.dll
-  echo "$S2_EXE_SHA  upstream/original/Sims2EP9.exe" | shasum -a 256 -c -
-  echo "$IJL15_SHA  upstream/original/ijl15.dll" | shasum -a 256 -c -
-  cp upstream/port.example.json upstream/port.json
-  python upstream/tools/lift_sims2.py --jobs 4
-  python tools/ios_prepare_generated_bundle.py --upstream upstream --output "build/$PRIVATE_BUNDLE"
-
-  git -C private-generated-source lfs track "$PRIVATE_BUNDLE"
-  cp "build/$PRIVATE_BUNDLE" "private-generated-source/$PRIVATE_BUNDLE"
-  git -C private-generated-source config user.name "Codemagic iOS Builder"
-  git -C private-generated-source config user.email "codemagic-ios-builder@users.noreply.github.com"
-  git -C private-generated-source add .gitattributes "$PRIVATE_BUNDLE"
-  if ! git -C private-generated-source diff --cached --quiet; then
-    git -C private-generated-source commit -m "Add pinned Sims 2 iOS generated source bundle"
-    git -C private-generated-source push
-  fi
-  rm -f upstream/original/Sims2EP9.exe upstream/original/ijl15.dll
-else
-  echo "Reusing the existing pinned generated-source bundle from the private repository."
-  cp "private-generated-source/$PRIVATE_BUNDLE" "build/$PRIVATE_BUNDLE"
-fi
+echo "== Generate pinned game-derived C source locally (no private repo/token required) =="
+mkdir -p upstream/original
+unzip -p build/upstream-runtime/runtime.zip overlay/EP9/TSBin/Sims2EP9.exe > upstream/original/Sims2EP9.exe
+unzip -p build/upstream-runtime/runtime.zip overlay/EP9/TSBin/ijl15.dll > upstream/original/ijl15.dll
+echo "$S2_EXE_SHA  upstream/original/Sims2EP9.exe" | shasum -a 256 -c -
+echo "$IJL15_SHA  upstream/original/ijl15.dll" | shasum -a 256 -c -
+cp upstream/port.example.json upstream/port.json
+python upstream/tools/lift_sims2.py --jobs 4
+python tools/ios_prepare_generated_bundle.py --upstream upstream --output "build/$PRIVATE_BUNDLE"
 test -s "build/$PRIVATE_BUNDLE"
 python - <<'PY'
 import hashlib, json
 from pathlib import Path
 p = Path("build/sims2-ios-generated-source.zip")
 report = {
-    "private_source_repo": __import__("os").environ["S2_GENERATED_SOURCE_REPO"],
     "bundle_bytes": p.stat().st_size,
     "bundle_sha256": hashlib.sha256(p.read_bytes()).hexdigest(),
     "upstream_commit": "3bebe11e1067af564a3e43e3b943a6a8ed82413b",
     "contains_original_game_binaries": False,
+    "storage": "ephemeral Codemagic build workspace; not uploaded to public artifacts",
 }
 Path("ios-private-source-report.json").write_text(json.dumps(report, indent=2) + "\n")
 print(json.dumps(report, indent=2))
 PY
+rm -f upstream/original/Sims2EP9.exe upstream/original/ijl15.dll
 
 echo "== Build pinned MoltenVK static iOS package =="
 if [ ! -s "$MOLTENVK_STATIC" ] || [ ! -f build/moltenvk-pinned-commit.txt ] || [ "$(cat build/moltenvk-pinned-commit.txt 2>/dev/null || true)" != "$MOLTENVK_SHA" ]; then
