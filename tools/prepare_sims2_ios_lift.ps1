@@ -17,7 +17,7 @@ $UpstreamCommit = "3bebe11e1067af564a3e43e3b943a6a8ed82413b"
 $ExpectedExe = "7b65c2e8cb3100368d3e10db422768d99ef07169a7cee3aa30e6908aefd0ea88"
 $ExpectedDll = "41d37bfb0a39017497e0aa373dc01f71ac9c5046c75f7cd269bee52112a5f3a1"
 $UpstreamUrl = "https://github.com/phys-winner/pc_decomp_ts2.git"
-$HelperUrl = "https://raw.githubusercontent.com/NoMood2542/Ts2-ios-port/work/ios-renderer-link-audit/tools/prepare_ios_generated_sources.py"
+$HelperUrl = "https://raw.githubusercontent.com/NoMood2542/Ts2-ios-port/f60fc84a99f5939494d6c8edbffae9af8be45d65/tools/prepare_ios_generated_sources.py"
 
 $Git = (Get-Command git -ErrorAction Stop).Source
 $Python = (Get-Command python -ErrorAction Stop).Source
