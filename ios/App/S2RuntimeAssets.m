@@ -43,7 +43,12 @@ static NSString *S2RuntimeSHA256(NSURL *url, NSError **error)
 
 static BOOL S2RuntimePathExists(NSURL *root, NSString *relative, BOOL directory)
 {
-    NSURL *url = [root URLByAppendingPathComponent:relative isDirectory:directory];
+    NSURL *url = root;
+    NSArray<NSString *> *parts = [relative componentsSeparatedByString:@"/"];
+    for (NSUInteger i = 0; i < parts.count; ++i) {
+        BOOL finalDirectory = directory && (i + 1 == parts.count);
+        url = [url URLByAppendingPathComponent:parts[i] isDirectory:finalDirectory];
+    }
     BOOL isDirectory = NO;
     if (![[NSFileManager defaultManager] fileExistsAtPath:url.path isDirectory:&isDirectory]) return NO;
     return !directory || isDirectory;
