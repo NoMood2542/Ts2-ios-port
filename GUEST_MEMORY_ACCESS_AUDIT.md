@@ -94,3 +94,19 @@ A further source pass found useful existing building blocks:
 ### Implementation implication
 
 The checked helpers must perform validate + transfer as one VM-synchronized operation, and on failure route to a deliberately defined guest-fault policy. Until a guest AV dispatch path is implemented and tested, fail-closed termination with a precise guest VA/access/width diagnostic is safer than allowing the coarse host PTE to grant unintended access. This does not yet provide Windows-compatible exception recovery; that limitation must remain explicit.
+
+
+## 8. First checked-transfer runtime prototype (not yet built)
+
+The Darwin patch generator now adds four host APIs to the ephemeral pinned upstream checkout:
+
+- `void_vm_read_checked(address, out, size)`
+- `void_vm_write_checked(address, data, size)`
+- `void_vm_move_checked(destination, source, size)`
+- `void_vm_fill_checked(destination, value, size)`
+
+Each operation acquires the existing `vm_lock`, validates the complete source/destination ranges using existing `range_access()` and the 4 KiB `page_state/page_protect` metadata, performs the transfer while still holding the lock, then releases it. This closes the check-then-`memcpy` race against VM API operations that use the same lock for protection changes, decommit, release and file mapping. Move uses `memmove` to preserve overlap semantics.
+
+**Scope is deliberately limited:** these are host runtime primitives, not yet wired into the lifter or `recomp_types.h`. They return failure but do not yet synthesize a Windows access-violation exception. The caller-side fail-closed fault policy and exact x86 partial-progress behavior for REP instructions still need design. The source patch has not been run through the iOS toolchain, and no unit or device test has executed. Therefore this is a prototype implementation, not a resolved P0 blocker.
+
+Before integration, tests must cover zero-length and null buffers, 32-bit overflow, reserved/uncommitted pages, mixed permissions within a 16 KiB host page, unaligned/cross-page transfers, overlapping moves, and concurrent protection/decommit attempts. A separate benchmark is required because serializing each transfer on the global VM lock may be expensive; optimize only after correctness is demonstrated.
