@@ -56,7 +56,7 @@ public final class S2ZipImporter: NSObject {
 
             let size = entry.uncompressedSize
             guard size <= maximumSingleFileBytes,
-                  expandedBytes <= maximumExpandedBytes - min(size, maximumExpandedBytes) else {
+                  size <= maximumExpandedBytes - expandedBytes else {
                 throw NSError(domain: "S2ZipImporter", code: 6,
                               userInfo: [NSLocalizedDescriptionKey: "The ZIP expands beyond the import safety limit."])
             }
