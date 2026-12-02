@@ -124,6 +124,28 @@ jobs:
           print("PASS: Android Vulkan WSI adapted to Metal and portability extensions")
           PY
 
+      - name: Build unsigned UIKit launcher application
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project ios/App/Sims2iOS.xcodeproj \
+            -target Sims2iOS \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/ios-app \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+          APP="build/ios-app/Build/Products/Release-iphoneos/Sims2iOS.app"
+          test -d "$APP"
+          test -f "$APP/Info.plist"
+          file "$APP/Sims2iOS"
+          mkdir -p build/ios-ipa/Payload
+          ditto "$APP" build/ios-ipa/Payload/Sims2iOS.app
+          ditto -c -k --sequesterRsrc --keepParent build/ios-ipa/Payload build/Sims2iOS-unsigned.ipa
+          test -s build/Sims2iOS-unsigned.ipa
+
       - name: Record pinned MoltenVK metadata
         run: |
           set -euo pipefail
@@ -145,10 +167,12 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ios-metal-wsi-probe
+          name: sims2-ios-unsigned-launcher-and-metal-wsi
           path: |
             build/ios-metal-wsi/**
             ios-renderer-patch-report.json
+            build/ios-app/Build/Products/Release-iphoneos/Sims2iOS.app/**
+            build/Sims2iOS-unsigned.ipa
             MoltenVK/Package/Release/MoltenVK/static/MoltenVK.xcframework/Info.plist
           if-no-files-found: warn
           retention-days: 14
