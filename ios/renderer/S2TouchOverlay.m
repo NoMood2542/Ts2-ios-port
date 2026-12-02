@@ -64,14 +64,17 @@ static const unsigned S2TouchBlockers=1u|S2TouchOptions|8u|S2TouchLoading|S2Touc
         UITouch *t=touches.anyObject;if(!t||![self originStillValid]){[self cancelActiveTouches];return;}
         self.secondary=t;self.multi=YES;self.moved=YES;
         CGPoint a=[self.primary locationInView:self],b=[t locationInView:self];
-        int secondKind=s2i_touch_hit_kind((float)(b.x/self.bounds.size.width),(float)(b.y/self.bounds.size.height),
-          (float)self.bounds.size.width,(float)self.bounds.size.height);
-        BOOL firstWorld=(self.hitKind&3)==2,secondWorld=(secondKind&3)==2;
+        int secondKind=0;float secondX=0,secondY=0;
+        CGFloat pickDiameter=48.0/MAX(self.bounds.size.width,1.0);
+        BOOL secondPicked=s2i_touch_ui_pick((float)(b.x/self.bounds.size.width),(float)(b.y/self.bounds.size.height),
+          (float)pickDiameter,(float)self.bounds.size.width,(float)self.bounds.size.height,
+          &secondKind,&secondX,&secondY);
+        BOOL firstWorld=(self.hitKind&3)==2,secondWorld=secondPicked&&(secondKind&3)==2;
         BOOL cameraAllowed=[self isNavigationContext:self.originContext tool:self.originTool]||
           (((self.originContext&(S2TouchBuy|S2TouchBuild))!=0)&&self.originTool>=2);
         BOOL mixed=(self.originContext&(S2TouchCAS|S2TouchTextFocus))==0&&
-          ((self.hitKind&3)==1&&secondWorld||firstWorld&&(secondKind&3)==1);
-        self.pairGestureActive=cameraAllowed&&(firstWorld&&secondWorld||mixed);
+          (((self.hitKind&3)==1&&secondWorld)||(firstWorld&&secondPicked&&(secondKind&3)==1));
+        self.pairGestureActive=cameraAllowed&&((firstWorld&&secondWorld)||mixed);
         CGFloat dx=b.x-a.x,dy=b.y-a.y;self.pairCenter=CGPointMake((a.x+b.x)*.5,(a.y+b.y)*.5);
         self.pairDistance=MAX(hypot(dx,dy),1.0);self.pairAngle=atan2(dy,dx);
         if(self.pairGestureActive&&!self.cameraActive){self.cameraActive=YES;s2i_touch_camera_contact(1);}
