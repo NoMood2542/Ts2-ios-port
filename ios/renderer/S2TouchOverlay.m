@@ -32,6 +32,15 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
 @property (nonatomic,assign) int heightRepeatDirection;
 @property (nonatomic,assign) unsigned heightRepeatContext;
 @property (nonatomic,assign) uint64_t heightRepeatTool,heightRepeatSize,heightRepeatEpoch;
+ @property (nonatomic,strong) UIView *cheatPanel;
+@property (nonatomic,strong) UIStackView *cheatStack;
+@property (nonatomic,strong) UIScrollView *cheatScroll;
+@property (nonatomic,strong) UITextField *cheatEntry;
+@property (nonatomic,strong) UILabel *cheatHelp;
+@property (nonatomic,strong) NSArray<NSDictionary *> *cheatRows;
+@property (nonatomic,assign) unsigned cheatSerial,cheatContext,cheatGroup;
+@property (nonatomic,assign) uint64_t cheatSize,cheatEpoch;
+@property (nonatomic,assign) BOOL cheatCatalogRequest;
 @end
 
 @implementation S2TouchOverlay
@@ -228,12 +237,177 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
 }
 - (void)endCameraContact {if(self.cameraActive){self.cameraActive=NO;s2i_touch_camera_contact(0);}}
 - (void)cancelLongPress { if(self.longPressTask){dispatch_block_cancel(self.longPressTask);self.longPressTask=nil;} }
+
+- (BOOL)cheatMenuStillValid {
+    return self.cheatPanel && s2i_touch_context()==self.cheatContext &&
+      s2i_touch_game_size()==self.cheatSize && s2i_touch_layout_epoch()==self.cheatEpoch &&
+      !(self.cheatContext&S2TouchBlockers);
+}
+- (NSUInteger)cheatGroupForName:(NSString *)name {
+    NSString *n=name.lowercaseString;
+    if([n containsString:@"money"]||[n containsString:@"fund"]||[n isEqual:@"kaching"]||[n isEqual:@"motherlode"]||[n containsString:@"aspiration"]||[n containsString:@"motive"]||[n containsString:@"careerreward"])return 0;
+    if([n containsString:@"aging"]||[n containsString:@"agesim"]||[n containsString:@"simdna"]||[n containsString:@"simoutfit"]||[n containsString:@"skeleton"]||[n containsString:@"headline"]||[n containsString:@"plumbbob"]||[n containsString:@"neighbortofamily"]||[n isEqual:@"forcetwins"]||[n isEqual:@"faceblendlimits"])return 1;
+    if([n containsString:@"object"]||[n containsString:@"wall"]||[n containsString:@"fence"]||[n containsString:@"awning"]||[n containsString:@"roof"]||[n containsString:@"floor"]||[n containsString:@"level"]||[n containsString:@"placement"])return 2;
+    if([n containsString:@"neighborhood"]||[n containsString:@"lot"]||[n containsString:@"terrain"]||[n containsString:@"vacation"])return 3;
+    if([n isEqual:@"sethour"]||[n containsString:@"slowmotion"]||[n containsString:@"speed"]||[n containsString:@"time"]||[n hasPrefix:@"displayanim"])return 4;
+    if([n containsString:@"bloom"]||[n containsString:@"vignette"]||[n containsString:@"filmgrain"]||[n containsString:@"letterbox"]||[n containsString:@"render"]||[n containsString:@"vsync"]||[n containsString:@"effect"]||[n containsString:@"audio"]||[n isEqual:@"eh"]||[n isEqual:@"aev"]||[n isEqual:@"ams"]||[n isEqual:@"listener"]||[n isEqual:@"fog"]||[n containsString:@"overlay"]||[n containsString:@"lightmap"]||[n isEqual:@"unlitroomcolor"])return 5;
+    if([n isEqual:@"testingcheatsenabled"]||[n hasSuffix:@"prop"]||[n isEqual:@"help"]||[n isEqual:@"clear"]||[n isEqual:@"exit"]||[n isEqual:@"expand"]||[n isEqual:@"history"]||[n isEqual:@"gameversion"])return 6;
+    return 7;
+}
+- (NSArray<NSDictionary *> *)readCheatRows:(unsigned)serial {
+    unsigned count=0;if(!s2i_touch_cheats_rows(serial,&count)||count>8192)return @[];
+    NSMutableArray *rows=[NSMutableArray arrayWithCapacity:count+1];BOOL hasTesting=NO;
+    for(unsigned i=0;i<count;i++){
+        char buffer[4608]={0};if(!s2i_touch_cheats_row(serial,i,buffer,sizeof(buffer)))continue;
+        NSString *line=[[NSString alloc]initWithUTF8String:buffer];if(!line.length)continue;
+        NSRange tab=[line rangeOfString:@"\t"];
+        NSString *name=tab.location==NSNotFound?line:[line substringToIndex:tab.location];
+        NSString *help=tab.location==NSNotFound?@"" : [line substringFromIndex:tab.location+1];
+        if(!name.length)continue;
+        if([name caseInsensitiveCompare:@"testingcheatsenabled"]==NSOrderedSame)hasTesting=YES;
+        [rows addObject:@{@"name":name,@"help":help,@"group":@([self cheatGroupForName:name])}];
+    }
+    if(!hasTesting)[rows addObject:@{@"name":@"testingcheatsenabled",@"help":@"Use true to enable developer mode and show the testingcheats checkbox in Live mode. Use false to turn it off.",@"group":@6}];
+    [rows sortUsingComparator:^NSComparisonResult(NSDictionary *a,NSDictionary *b){return [a[@"name"] localizedCaseInsensitiveCompare:b[@"name"]];}];
+    return rows;
+}
+- (UIButton *)cheatButton:(NSString *)title action:(SEL)action {
+    UIButton *b=[UIButton buttonWithType:UIButtonTypeSystem];[b setTitle:title forState:UIControlStateNormal];
+    [b setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];b.titleLabel.font=[UIFont systemFontOfSize:16 weight:UIFontWeightMedium];
+    b.backgroundColor=[UIColor colorWithRed:.17 green:.25 blue:.43 alpha:1];b.layer.cornerRadius=10;
+    b.contentEdgeInsets=UIEdgeInsetsMake(10,12,10,12);[b addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];return b;
+}
+- (void)cheatAddButton:(NSString *)title action:(SEL)action {
+    UIButton *b=[self cheatButton:title action:action];b.contentHorizontalAlignment=UIControlContentHorizontalAlignmentLeft;
+    [self.cheatStack addArrangedSubview:b];
+}
+- (void)buildCheatShell {
+    if(self.cheatPanel)return;
+    UIView *shade=[[UIView alloc]initWithFrame:self.bounds];shade.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+    shade.backgroundColor=[UIColor colorWithWhite:0 alpha:.78];shade.accessibilityViewIsModal=YES;
+    UIView *panel=[[UIView alloc]initWithFrame:CGRectZero];panel.backgroundColor=[UIColor colorWithRed:.07 green:.10 blue:.17 alpha:1];
+    panel.layer.cornerRadius=18;panel.layer.borderWidth=1;panel.layer.borderColor=[UIColor colorWithWhite:1 alpha:.22].CGColor;
+    panel.translatesAutoresizingMaskIntoConstraints=NO;[shade addSubview:panel];
+    UILabel *title=[[UILabel alloc]init];title.text=@"Game Cheats";title.textColor=UIColor.whiteColor;
+    title.font=[UIFont systemFontOfSize:21 weight:UIFontWeightBold];title.translatesAutoresizingMaskIntoConstraints=NO;
+    UIButton *close=[self cheatButton:@"Close" action:@selector(closeCheats)];close.translatesAutoresizingMaskIntoConstraints=NO;
+    UIScrollView *scroll=[[UIScrollView alloc]init];scroll.translatesAutoresizingMaskIntoConstraints=NO;
+    UIStackView *stack=[[UIStackView alloc]init];stack.axis=UILayoutConstraintAxisVertical;stack.spacing=9;stack.translatesAutoresizingMaskIntoConstraints=NO;
+    [scroll addSubview:stack];[panel addSubview:title];[panel addSubview:close];[panel addSubview:scroll];[self addSubview:shade];
+    UILayoutGuide *safe=self.safeAreaLayoutGuide;
+    [NSLayoutConstraint activateConstraints:@[
+      [panel.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:12],[panel.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-12],
+      [panel.topAnchor constraintGreaterThanOrEqualToAnchor:safe.topAnchor constant:12],[panel.bottomAnchor constraintLessThanOrEqualToAnchor:safe.bottomAnchor constant:-12],
+      [panel.centerYAnchor constraintEqualToAnchor:safe.centerYAnchor],[panel.heightAnchor constraintLessThanOrEqualToAnchor:safe.heightAnchor constant:-24],
+      [title.topAnchor constraintEqualToAnchor:panel.topAnchor constant:16],[title.leadingAnchor constraintEqualToAnchor:panel.leadingAnchor constant:18],
+      [title.trailingAnchor constraintLessThanOrEqualToAnchor:close.leadingAnchor constant:-8],
+      [close.centerYAnchor constraintEqualToAnchor:title.centerYAnchor],[close.trailingAnchor constraintEqualToAnchor:panel.trailingAnchor constant:-12],
+      [scroll.topAnchor constraintEqualToAnchor:title.bottomAnchor constant:14],[scroll.leadingAnchor constraintEqualToAnchor:panel.leadingAnchor constant:14],
+      [scroll.trailingAnchor constraintEqualToAnchor:panel.trailingAnchor constant:-14],[scroll.bottomAnchor constraintEqualToAnchor:panel.bottomAnchor constant:-14],
+      [stack.topAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.topAnchor],[stack.bottomAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.bottomAnchor],
+      [stack.leadingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.leadingAnchor],[stack.trailingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.trailingAnchor],
+      [stack.widthAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.widthAnchor]
+    ]];
+    self.cheatPanel=shade;self.cheatScroll=scroll;self.cheatStack=stack;
+}
+- (void)showCheatGroups {
+    if(![self cheatMenuStillValid]){[self closeCheats];return;}
+    [self.cheatStack.arrangedSubviews makeObjectsPerformSelector:@selector(removeFromSuperview)];
+    NSArray *groups=@[@"Money, needs and rewards",@"Sims and family",@"Building and objects",@"Neighborhood and lots",@"Time and animation",@"Graphics, effects and audio",@"Properties and console",@"Diagnostics and other commands"];
+    for(NSUInteger i=0;i<groups.count;i++){
+        NSUInteger count=[[self.cheatRows filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"group == %lu",(unsigned long)i]] count];
+        [self cheatAddButton:[NSString stringWithFormat:@"%@ (%lu)",groups[i],(unsigned long)count] action:@selector(selectCheatGroup:)];
+        ((UIButton *)self.cheatStack.arrangedSubviews.lastObject).tag=(NSInteger)i;
+    }
+    [self cheatAddButton:@"Console" action:@selector(showCheatConsole)];
+    [self.cheatScroll setContentOffset:CGPointZero animated:NO];
+}
+- (void)selectCheatGroup:(UIButton *)sender {
+    if(![self cheatMenuStillValid]){[self closeCheats];return;}
+    self.cheatGroup=(unsigned)sender.tag;[self.cheatStack.arrangedSubviews makeObjectsPerformSelector:@selector(removeFromSuperview)];
+    NSArray *items=[self.cheatRows filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"group == %u",self.cheatGroup]];
+    [self cheatAddButton:@"‹ All groups" action:@selector(showCheatGroups)];
+    for(NSDictionary *row in items){[self cheatAddButton:row[@"name"] action:@selector(selectCheatCommand:)];((UIButton *)self.cheatStack.arrangedSubviews.lastObject).tag=[self.cheatRows indexOfObject:row];}
+    [self.cheatAddButton:@"Console" action:@selector(showCheatConsole)];
+    [self.cheatScroll setContentOffset:CGPointZero animated:NO];
+}
+- (void)selectCheatCommand:(UIButton *)sender {
+    if(sender.tag<self.cheatRows.count){NSDictionary *row=self.cheatRows[sender.tag];[self showCheatConsoleWithCommand:row[@"name"] help:row[@"help"]];}
+}
+- (void)showCheatConsole { [self showCheatConsoleWithCommand:@"" help:@"Enter a game command. Select a cheat to read its original syntax."]; }
+- (void)showCheatConsoleWithCommand:(NSString *)command help:(NSString *)help {
+    if(![self cheatMenuStillValid]){[self closeCheats];return;}
+    [self.cheatStack.arrangedSubviews makeObjectsPerformSelector:@selector(removeFromSuperview)];
+    [self cheatAddButton:@"‹ All groups" action:@selector(showCheatGroups)];
+    self.cheatEntry=[[UITextField alloc]init];self.cheatEntry.text=command;self.cheatEntry.textColor=UIColor.whiteColor;
+    self.cheatEntry.tintColor=UIColor.whiteColor;self.cheatEntry.backgroundColor=[UIColor colorWithWhite:1 alpha:.12];
+    self.cheatEntry.borderStyle=UITextBorderStyleRoundedRect;self.cheatEntry.autocapitalizationType=UITextAutocapitalizationTypeNone;
+    self.cheatEntry.autocorrectionType=UITextAutocorrectionTypeNo;self.cheatEntry.spellCheckingType=UITextSpellCheckingTypeNo;
+    self.cheatEntry.returnKeyType=UIReturnKeyDone;self.cheatEntry.delegate=(id<UITextFieldDelegate>)self;
+    self.cheatEntry.accessibilityLabel=@"Game cheat command";[self.cheatStack addArrangedSubview:self.cheatEntry];
+    UILabel *helpLabel=[[UILabel alloc]init];helpLabel.text=help;helpLabel.textColor=UIColor.whiteColor;helpLabel.numberOfLines=0;
+    helpLabel.font=[UIFont systemFontOfSize:14];self.cheatHelp=helpLabel;[self.cheatStack addArrangedSubview:helpLabel];
+    [self cheatAddButton:@"Execute" action:@selector(executeCheat)];
+    [self.cheatEntry becomeFirstResponder];[self.cheatScroll setContentOffset:CGPointZero animated:NO];
+}
+- (BOOL)textFieldShouldReturn:(UITextField *)textField { (void)textField;[self executeCheat];return YES; }
+- (void)executeCheat {
+    if(![self cheatMenuStillValid]||self.cheatSerial)return;
+    NSString *command=[self.cheatEntry.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if(!command.length||command.length>128||[command containsString:@"\n"]||[command containsString:@"\r"]){self.cheatHelp.text=@"Invalid command.";return;}
+    uint64_t receipt=s2i_touch_cheats_request(command.UTF8String);[self handleCheatReceipt:receipt];
+}
+- (void)handleCheatReceipt:(uint64_t)receipt {
+    unsigned serial=(unsigned)(receipt>>32),status=(unsigned)receipt&255u;
+    if(self.cheatSerial&&serial!=self.cheatSerial)return;
+    if(status==1u&&serial){self.cheatSerial=serial;[self pollCheatStatus:0];return;}
+    self.cheatSerial=0;
+    if(status==2u&&self.cheatCatalogRequest&&[self cheatMenuStillValid]){
+        self.cheatRows=[self readCheatRows:serial];self.cheatCatalogRequest=NO;[self showCheatGroups];return;
+    }
+    if(status==2u){self.cheatHelp.text=@"Command sent to the game.";}
+    else if(status==5u){self.cheatHelp.text=@"Command cancelled before execution.";}
+    else if(status==6u){self.cheatHelp.text=@"Please wait for the current command.";}
+    else {self.cheatHelp.text=@"The game could not accept this command. Check syntax and game mode.";}
+    UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification,self.cheatHelp.text?:@"");
+}
+- (void)pollCheatStatus:(unsigned)attempt {
+    unsigned serial=self.cheatSerial;if(!serial)return;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.1*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+        if(!self.cheatPanel||![self cheatMenuStillValid]||self.cheatSerial!=serial){s2i_touch_cheats_cancel();self.cheatSerial=0;return;}
+        uint64_t status=s2i_touch_cheats_status(serial);
+        if((unsigned)(status>>32)==serial&&(status&255u)==1u&&attempt<24){[self pollCheatStatus:attempt+1];return;}
+        [self handleCheatReceipt:status];
+    });
+}
+- (void)openCheats {
+    if(self.cheatPanel||!self.validOrigin||![self originStillValid]||
+       (self.originContext&S2TouchBlockers)||!self.originSize)return;
+    self.cheatContext=self.originContext;self.cheatSize=self.originSize;self.cheatEpoch=self.originEpoch;
+    self.cheatCatalogRequest=YES;self.cheatRows=@[];[self buildCheatShell];[self showCheatLoading];
+    [self refreshObjectControls];[self handleCheatReceipt:s2i_touch_cheats_request(NULL)];
+    UIAccessibilityPostNotification(UIAccessibilityScreenChangedNotification,self.cheatPanel);
+}
+- (void)showCheatLoading {
+    [self.cheatStack.arrangedSubviews makeObjectsPerformSelector:@selector(removeFromSuperview)];
+    UILabel *label=[[UILabel alloc]init];label.text=@"Loading game cheats…";label.textColor=UIColor.whiteColor;label.numberOfLines=0;
+    [self.cheatStack addArrangedSubview:label];
+}
+- (void)closeCheats {
+    if(!self.cheatPanel)return;
+    if(self.cheatSerial)s2i_touch_cheats_cancel();
+    self.cheatSerial=0;self.cheatCatalogRequest=NO;[self.cheatEntry resignFirstResponder];
+    [self.cheatPanel removeFromSuperview];self.cheatPanel=nil;self.cheatStack=nil;self.cheatScroll=nil;self.cheatEntry=nil;self.cheatHelp=nil;
+    UIAccessibilityPostNotification(UIAccessibilityScreenChangedNotification,self);
+    [self refreshObjectControls];
+}
+
 - (void)fireLongPress {
     self.longPressTask=nil;
     if(!self.validOrigin||![self originStillValid]||self.moved||self.multi||self.longPressed||self.hitKind==0||self.previewActive)return;
     self.longPressed=YES;
     [self endCameraContact];
-    if(self.hitKind&S2TouchMoreButton)return;
+    if(self.hitKind&S2TouchMoreButton){[self openCheats];return;}
     if(self.originContext==512u&&self.originTool==3u){
         int fill=s2i_touch_fill_kind();
         if((fill==1||fill==2)&&[self originStillValid]){self.fillArmed=YES;UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification,@"Fill armed. Release to apply.");return;}
@@ -260,12 +434,12 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
     }
 }
 - (void)cancelActiveTouches {
-    [self cancelLongPress];[self stopHeightRepeat];[self.targetMenu removeFromSuperview];self.targetMenu=nil;
+    [self closeCheats];[self cancelLongPress];[self stopHeightRepeat];[self.targetMenu removeFromSuperview];self.targetMenu=nil;
     [self endCameraContact];s2i_touch_mouse_button(0,0);s2i_touch_stop_fling();
     self.primary=nil;self.secondary=nil;self.validOrigin=NO;self.targetMenu=nil;self.moved=self.multi=self.pairGestureActive=self.singleCameraContinuation=self.longPressed=self.heldPress=self.heldButton=self.fillArmed=self.previewActive=self.catalogDrag=self.catalogPressStarted=NO;self.accumulatedScroll=0;
 }
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
-    (void)event;
+    (void)event;if(self.cheatPanel)return;
     if(!self.primary){
         UITouch *t=touches.anyObject;if(!t)return;self.primary=t;
         CGPoint p=[t locationInView:self];self.downPoint=self.lastPoint=p;
@@ -460,5 +634,5 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
     }
 }
 - (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {(void)touches;(void)event;[self cancelActiveTouches];}
-- (void)layoutSubviews {[super layoutSubviews];[self layoutObjectControls];[self refreshObjectControls];if(self.primary&&![self originStillValid]&&!self.catalogDrag)[self cancelActiveTouches];}
+- (void)layoutSubviews {[super layoutSubviews];[self layoutObjectControls];if(self.cheatPanel)self.cheatPanel.frame=self.bounds;[self refreshObjectControls];if(self.primary&&![self originStillValid]&&!self.catalogDrag)[self cancelActiveTouches];}
 @end
