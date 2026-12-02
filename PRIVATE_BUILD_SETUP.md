@@ -17,7 +17,7 @@ Do not store the token in a workflow file, commit, issue, or chat message.
 ## Generate the private source bundle
 
 1. Open the **Upstream source audit** workflow in the public port repository.
-2. Select **Run workflow**.
+2. Select branch `work/ios-renderer-link-audit`, then select **Run workflow**.
 3. Enable `generate_private_source`.
 4. Start the workflow.
 
