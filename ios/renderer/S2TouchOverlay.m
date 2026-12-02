@@ -265,9 +265,9 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
         NSString *help=tab.location==NSNotFound?@"" : [line substringFromIndex:tab.location+1];
         if(!name.length)continue;
         if([name caseInsensitiveCompare:@"testingcheatsenabled"]==NSOrderedSame)hasTesting=YES;
-        [rows addObject:@{@"name":name,@"help":help,@"group":@([self cheatGroupForName:name])}];
+        [rows addObject:@{@"name":name,@"input":name,@"help":help,@"group":@([self cheatGroupForName:name])}];
     }
-    if(!hasTesting)[rows addObject:@{@"name":@"testingcheatsenabled",@"help":@"Use true to enable developer mode and show the testingcheats checkbox in Live mode. Use false to turn it off.",@"group":@6}];
+    if(!hasTesting)[rows addObject:@{@"name":@"testingcheatsenabled",@"input":@"boolProp testingcheatsenabled true",@"help":@"Use true to enable developer mode and show the testingcheats checkbox in Live mode. Use false to turn it off.",@"group":@6}];
     [rows sortUsingComparator:^NSComparisonResult(NSDictionary *a,NSDictionary *b){return [a[@"name"] localizedCaseInsensitiveCompare:b[@"name"]];}];
     return rows;
 }
@@ -332,7 +332,7 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
     [self.cheatScroll setContentOffset:CGPointZero animated:NO];
 }
 - (void)selectCheatCommand:(UIButton *)sender {
-    if(sender.tag<self.cheatRows.count){NSDictionary *row=self.cheatRows[sender.tag];[self showCheatConsoleWithCommand:row[@"name"] help:row[@"help"]];}
+    if(sender.tag<self.cheatRows.count){NSDictionary *row=self.cheatRows[sender.tag];[self showCheatConsoleWithCommand:row[@"input"]?:row[@"name"] help:row[@"help"]];}
 }
 - (void)showCheatConsole { [self showCheatConsoleWithCommand:@"" help:@"Enter a game command. Select a cheat to read its original syntax."]; }
 - (void)showCheatConsoleWithCommand:(NSString *)command help:(NSString *)help {
