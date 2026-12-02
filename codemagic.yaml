@@ -180,6 +180,9 @@ workflows:
         - sims2_ios_private
 
     scripts:
+      - name: Validate full build script syntax
+        script: bash -n tools/codemagic_full_engine_build.sh
+
       - name: Build the full private engine and unsigned IPA
         script: bash tools/codemagic_full_engine_build.sh
 
