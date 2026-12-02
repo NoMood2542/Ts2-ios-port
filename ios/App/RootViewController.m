@@ -1,8 +1,7 @@
 #import "RootViewController.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
-@interface S2ZipImporter : NSObject
-+ (BOOL)extractArchiveAtURL:(NSURL *)sourceURL toURL:(NSURL *)destinationURL error:(NSError * _Nullable * _Nullable)error;
-@end
+#import "S2ZipImporter.h"
+#import "S2RuntimeAssets.h"
 #import "metal_window.h"
 #import "s2r_ios_bridge.h"
 
@@ -347,6 +346,22 @@ static NSURL *S2ApplicationSupportDirectory(void)
     NSString *images = [[NSBundle mainBundle] resourcePath];
     s2r_ios_renderer_init(cache.UTF8String);
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSError *runtimeError = nil;
+        NSURL *runtimeURL = [S2RuntimeAssets installAndVerify:&runtimeError];
+        if (!runtimeURL) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                self.engineRunning = NO;
+                self.panelView.hidden = NO;
+                self.importButton.enabled = YES;
+                self.launchButton.enabled = (self.gameRootURL != nil);
+                self.statusLabel.text = @"Port resources could not be installed.";
+                [self showMessage:@"Runtime resources unavailable"
+                    message:runtimeError.localizedDescription ?: @"The APK runtime resources are missing or invalid."];
+            });
+            return;
+        }
+
+        NSString *images = runtimeURL.path;
         extern int void_game_main(const char *game, const char *data, const char *images, int selftest);
         int result = void_game_main(game.UTF8String, data.UTF8String, images.UTF8String, 0);
         dispatch_async(dispatch_get_main_queue(), ^{
