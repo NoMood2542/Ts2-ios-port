@@ -5,7 +5,7 @@ extern "C" {
 #endif
 
 /* UIKit-facing adapter. Coordinates are normalized to the complete Metal view. */
-enum { S2I_WORLD_TARGET_LIMIT = 1089 };
+enum { S2I_WORLD_TARGET_LIMIT = 1089, S2I_WORLD_PICK_RADIUS = 48 };
 typedef struct {
     int x, y, anchor_x, anchor_y;
     uint64_t key;
