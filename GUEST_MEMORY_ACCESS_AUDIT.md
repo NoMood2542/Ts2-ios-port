@@ -79,3 +79,18 @@ The current `MEM*` macros are lvalues, so changing them to function calls requir
 - Correctness-first direction remains explicit checked access operations generated for every family above.
 - No partial patch has been applied. A generic scalar-only rewrite would leave REP, x87, SSE, and vector helpers bypassing checks and would provide false confidence.
 - This inventory is source-verified at the pinned upstream and submodule commits. Generated-code coverage and runtime behavior remain unverified until original game files are supplied locally by the user and the CI build can generate the private report; no game files are required in this public repository.
+
+
+## 7. Existing metadata-check and fault-dispatch primitives
+
+A further source pass found useful existing building blocks:
+
+- `android/host/memory.c` already has `range_access(address, size, write)`, exposed as `void_vm_readable(address, size)` and `void_vm_writable(address, size)`. It rejects 32-bit range overflow, requires every touched 4 KiB page to be committed, and checks the guest page's stored protection. This is the metadata validator the checked-access implementation should reuse rather than reimplementing a second page table.
+- These helpers currently perform metadata checks only; they do not copy data, and the current implementation does not hold `vm_lock` across check-plus-access. A new access transaction must define synchronization against concurrent `VirtualProtect`, decommit, release and file-map replacement. Calling `void_vm_readable/writable` and then doing a separate raw `memcpy` is not race-safe by itself.
+- `android/host/core.c:on_signal()` logs and dumps the host fault, then restores/re-raises the signal or raises the default signal. It does not decode the ARM64 instruction, synthesize a Win32 access-violation record, or resume guest execution. It is a crash journal, not a guest fault emulator.
+- `void_fault_guest()` only maps a host fault address back to a guest VA for diagnostics. It is not an access-rights dispatcher.
+- The guest C++ EH machinery in `recomp_types.h` / `runtime/native32/eh32.c` is not evidence of a working Win32 structured-exception dispatch path for invalid guest loads/stores.
+
+### Implementation implication
+
+The checked helpers must perform validate + transfer as one VM-synchronized operation, and on failure route to a deliberately defined guest-fault policy. Until a guest AV dispatch path is implemented and tested, fail-closed termination with a precise guest VA/access/width diagnostic is safer than allowing the coarse host PTE to grant unintended access. This does not yet provide Windows-compatible exception recovery; that limitation must remain explicit.
