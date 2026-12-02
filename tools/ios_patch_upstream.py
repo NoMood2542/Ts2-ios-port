@@ -680,6 +680,38 @@ lift = lift.replace(insn_anchor, insn_replacement, 1)
 lift_path.write_text(lift, encoding="utf-8", newline="\\n")
 changes.append("Route generic lifted scalar memory operands through checked guest load/store helpers; unsupported stores trap")
 
+
+# Convert the project's custom control-flow and REP-MOVS emitters too; these
+# bypass the vendor's generic operand formatter.
+custom_anchor = """        if self.computed_ret and not self.dos and mnemonic in ("ret", "retn"):
+            # Pop the real guest target and the callee-cleanup bytes before
+            # dispatching. Only the synthetic marker returns straight to C.
+            cleanup = (instruction.operands[0].imm & 0xFFFF) if instruction.operands else 0
+            return [f"{{ uint32_t _rt = MEM32(esp); esp += {4 + cleanup}; RECOMP_FLAGS_OUT(); "
+                    f"if (_rt != RECOMP_RETADDR) RECOMP_RET_JUMP(_rt); return; }} "
+                    f"/* 0x{instruction.address:08X}: {instruction.mnemonic} {instruction.op_str} */"]"""
+custom_replacement = """        if self.computed_ret and not self.dos and mnemonic in ("ret", "retn"):
+            # Checked stack read; the stack pointer update occurs only after it succeeds.
+            cleanup = (instruction.operands[0].imm & 0xFFFF) if instruction.operands else 0
+            return [f"{{ uint32_t _rt = (uint32_t)void_guest_load(esp, 4u, 0x{instruction.address:08X}u); esp += {4 + cleanup}; RECOMP_FLAGS_OUT(); "
+                    f"if (_rt != RECOMP_RETADDR) RECOMP_RET_JUMP(_rt); return; }} "
+                    f"/* 0x{instruction.address:08X}: {instruction.mnemonic} {instruction.op_str} */"]"""
+if lift.count(custom_anchor) != 1:
+    raise SystemExit("liftlib.py: computed-ret custom emitter anchor changed")
+lift = lift.replace(custom_anchor, custom_replacement, 1)
+rep_anchor = """                return [f"while (ecx) {{ MEM{size * 8}(edi) = MEM{size * 8}(esi); "
+                        f"esi += _df * {size}; edi += _df * {size}; --ecx; }} "
+                        f"/* 0x{instruction.address:08X}: {instruction.mnemonic} {instruction.op_str} */"]"""
+rep_replacement = """                return [f"while (ecx) {{ uint64_t _v = void_guest_load(esi, {size}u, 0x{instruction.address:08X}u); "
+                        f"void_guest_store(edi, _v, {size}u, 0x{instruction.address:08X}u); "
+                        f"esi += _df * {size}; edi += _df * {size}; --ecx; }} "
+                        f"/* 0x{instruction.address:08X}: {instruction.mnemonic} {instruction.op_str} */"]"""
+if lift.count(rep_anchor) != 1:
+    raise SystemExit("liftlib.py: custom REP MOVS emitter anchor changed")
+lift = lift.replace(rep_anchor, rep_replacement, 1)
+lift_path.write_text(lift, encoding="utf-8", newline="\\n")
+changes.append("Route custom computed-RET stack reads and sequential REP-MOVS elements through checked guest transfers")
+
 path.write_text(source, encoding="utf-8", newline="\n")
 report = {
     "scope": "ephemeral Darwin compatibility patch to the pinned upstream checkout; guest-window reservation and 16 KiB mapping behavior still require runtime validation",
