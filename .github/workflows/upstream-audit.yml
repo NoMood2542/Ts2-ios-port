@@ -64,6 +64,7 @@ jobs:
             -Wall -Werror -I"$INCLUDE" \
             -c ios/renderer/moltenvk_link_probe.c -o build/ios-metal-wsi/moltenvk_link_probe.o
           xcrun --sdk iphoneos clang -target arm64-apple-ios16.0 -isysroot "$SDK" \
+            build/ios-metal-wsi/metal_window.o build/ios-metal-wsi/metal_surface.o \
             build/ios-metal-wsi/moltenvk_link_probe.o "$STATIC" \
             -framework Metal -framework Foundation -framework QuartzCore \
             -framework CoreGraphics -framework IOSurface -framework UIKit -lc++ \
