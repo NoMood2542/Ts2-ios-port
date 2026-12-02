@@ -1,5 +1,6 @@
 #import "S2WorldTargetMenu.h"
 #import <string.h>
+#import <stdlib.h>
 
 static int S2CompareTargets(const void *lhs,const void *rhs) {
     const S2ITouchWorldTarget *a=lhs,*b=rhs;
