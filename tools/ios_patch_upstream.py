@@ -853,6 +853,19 @@ runtime_types = runtime_types.replace(cpuid_anchor, fp_wrapper.split("\n\nstatic
 runtime_types_path.write_text(runtime_types, encoding="utf-8", newline="\n")
 changes.append("Route central XMM loads/stores through checked byte transfers and add checked x87 80-bit wrappers")
 
+
+# Make the checked byte helpers visible to every generated C translation unit.
+types_proto_anchor = """void void_guest_store(uint32_t address, uint64_t value, uint32_t width, uint32_t pc);"""
+types_proto_addition = types_proto_anchor + """
+void void_guest_read_bytes(uint32_t address, void *out, uint32_t size, uint32_t pc);
+void void_guest_write_bytes(uint32_t address, const void *data, uint32_t size, uint32_t pc);
+void void_guest_fill_bytes(uint32_t address, int value, uint32_t size, uint32_t pc);"""
+if runtime_types.count(types_proto_anchor) != 1:
+    raise SystemExit("recomp_types.h: checked scalar prototypes changed")
+runtime_types = runtime_types.replace(types_proto_anchor, types_proto_addition, 1)
+runtime_types_path.write_text(runtime_types, encoding="utf-8", newline="\\n")
+changes.append("Expose checked byte helper prototypes to generated C")
+
 # Patch the project's SSE extension raw copies/fills.
 sse_ext_path = root / "tools/sse_ext.py"
 sse_ext = sse_ext_path.read_text(encoding="utf-8")
