@@ -718,15 +718,14 @@ changes.append("Route custom computed-RET stack reads and sequential REP-MOVS el
 # PC parameter, so diagnostics use PC=0 until stack lowering is instruction-aware.
 runtime_types_path = root / "android/runtime/recomp_types.h"
 runtime_types = runtime_types_path.read_text(encoding="utf-8")
-proto_anchor = """#include <math.h>"""
-proto_addition = """#include <math.h>
-/* iOS checked guest accessors; declarations precede stack and SIMD helpers. */
+proto_anchor = """#define RECOMP_TYPES_H"""
+proto_addition = """#define RECOMP_TYPES_H
+/* iOS checked guest accessors: declarations must precede every inline helper. */
 uint64_t void_guest_load(uint32_t address, uint32_t width, uint32_t pc);
 void void_guest_store(uint32_t address, uint64_t value, uint32_t width, uint32_t pc);
 void void_guest_read_bytes(uint32_t address, void *out, uint32_t size, uint32_t pc);
 void void_guest_write_bytes(uint32_t address, const void *data, uint32_t size, uint32_t pc);
-
-#define MEM8(addr)"""
+void void_guest_fill_bytes(uint32_t address, int value, uint32_t size, uint32_t pc);"""
 if runtime_types.count(proto_anchor) != 1:
     raise SystemExit("recomp_types.h: guest memory macro anchor changed")
 runtime_types = runtime_types.replace(proto_anchor, proto_addition, 1)
