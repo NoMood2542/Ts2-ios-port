@@ -21,6 +21,15 @@
 
 **Still not complete:** generated Sims2EP9 C corpus, full host + renderer + shader + game-corpus link, iOS audio backend, APK-derived touch/UI port, runtime extraction in an engine-linked app, installation on an iPhone, and actual gameplay. The current IPA is **not playable**; it is a launcher build with renderer dependencies linked, not the full game engine.
 
+## Latest iOS touch-input work — 2 December 2026
+
+- The iOS Metal view previously mapped UIKit coordinates by independent X/Y scaling. That diverged from the Android APK's `view_to_game()` transform whenever the view and game aspect ratios differed.
+- Added shared `ios/renderer/game_coordinates.h` implementing the APK's uniform-scale, centered-letterbox transform. Points in letterbox bars are rejected, with clamped logical coordinates retained for safe edge continuation.
+- Added `ios/probes/game_coordinates_probe.c` covering portrait and landscape letterboxing, center mapping, bar rejection, invalid coordinates and invalid dimensions; Codemagic audit now compiles and runs this probe.
+- Updated `S2MetalView` to use the shared transform for pointer warp and movement. A second finger is no longer incorrectly sent to the game as a PC right-click. Primary mouse-down is released even if the finger ends outside the viewport.
+- These are input-foundation corrections only. The full Android `TouchLayer` state machine, native hit-test routing, pinch/camera gestures, target picker, catalog fling, Build/Buy controls, text receipts and UIKit overlay remain **not implemented and not device-verified**. The current interaction path is still a basic single-pointer mouse adapter, not an APK-equivalent touch port.
+- CI has not yet reported a successful run of the new coordinate regression probe. No iPhone gameplay or performance claim is made.
+
 ## Runtime data vs developer build inputs
 
 - The pinned Android APK stores its exact `Sims2EP9.exe`, `ijl15.dll` and generated port resources in `assets/runtime.zip`. The iOS app is being wired to install these APK-owned runtime resources automatically.
