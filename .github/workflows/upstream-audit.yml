@@ -275,6 +275,10 @@ jobs:
           brew install xcodegen
           xcodegen generate --spec ios/App/project.yml --project ios/App/Sims2iOS.xcodeproj
           plutil -lint ios/App/Sims2iOS.xcodeproj/project.pbxproj
+          # The Objective-C launcher calls the Swift ZIP importer. Fail here,
+          # with a useful diagnostic, if XcodeGen ever drops the Swift source.
+          grep -F 'S2ZipImporter.swift' ios/App/Sims2iOS.xcodeproj/project.pbxproj
+          grep -F 'S2ZipImporter.swift in Sources' ios/App/Sims2iOS.xcodeproj/project.pbxproj
           echo "Generated Xcode target linker settings:"
           grep -n -A3 -B2 'OTHER_LDFLAGS' ios/App/Sims2iOS.xcodeproj/project.pbxproj || true
           xcodebuild -project ios/App/Sims2iOS.xcodeproj -scheme Sims2iOS -configuration Release -showBuildSettings | grep -E '^[[:space:]]+(OTHER_LDFLAGS|HEADER_SEARCH_PATHS) ='
