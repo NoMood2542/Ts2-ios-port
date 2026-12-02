@@ -1,5 +1,6 @@
 #import "S2TouchOverlay.h"
 #import <math.h>
+#import <stdlib.h>
 #import "S2NativeTouchBridge.h"
 #import "S2WorldTargetMenu.h"
 
@@ -38,6 +39,7 @@ static const unsigned S2TouchBlockers=1u|S2TouchOptions|8u|S2TouchLoading|S2Touc
 }
 - (void)endCameraContact {if(self.cameraActive){self.cameraActive=NO;s2i_touch_camera_contact(0);}}
 - (void)cancelActiveTouches {
+    [self.targetMenu removeFromSuperview];self.targetMenu=nil;
     [self endCameraContact];s2i_touch_mouse_button(0,0);s2i_touch_stop_fling();
     self.primary=nil;self.secondary=nil;self.validOrigin=NO;self.targetMenu=nil;self.moved=self.multi=self.pairGestureActive=self.singleCameraContinuation=NO;self.accumulatedScroll=0;
 }
@@ -121,9 +123,43 @@ static const unsigned S2TouchBlockers=1u|S2TouchOptions|8u|S2TouchLoading|S2Touc
     }
     self.lastPoint=p;
 }
+- (void)activateWorldTarget:(S2ITouchWorldTarget)target {
+    if(![self originStillValid]||!s2i_touch_world_confirm(target.x,target.y,target.key)||![self originStillValid])return;
+    CGFloat gw=(CGFloat)(uint32_t)self.originSize,gh=(CGFloat)(uint32_t)(self.originSize>>32);
+    if(gw<=0||gh<=0)return;
+    CGFloat scale=MIN(self.bounds.size.width/gw,self.bounds.size.height/gh);
+    CGFloat ox=(self.bounds.size.width-gw*scale)*.5,oy=(self.bounds.size.height-gh*scale)*.5;
+    float x=(float)((ox+target.x*scale)/self.bounds.size.width);
+    float y=(float)((oy+target.y*scale)/self.bounds.size.height);
+    s2i_touch_mouse_warp(x,y,(float)self.bounds.size.width,(float)self.bounds.size.height);
+    s2i_touch_mouse_button(0,1);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.09*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+        s2i_touch_mouse_button(0,0);
+    });
+}
+- (BOOL)tryWorldTargetTap {
+    if((self.hitKind&3)!=2 || !(self.originContext&S2TouchLive) ||
+       (self.originTool&0xffffffffu)>1u)return NO;
+    S2ITouchWorldTarget *targets=calloc(S2I_WORLD_TARGET_LIMIT,sizeof(*targets));
+    if(!targets)return YES;
+    int count=s2i_touch_world_targets((float)(self.downPoint.x/self.bounds.size.width),
+        (float)(self.downPoint.y/self.bounds.size.height),S2_WORLD_PICK_RADIUS,
+        (float)self.bounds.size.width,(float)self.bounds.size.height,
+        targets,S2I_WORLD_TARGET_LIMIT);
+    if(count<=0||![self originStillValid]){free(targets);return YES;}
+    if(count==1){S2ITouchWorldTarget target=targets[0];free(targets);[self activateWorldTarget:target];return YES;}
+    S2WorldTargetMenu *menu=[[S2WorldTargetMenu alloc]initWithFrame:self.bounds targets:targets
+        count:(NSUInteger)count gameSize:self.originSize selection:^(S2ITouchWorldTarget target){
+            if([self originStillValid])[self activateWorldTarget:target];
+        }];
+    free(targets);
+    if(menu){self.targetMenu=menu;[self addSubview:menu];}
+    return YES;
+}
 - (void)finishTap {
     if(!self.validOrigin||![self originStillValid]||self.moved||self.multi||self.hitKind==0)return;
     [self endCameraContact];
+    if([self tryWorldTargetTap])return;
     s2i_touch_mouse_warp((float)(self.pickedPoint.x/self.bounds.size.width),(float)(self.pickedPoint.y/self.bounds.size.height),
       (float)self.bounds.size.width,(float)self.bounds.size.height);
     s2i_touch_mouse_button(0,1);s2i_touch_mouse_button(0,0);
