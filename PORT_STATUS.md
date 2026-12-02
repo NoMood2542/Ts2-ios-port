@@ -180,3 +180,11 @@ The following guarded transformations are now committed to the port workspace. T
 - **Build integration:** added the Objective-C bridge to `ios/App/project.yml`, added the upstream host include directory, and added a Codemagic syntax-compile step against the pinned native headers.
 - **Not verified:** no Codemagic run has confirmed this bridge compiles; it has not been linked into the full app. The current `S2MetalView` single-pointer adapter has not yet been replaced by a transparent UIKit overlay/controller. APK gesture parity remains incomplete.
 - **Current critical runtime blocker remains:** 4 KiB guest-page protection semantics on the 16 KiB Darwin host are not proven. Do not treat this touch milestone as evidence that the game is playable.
+
+## UIKit touch overlay progress — 2 December 2026
+
+- **Committed:** transparent UIKit `S2TouchOverlay` is attached above the Metal surface while gameplay is active. Legacy MetalView finger handling is removed, preventing duplicate touch delivery.
+- **Implemented in source:** native hit-pick, stable-origin snapshots, navigation pan, selected UI scrolling, two-finger camera gestures, pinch-to-single-finger continuation, and cancellation/release safety.
+- **Build gate:** Codemagic syntax-check now includes both `S2NativeTouchBridge.m` and `S2TouchOverlay.m` with `-Wall -Wextra -Werror`. This is configured but not yet verified by a run.
+- **Not yet APK-equivalent:** target picker, long press, held capture, Build/Buy object placement/rotation/height/fill, catalog drag/fling, floor/time/chooser gestures, text input, three-finger chords, gamepad/stylus and full HUD overlay.
+- **Not verified:** no Codemagic compile result, full engine link, iPhone install, or gameplay test has been recorded. The 16 KiB host / 4 KiB guest memory-protection blocker remains open.
