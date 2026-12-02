@@ -212,3 +212,12 @@ The iOS patch now exposes the existing native cheat registry through a platform-
 The patch also removes the Android-only guard around the existing testingCheats boolProp sampler for iOS gameplay contexts. Without this, the original native state query would not refresh on iOS.
 
 This does not yet implement the UIKit cheat catalog/console or connect the MORE_BUTTON long press. It is a source-level backend/bridge change only; Apple SDK compilation and device behavior remain unverified.
+
+
+## iOS testing-cheats catalog and console UI — 2 December 2026
+
+Ported the Android touch gesture contract: a stable 450 ms MORE_BUTTON long press opens the native-backed cheat panel; short tap continues through the ordinary click route. The panel is guarded by the captured context, game-size and layout epoch. It asynchronously requests the original native registry, polls the serial receipt, copies the native rows, sorts them, and groups them with the eight category heuristics from the pinned Android CheatCommands.java. The panel provides group navigation, per-command help, a free-form console, Execute, keyboard Return-to-execute, and Close. The testingcheatsenabled fallback shortcut matches the Android boolProp command.
+
+The panel owns the overlay touch surface while open, exposes its controls to accessibility, cancels queued native requests when dismissed, and discards stale UI work if the game context changes. This is a UIKit adaptation rather than pixel-identical Android dialogs. English UI only; Russian localization and gamepad routing are not ported. The native testing-cheats accessor is not yet surfaced as a live checkbox.
+
+Static source checks found balanced braces/parentheses and confirmed the expected long-press, panel, serial polling, copied-row, cancellation and epoch-guard paths. No Xcode/iOS SDK build, generated patch run, native link, real catalog/command execution or device test has been performed. This feature remains unverified on iPhone 12.
