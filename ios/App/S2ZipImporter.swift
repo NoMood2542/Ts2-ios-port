@@ -27,11 +27,12 @@ public final class S2ZipImporter: NSObject {
             }
 
             let rawPath = entry.path.replacingOccurrences(of: "\\", with: "/")
-            guard !rawPath.isEmpty, !rawPath.hasPrefix("/"),
-                  !rawPath.contains("\0"),
-                  !rawPath.split(separator: "/", omittingEmptySubsequences: false).contains(".."),
-                  !rawPath.hasPrefix("../"),
-                  !rawPath.contains(":") else {
+            let trimmedPath = rawPath.hasSuffix("/") ? String(rawPath.dropLast()) : rawPath
+            let components = trimmedPath.split(separator: "/", omittingEmptySubsequences: false)
+            guard !trimmedPath.isEmpty, !trimmedPath.hasPrefix("/"),
+                  !trimmedPath.contains("\0"), !trimmedPath.contains(":"),
+                  !components.isEmpty,
+                  components.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }) else {
                 throw NSError(domain: "S2ZipImporter", code: 3,
                               userInfo: [NSLocalizedDescriptionKey: "Unsafe path in ZIP: \(entry.path)"])
             }
@@ -40,8 +41,7 @@ public final class S2ZipImporter: NSObject {
                               userInfo: [NSLocalizedDescriptionKey: "Symbolic links are not allowed in game archives."])
             }
 
-            let normalized = rawPath.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-            guard !normalized.isEmpty else { continue }
+            let normalized = components.joined(separator: "/")
             let key = normalized.lowercased()
             guard seen.insert(key).inserted else {
                 throw NSError(domain: "S2ZipImporter", code: 5,
