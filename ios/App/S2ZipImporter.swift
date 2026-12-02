@@ -1,6 +1,7 @@
 import Foundation
 import ZIPFoundation
 
+@objc(S2ZipImporter)
 @objcMembers
 public final class S2ZipImporter: NSObject {
     @objc(extractArchiveAtURL:toURL:error:)
