@@ -21,7 +21,7 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
 @property (nonatomic,strong) S2WorldTargetMenu *targetMenu;
 @property (nonatomic,strong) dispatch_block_t longPressTask;
 @property (nonatomic,assign) BOOL longPressed,heldPress;
-@property (nonatomic,assign) BOOL previewActive,catalogDrag,catalogPressStarted;
+@property (nonatomic,assign) BOOL previewActive,catalogDrag,catalogPressStarted,fillArmed;
 @property (nonatomic,assign) CGPoint previewPoint;
 @property (nonatomic,assign) unsigned previewContext;
 @property (nonatomic,assign) uint64_t previewTool,previewSize,previewEpoch;
@@ -87,7 +87,9 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
     self.objectCostLabel.text=cost>=0?[NSString stringWithFormat:@"§ %d",cost]:@"";
     self.rotateButton.enabled=self.previewActive&&[self previewStillValid]&&self.pendingCommandSerial==0;
     self.placeButton.enabled=self.rotateButton.enabled;
-    self.raiseButton.enabled=self.previewActive&&[self previewStillValid]&&self.pendingCommandSerial==0&&s2i_touch_object_height_capable(self.previewTool);
+    BOOL heightCapable=self.previewActive&&[self previewStillValid]&&s2i_touch_object_height_capable(self.previewTool);
+    self.raiseButton.hidden=!heightCapable;self.lowerButton.hidden=!heightCapable;
+    self.raiseButton.enabled=heightCapable&&self.pendingCommandSerial==0;
     self.lowerButton.enabled=self.raiseButton.enabled;
     self.cancelButton.enabled=self.pendingCommandSerial==0;
 }
@@ -190,6 +192,10 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
     self.longPressed=YES;
     [self endCameraContact];
     if(self.hitKind&S2TouchMoreButton)return;
+    if(self.originContext==512u&&self.originTool==3u){
+        int fill=s2i_touch_fill_kind();
+        if((fill==1||fill==2)&&[self originStillValid]){self.fillArmed=YES;return;}
+    }
     if((self.hitKind&3)==2&&[self buildBuyContext:self.originContext]&&self.originTool==2)return;
     if((self.hitKind&65)==65 && (self.originContext&(S2TouchBuy|S2TouchBuild))!=0){
         (void)s2i_touch_catalog_info((float)(self.pickedPoint.x/self.bounds.size.width),
@@ -214,7 +220,7 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
 - (void)cancelActiveTouches {
     [self cancelLongPress];[self.targetMenu removeFromSuperview];self.targetMenu=nil;
     [self endCameraContact];s2i_touch_mouse_button(0,0);s2i_touch_stop_fling();
-    self.primary=nil;self.secondary=nil;self.validOrigin=NO;self.targetMenu=nil;self.moved=self.multi=self.pairGestureActive=self.singleCameraContinuation=self.longPressed=self.heldPress=self.heldButton=NO;self.accumulatedScroll=0;
+    self.primary=nil;self.secondary=nil;self.validOrigin=NO;self.targetMenu=nil;self.moved=self.multi=self.pairGestureActive=self.singleCameraContinuation=self.longPressed=self.heldPress=self.heldButton=self.fillArmed=NO;self.accumulatedScroll=0;
 }
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     (void)event;
@@ -244,7 +250,7 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
         if((self.hitKind&S2TouchPieItem)==0&&!((self.hitKind&3)==2&&[self buildBuyContext:self.originContext]&&self.originTool==2))dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(450*NSEC_PER_MSEC)),dispatch_get_main_queue(),self.longPressTask);
     }else if(!self.secondary){
         UITouch *t=touches.anyObject;if(!t||![self originStillValid]){[self cancelActiveTouches];return;}
-        [self cancelLongPress];if(self.heldPress){s2i_touch_mouse_button(0,0);self.heldPress=self.heldButton=NO;}self.secondary=t;self.multi=YES;self.moved=YES;
+        [self cancelLongPress];if(self.fillArmed){self.fillArmed=NO;self.longPressed=YES;}if(self.heldPress){s2i_touch_mouse_button(0,0);self.heldPress=self.heldButton=NO;}self.secondary=t;self.multi=YES;self.moved=YES;
         CGPoint a=[self.primary locationInView:self],b=[t locationInView:self];
         int secondKind=0;float secondX=0,secondY=0;
         CGFloat pickDiameter=48.0/MAX(self.bounds.size.width,1.0);
@@ -393,7 +399,18 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
         if(self.primary){self.lastPoint=[self.primary locationInView:self];return;}
     }
     if(primaryEnded){
-        [self cancelLongPress];[self finishTap];[self endCameraContact];
+        [self cancelLongPress];
+        if(self.fillArmed){
+            self.fillArmed=NO;
+            if(!self.multi&&[self originStillValid]){
+                uint64_t receipt=s2i_touch_fill_room((float)(self.downPoint.x/self.bounds.size.width),
+                    (float)(self.downPoint.y/self.bounds.size.height),self.originTool,self.originContext,
+                    self.originSize,(unsigned)self.originEpoch);
+                [self sendObjectCommand:receipt kind:2];
+            }
+            self.longPressed=YES;
+        }
+        [self finishTap];[self endCameraContact];
         if(self.heldPress&&self.heldButton&&!self.moved)
             s2i_touch_mouse_warp((float)(self.downPoint.x/self.bounds.size.width),(float)(self.downPoint.y/self.bounds.size.height),(float)self.bounds.size.width,(float)self.bounds.size.height);
         s2i_touch_mouse_button(0,0);self.heldPress=self.heldButton=NO;
