@@ -168,3 +168,10 @@ This is a build gate, not a completed test result: it has not run yet. If it rep
 - Added `ios_vm_map_compat_probe.c` to compile-check the iOS API signatures and 64-bit address/size types. Added a Darwin runtime probe at the 32 GiB base; it verifies exact fixed reservation of the 4 GiB window on a 16 KiB macOS host page configuration.
 - **Verified in GitHub Actions run #213:** iOS SDK probes PASS; selected iOS ARM64 host objects PASS including patched `memory.c`; exact 4 GiB fixed-window probe PASS on the 16 KiB Darwin runner; renderer, glslang and unsigned launcher build PASS.
 - **Not verified:** the macOS probe is not an iPhone device test. Actual fixed reservation and subrange mapping on iPhone 12 remain pending. The full generated Sims 2 engine compile/link was skipped in this audit workflow and must be verified by the Codemagic full-engine build.
+
+
+## 15. Compile-time iOS guest-window ceiling guard
+
+The Darwin patch generator now emits a compile-time guard in `recomp_types.h`: when `VOID_IOS_APP` is defined, `VOID_GUEST_BASE + VOID_GUEST_SPAN` must not exceed the XNU iOS ARM64 user VM ceiling (`0x0000000FC0000000`). The iOS SDK probe independently asserts the 32 GiB base plus 4 GiB span fits that range.
+
+**Verified in GitHub Actions run #218:** patched upstream/lifter, iOS vm_map API probe, host ARM64 object compile (including `memory.c` and the range guard), combined symbol audit, 16 KiB Darwin exact-window runtime probe, and unsigned launcher build all PASS. The 4 GiB runtime probe runs on the macOS 16 KiB host, not on an iPhone.
