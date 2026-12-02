@@ -428,3 +428,13 @@ Next: compile the target, test crash/rotation cases, then implement manifest-bac
 - **Not verified:** the patch generator has not been executed against the pinned upstream checkout; no generated-C scan, compiler build, test suite, link, or device run has been performed. This is not proof of complete coverage. Guest faults remain fail-closed termination rather than Win32 SEH; global VM-lock contention/performance remains unmeasured.
 - Commits: `faa2c84` REP/string lowering; `6ceb934` byte/SIMD/x87 helpers; `7949c04` x87 lowering; `7cec4b9` SSE and x87 tail lowering; `cfcaf9d` SSE extension/MMX; `4fd6639` scalar special cases; `dd97215` RET block correction; `47dbdd9` far-pointer anchor correction; `f2c04e2` newline handling; `39a06fe` SSE patch ordering; `974d390` x87 duplicate patch removal; `d18f52b` patch report manifest; `39afcc0` x87 qword anchor correction; `ccd616f` custom IAT tail-jump patch; `397becb` x87 arithmetic source reads; `593373d` FISTTP stores.
 - Next mandatory gate: run `tools/ios_patch_upstream.py` on the exact pinned source, fix any anchor/runtime-generation failures, inspect the resulting diff, then run a generated-C audit that rejects unchecked guest pointers before compiling. Only after that can memory coverage be marked verified.
+
+
+
+## Phase 15 — fail-closed generated-source validation
+
+- The Codemagic full-engine build now runs `py_compile` on the Darwin patch generator before applying it, then syntax-checks the patched pinned lifter modules immediately afterward.
+- `ios_prepare_generated_bundle.py` now scans all generated guest C sources and rejects any remaining raw `MEM8/16/32/64(...)` or `ADDR(...)` access. It prints file/line diagnostics and blocks bundling when any unchecked path remains.
+- This is an intentional fail-closed gate; it has not run yet. It may expose additional direct emitters that need conversion. The scanner removes comments but not string literals, so any false positive must be narrowly addressed.
+- Commits: `b592da4` build syntax checks; `fcfb810` initial scanner; `abf1b44` scanner regex correction.
+- Current state remains UNVERIFIED until Codemagic executes the patch generator, Python syntax checks, generated-C audit, native compile and full link. No IPA/playability claim.
