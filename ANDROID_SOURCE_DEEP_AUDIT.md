@@ -356,3 +356,28 @@ No implementation code changed in this phase. This is a source audit and a corre
 
 - **Additional source fix:** startup recovery no longer deletes an existing `Game` directory merely because its Legacy marker check fails. If a verified previous/staging import must be restored, the unverified existing tree is first moved to a collision-safe `Game.unverified[.N]` quarantine path. If the replacement move fails, the code attempts to put the quarantined tree back. If no verified replacement exists, the unverified tree is left in place and is not offered as launch-ready.
 - This prevents the recovery routine itself from destroying a possibly recoverable user import. The quarantine behavior is source-reviewed only; filesystem fault-injection and device testing remain outstanding.
+
+
+## Phase 4 — DXT fallback path verification (source-level)
+
+Pinned upstream commit: `3bebe11e1067af564a3e43e3b943a6a8ed82413b`.
+
+### Findings
+
+- The upstream Direct3D format table explicitly maps DXT1, DXT2/3 and DXT4/5 to `GL_RGBA8` upload storage with `CONV_DXT1`, `CONV_DXT3`, and `CONV_DXT5` conversion. The conversion code decodes 4x4 blocks on the CPU and writes RGBA texels, including partial edge blocks. This is the non-S3TC fallback; it does not require Apple GPU BC/S3TC support.
+- DXT1 uses 8-byte blocks; DXT3/5 use 16-byte blocks. DXT2 maps to DXT3 decoding and DXT4 maps to DXT5 decoding in the pinned format table.
+- The native renderer path first attempts the optional S2TC ETC2/ASTC cache. If the cache is unavailable, unsupported, missing an entry, or cannot allocate compressed storage, `s2r_texcache_upload` selects `D3D_TEXCACHE_RGBA` and leaves upload to the normal RGBA decode path. Missing cache entries can also be encoded on demand when a supported compressed target is available.
+- The pinned iOS renderer-object builder includes upstream `android/host/d3d9_format.c`, `android/host/d3d9_texcache.c`, and `android/render/s2r_texcache.c` in its ARM64 compile set. The full Codemagic build then passes the renderer object report into `ios_build_generated_engine.py` and force-loads the resulting `libS2Engine.a` into the app. This establishes intended source/link inclusion, not proof that the complete engine link or runtime upload has succeeded.
+- The optional texture conversion cache is therefore an optimization, not a prerequisite for displaying DXT textures. It reduces upload CPU work and GPU memory; the CPU RGBA path is the compatibility baseline.
+
+### Verification boundary
+
+- **Source verified:** DXT1/3/5 decode implementations, DXT2/4 aliases, RGBA fallback state transitions, and source inclusion in the renderer object build script.
+- **Not yet verified:** successful Codemagic full-engine link on the current branch; actual Metal/MoltenVK device format support; visual correctness for real game textures; texture load time, peak memory, frame pacing, and thermal behavior on iPhone 12.
+- No claim is made that native BC texture sampling is available on iPhone 12. The implementation should rely on the RGBA fallback unless device capability checks prove otherwise.
+
+### Next gates
+
+1. Run the current Codemagic full-engine workflow and inspect its renderer report plus final link boundary.
+2. Add a small deterministic iOS texture probe using representative DXT1, DXT3 and DXT5 blocks (including non-multiple-of-four dimensions and alpha cases), comparing GPU readback or rendered output against the upstream CPU decoder.
+3. Only after correctness, benchmark cache-on/cache-off load time and memory on an iPhone 12. Do not block first playable on pre-generating the optional cache.
