@@ -185,3 +185,12 @@ Do not substitute the PC mouse/keyboard UX for this APK-derived touch behavior. 
 ## Build/Buy native bridge checkpoint — 2 December 2026
 
 The iOS native touch bridge now exposes the existing engine-side object preview, catalog-info, catalog-clear, rotate, height, fill-room, and command-status APIs. Build/Buy catalog-thumbnail long-press is routed to native catalog info using the Android hit-kind contract (UI + catalog flag). This is not yet the complete Android Build/Buy interaction: catalog drag/preview/place/cancel and on-screen rotate/height/fill controls remain outstanding. Source-only; no Apple SDK compile or iPhone runtime test has verified it.
+
+
+## Build/Buy interaction checkpoint — 2 December 2026 (continued)
+
+- Added a native UIKit control cluster for object cost, Rotate, Place, Cancel, Raise, and Lower. It is positioned within the safe area and uses compact 54×46 pt controls; Raise/Lower are shown only when the native object-height capability query allows them. Held height controls repeat with a 400 ms initial delay and 150 ms cadence, guarded by the preview's context/tool/game-size/layout epoch.
+- Ported the Android object preview lifecycle: world touch with object tool token 2 enters native preview; catalog drag sends the initial catalog click and tracks the finger into the world after the native tool transitions to token 2; preview position follows the finger; Place sends a short left click; Cancel sends Escape and native clear-catalog.
+- Ported Build fill-arm: 450 ms long-press in Build with tool token 3 arms fill only for native fill kinds 1/2 (FloorPattern/Wallpaper); release submits the fill command; second pointer cancels the armed fill.
+- Rotate/height/fill point conversion now uses the actual UIKit viewport dimensions with the shared letterbox transform. Command receipts are polled through the native shared status API; no command is retried while pending.
+- **Unverified:** no Apple SDK compile, Codemagic build, or iPhone 12 runtime test has verified this code. Catalog drag's tool-token transition and object placement behavior still require live gameplay validation. MORE_BUTTON testing-cheats callback is still not ported.
