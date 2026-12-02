@@ -6,20 +6,16 @@ A detailed review of the pinned upstream's current Android implementation, exact
 
 ## Latest verified source manifest and host compile gate
 
-The isolated branch `work/ios-source-manifest` now derives a conservative source manifest from the exact pinned upstream builder rules and validates it on macOS CI. Run [46793797229](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46793797229) passed: 47/47 selected non-GLES host translation units compile for `arm64-apple-ios16.0` after guarded Darwin compatibility edits. This is syntax-only. The GLES 3.2 D3D9 implementation and Android AAudio output remain explicit replacement boundaries; generated game C, full link, MoltenVK/Metal WSI, UIKit/CoreAudio, IPA and device tests are still not complete. Details are recorded in `PORT_STATUS.md` and `UPSTREAM_REUSE_AUDIT.md`.
+The isolated branch `work/ios-source-manifest` now derives a conservative source manifest from the exact pinned upstream builder rules and validates it on macOS CI. Run [46793797229](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46793797229) passed: 47/47 selected non-GLES host translation units compile for `arm64-apple-ios16.0` after guarded Darwin compatibility edits. This is syntax-only. The GLES 3.2 D3D9 implementation and Android AAudio output remain explicit replacement boundaries; generated game C, full engine link, iOS audio and device gameplay remain incomplete. Details are recorded in `PORT_STATUS.md` and `UPSTREAM_REUSE_AUDIT.md`.
 
-## Renderer decision — Vulkan through MoltenVK (integration pending)
+## Latest verified iOS shell, MoltenVK and source compile gate
 
-The current technical direction is a static iOS MoltenVK XCFramework with `VK_EXT_metal_surface` and a UIKit view backed by `CAMetalLayer`. The official MoltenVK documentation lists iOS 15 as its minimum runtime and identifies `VK_EXT_metal_surface` as the current Apple surface extension; the older `VK_MVK_ios_surface` is obsolete. Our iOS 16 minimum is therefore compatible at the platform-version level. See the [MoltenVK runtime guide](https://github.com/KhronosGroup/MoltenVK/blob/main/Docs/MoltenVK_Runtime_UserGuide.md) and [MoltenVK build instructions](https://github.com/KhronosGroup/MoltenVK/blob/main/README.md).
+CI run [46808393603](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46808393603) passed on macOS 15 / Xcode 16.4. The native UIKit app now builds as an unsigned iOS ARM64 IPA and statically links the pinned MoltenVK library; CI verifies `vkGetInstanceProcAddr` in the executable. The IPA is a launcher/import shell only—no generated Sims 2 engine is linked.
 
-Pinned upstream renderer boundaries confirmed from source:
-- `android/render/s2r_vulkan.c` currently hardcodes `VK_KHR_android_surface`, `vkCreateAndroidSurfaceKHR`, `ANativeWindow`, and Android window acquire/release/ack calls. These must become Metal surface creation and an iOS layer-lifecycle adapter.
-- `android/render/s2r_vkdriver.c` loads `libvulkan.so` or Android adrenotools/Mesa drivers. iOS needs a direct statically linked MoltenVK `vkGetInstanceProcAddr` provider; Turnip/PanVK loading is not an iOS option.
-- `android/render/s2r_gles.c` uses EGL and Android native windows. The host D3D9 implementation includes `GLES3/gl32.h`; this is not a viable iOS graphics path. Keep it out of the iOS target rather than aliasing Android GLES APIs.
-- The renderer still needs validation of Vulkan portability-subset features, device-extension selection, swapchain image limits, shader compilation/cache, and performance on a physical iPhone.
+The Metal WSI adapters compile and link against MoltenVK. The pinned Android Vulkan renderer, Vulkan driver and shared renderer core pass iOS ARM64 syntax checks after guarded Metal/Darwin adaptations. Further syntax probes pass for the shared D3D9 device/data/thread helpers and renderer shader/draw/present support sources. The 47/47 non-GLES host object audit remains green.
 
-A pinned MoltenVK iOS XCFramework build is being tested in a separate hosted macOS workflow. This is a dependency build gate only; it does not yet demonstrate that the upstream renderer has been adapted or linked.
-
+**Not yet done:** private game-code generation from the exact supported Legacy Collection executable/DLL, full host + renderer + shader compiler + game-corpus object build, final engine link, iOS audio/input completion, renderer initialization from UIKit, physical-device installation and gameplay. The IPA is unsigned and not directly installable without signing. See `PORT_STATUS.md` for exact evidence and the next gate.
+ 
 ## Baseline
 
 - Upstream: `phys-winner/pc_decomp_ts2`
