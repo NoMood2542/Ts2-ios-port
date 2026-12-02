@@ -28,11 +28,6 @@ addition = """#include <sys/mman.h>
 #if TARGET_OS_IPHONE
 /* mach/mach_vm.h is intentionally unavailable in the iOS SDK. */
 #include <mach/vm_map.h>
-typedef vm_address_t mach_vm_address_t;
-typedef vm_size_t mach_vm_size_t;
-#define mach_vm_allocate vm_allocate
-#define mach_vm_deallocate vm_deallocate
-#define mach_vm_protect vm_protect
 #else
 #include <mach/mach_vm.h>
 #endif
@@ -64,6 +59,22 @@ new_reserve = """    void *want = (void *)(uintptr_t)VOID_GUEST_BASE;
 #if defined(__APPLE__)
     /* Darwin treats mmap address as a hint; reserve the exact guest VA without
      * overwriting any existing mapping. */
+#if TARGET_OS_IPHONE
+    vm_address_t address = (vm_address_t)(uintptr_t)want;
+    kern_return_t kr = vm_allocate(mach_task_self(), &address,
+        (vm_size_t)VOID_GUEST_SPAN, VM_FLAGS_FIXED);
+    if (kr != KERN_SUCCESS) {
+        void_log("[void] fixed guest window reservation failed: mach=%d", (int)kr);
+        return 0;
+    }
+    kr = vm_protect(mach_task_self(), address,
+        (vm_size_t)VOID_GUEST_SPAN, FALSE, VM_PROT_NONE);
+    if (kr != KERN_SUCCESS) {
+        void_log("[void] guest window protection failed: mach=%d", (int)kr);
+        vm_deallocate(mach_task_self(), address, (vm_size_t)VOID_GUEST_SPAN);
+        return 0;
+    }
+#else
     mach_vm_address_t address = (mach_vm_address_t)(uintptr_t)want;
     kern_return_t kr = mach_vm_allocate(mach_task_self(), &address,
         (mach_vm_size_t)VOID_GUEST_SPAN, VM_FLAGS_FIXED);
@@ -78,7 +89,7 @@ new_reserve = """    void *want = (void *)(uintptr_t)VOID_GUEST_BASE;
         mach_vm_deallocate(mach_task_self(), address, (mach_vm_size_t)VOID_GUEST_SPAN);
         return 0;
     }
-    got = (void *)(uintptr_t)address;
+#endif
 #else
     got = mmap(want, VOID_GUEST_SPAN, PROT_NONE,
         MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
