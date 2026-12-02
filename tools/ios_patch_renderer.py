@@ -339,7 +339,7 @@ static void run_buffer_destroy(void *args)
     free(b);
 }
 #else
-""" + original_destroy + "#endif\\n\\n"
+""" + original_destroy + "#endif\n\n"
     resource = resource[:destroy_a] + ios_destroy + resource[destroy_b:]
 
     upload_start = "static void run_buffer_upload(void *args)"
