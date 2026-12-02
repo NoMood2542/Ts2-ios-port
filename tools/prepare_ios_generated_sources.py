@@ -130,7 +130,7 @@ def main() -> int:
     included = 0
     with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=1) as archive:
         for relative in ("generated/sims2-x86", "generated/ijl15-x86", "generated/dispatch",
-                         "build/ios-generated/patched"):
+                         "build/ios-generated/dispatch", "build/ios-generated/patched"):
             included += add_tree(archive, ROOT, relative)
         archive.write(manifest_path, manifest_path.relative_to(ROOT).as_posix())
 
