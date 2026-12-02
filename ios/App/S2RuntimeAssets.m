@@ -51,7 +51,7 @@ static BOOL S2RuntimePathExists(NSURL *root, NSString *relative, BOOL directory)
     }
     BOOL isDirectory = NO;
     if (![[NSFileManager defaultManager] fileExistsAtPath:url.path isDirectory:&isDirectory]) return NO;
-    return !directory || isDirectory;
+    return directory ? isDirectory : !isDirectory;
 }
 
 static BOOL S2RuntimeIsValid(NSURL *root)
@@ -93,13 +93,6 @@ static BOOL S2RuntimeRemove(NSURL *url, NSError **error)
         return nil;
     }
 
-    NSString *actual = S2RuntimeSHA256(archiveURL, error);
-    if (!actual) return nil;
-    if (![actual isEqualToString:expected]) {
-        if (error) *error = S2RuntimeError(5, @"The bundled runtime.zip does not match runtime.version.");
-        return nil;
-    }
-
     NSFileManager *fm = NSFileManager.defaultManager;
     NSURL *applicationSupport = [fm URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
     NSURL *support = [applicationSupport URLByAppendingPathComponent:@"TheSims2" isDirectory:YES];
@@ -110,8 +103,18 @@ static BOOL S2RuntimeRemove(NSURL *url, NSError **error)
     NSURL *ready = [target URLByAppendingPathComponent:@".ready"];
     NSString *installedVersion = [NSString stringWithContentsOfURL:ready
         encoding:NSASCIIStringEncoding error:nil];
+    /* Avoid hashing the bundled archive on every launch. The version marker
+       and required installed files are enough once the immutable bundle was
+       verified during its first installation. */
     if ([installedVersion isEqualToString:expected] && S2RuntimeIsValid(target))
         return target;
+
+    NSString *actual = S2RuntimeSHA256(archiveURL, error);
+    if (!actual) return nil;
+    if (![actual isEqualToString:expected]) {
+        if (error) *error = S2RuntimeError(5, @"The bundled runtime.zip does not match runtime.version.");
+        return nil;
+    }
 
     NSURL *staging = [support URLByAppendingPathComponent:@"Runtime.importing" isDirectory:YES];
     NSURL *backup = [support URLByAppendingPathComponent:@"Runtime.previous" isDirectory:YES];
