@@ -808,7 +808,7 @@ special_replacements = [
     ('write = lambda v: f"MEM32({addr}) = {v}"',
      'write = lambda v: f"void_guest_store({addr}, (uint32_t)({v}), 4u, 0x{insn.address:08X}u)"'),
     ('lines.append(f"if (MEM32(esp) != RECOMP_RETADDR) {{ uint32_t _rt = MEM32(esp); esp += 4;"',
-     'lines.append(f"{{ uint32_t _spv = (uint32_t)void_guest_load(esp, 4u, 0x{insn.address:08X}u); if (_spv != RECOMP_RETADDR) {{ uint32_t _rt = _spv; esp += 4;"'),
+     'lines.append(f"if ((uint32_t)void_guest_load(esp, 4u, 0x{insn.address:08X}u) != RECOMP_RETADDR) {{ uint32_t _rt = (uint32_t)void_guest_load(esp, 4u, 0x{insn.address:08X}u); esp += 4;"'),
     ('lines.append(f"SET_LO8(eax, MEM8(ebx + LO8(eax))); {comment}")',
      'lines.append(f"SET_LO8(eax, (uint8_t)void_guest_load(ebx + LO8(eax), 1u, 0x{insn.address:08X}u)); {comment}")'),
     ('lines.append(f"recomp_set_seg({DOS_SEG_IDX[seg]}, MEM16({addr} + 4)); "',
