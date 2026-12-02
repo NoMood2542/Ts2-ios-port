@@ -188,3 +188,11 @@ The following guarded transformations are now committed to the port workspace. T
 - **Build gate:** Codemagic syntax-check now includes both `S2NativeTouchBridge.m` and `S2TouchOverlay.m` with `-Wall -Wextra -Werror`. This is configured but not yet verified by a run.
 - **Not yet APK-equivalent:** target picker, long press, held capture, Build/Buy object placement/rotation/height/fill, catalog drag/fling, floor/time/chooser gestures, text input, three-finger chords, gamepad/stylus and full HUD overlay.
 - **Not verified:** no Codemagic compile result, full engine link, iPhone install, or gameplay test has been recorded. The 16 KiB host / 4 KiB guest memory-protection blocker remains open.
+
+## Native world-target picker progress — 2 December 2026
+
+- **Source audited:** exact Android `TouchLayer` → `GameActivity.nativeTouchTargets` / `nativeTouchConfirmTarget` → `WorldTargetMenu` flow and C ABI in the pinned upstream source.
+- **Committed in iOS branch:** native bridge wrappers for world target discovery/confirmation; UIKit multi-target menu with scrollable choices and connector lines; direct-confirm fast path for one target; stale-origin validation; original default radius (16); no blind click when native target discovery returns no candidates.
+- **Not yet verified:** no Apple SDK compile, Codemagic run, or on-device target-selection test. The menu and bridge are source-implemented only.
+- **Still missing:** configurable target radius, long press, held-button capture, Build/Buy preview/placement/rotation/height/fill, catalog drag/fling, floor/time/chooser gestures, native text editing and remaining APK overlay controls.
+
