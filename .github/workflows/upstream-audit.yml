@@ -2,6 +2,9 @@ name: Upstream source audit
 # Rebuild the iOS launcher and verify the UIKit importer after XcodeGen path correction.
 
 on:
+  push:
+    branches:
+      - work/ios-renderer-link-audit
   workflow_dispatch:
     inputs:
       generate_private_source:
