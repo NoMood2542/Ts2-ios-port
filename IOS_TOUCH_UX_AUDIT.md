@@ -160,3 +160,14 @@ Do not substitute the PC mouse/keyboard UX for this APK-derived touch behavior. 
 - Added the overlay source to the XcodeGen target and extended the Codemagic iOS SDK syntax gate to compile it with warnings treated as errors.
 
 **Explicit parity gaps:** this is an initial controller, not a full port of the 928-line Android `TouchLayer`. Native world-target selection/menu, 450 ms long-press actions, held-button capture, object preview/placement/rotation/height/fill, catalog drag and inertia, chooser/time/floor gestures, three-finger chords, text editing, gamepad/stylus paths, accessibility, haptics and Android overlay controls are not implemented here. World taps currently use the native-picked point and mouse click path; the APK's native multi-target confirmation flow still needs to be ported. No iOS compile or device interaction test has been observed yet.
+
+## Native world-target selection checkpoint — 2 December 2026
+
+- Located and inspected the exact pinned Android implementation in `TouchLayer.java`, `GameActivity.java`, and `WorldTargetMenu.java`, plus the authoritative C declarations and JNI conversion in `android/host/sims2_settings.h` and `android/host/android_main.c`.
+- Added `s2i_touch_world_targets()` and `s2i_touch_world_confirm()` to the iOS native bridge. Target discovery uses the shared Android-compatible view-to-game transform, heap-allocates the native `s2_world_targets` result (1089-entry upper bound), copies the original logical coordinates, anchors, keys and UTF-8 names, and rejects stale layout epochs.
+- Added `S2WorldTargetMenu`, a UIKit overlay with target labels, anchor connector lines, a scrollable list, cancel-on-background-tap, safe horizontal margins for the iPhone landscape notch/home-indicator regions, and the same ordering rule as Android (ground last, then anchor Y/X).
+- Connected Live-mode world taps to native target discovery. Zero results do not fall through to a blind click; one result confirms directly; multiple results open the picker. Selection revalidates the captured context/tool/game-size/layout epoch, calls native confirmation with the selected logical point/key, then warps and clicks at the confirmed target.
+- The default search radius is 16, matching `GamePreferences.DEFAULT_TARGET_RADIUS`; the native supported maximum remains 48. User-configurable radius preferences are not yet ported.
+
+**Status:** implementation committed to the experimental branch. No Xcode/Codemagic compile or runtime interaction test has yet verified this code. This is not full Android touch parity; long press, held capture, Build/Buy placement, object controls, catalog fling, floor/time/chooser controls and text editing remain outstanding.
+
