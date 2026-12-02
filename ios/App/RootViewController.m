@@ -231,9 +231,17 @@ static NSURL *S2ApplicationSupportDirectory(void)
         BOOL isDirectory = NO;
         [fm fileExistsAtPath:source.path isDirectory:&isDirectory];
         if (isDirectory) {
-            if (![self verifyGameAtRoot:source showErrors:YES]) return;
-            if (![fm copyItemAtURL:source toURL:staging error:&error]) {
-                [self showMessage:@"Import failed" message:error.localizedDescription ?: @"The selected folder could not be copied."];
+            /* Folder providers often expose a wrapper directory (for example,
+               "The Sims 2 Legacy Collection") rather than the game root itself.
+               Match the Android launcher's folder discovery before copying. */
+            NSURL *foundRoot = [self findGameRootUnder:source];
+            if (!foundRoot) {
+                [self showMessage:@"Game data not recognized"
+                    message:@"The selected folder must contain Base/TSData/, EP9/TSData/, and EP9/TSData/Res/Config/globalProps.xml, either directly or inside one enclosing folder."];
+                return;
+            }
+            if (![fm copyItemAtURL:foundRoot toURL:staging error:&error]) {
+                [self showMessage:@"Import failed" message:error.localizedDescription ?: @"The selected game folder could not be copied."];
                 return;
             }
         } else {
