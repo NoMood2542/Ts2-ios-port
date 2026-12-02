@@ -112,6 +112,17 @@ Target first: iPhone 12, landscape, 6.1-inch display, 4 GB RAM.
 - Keep controls reachable with thumbs in landscape; do not place essential controls under the notch or home indicator.
 - Preserve the original game's HUD proportions; do not arbitrarily enlarge or redesign it.
 
+## iOS implementation checkpoint — 2 December 2026
+
+The initial coordinate foundation has now been added:
+
+- `ios/renderer/game_coordinates.h` implements the same uniform-scale and centered-letterbox transform as Android `GameActivity.view_to_game()`.
+- `ios/probes/game_coordinates_probe.c` exercises portrait/landscape center mapping, letterbox rejection and invalid input cases.
+- `S2MetalView` uses that transform for mouse warp/movement and no longer turns the second finger into a right mouse button.
+- The primary mouse button is released on cancellation or touch end even if the finger leaves the rendered viewport.
+
+This does **not** implement the audited touch UX. The current iOS view remains a minimal single-pointer adapter. The next implementation milestone is a transparent UIKit overlay and stateful controller, followed by direct C wrappers for the Android native touch API contract. Do not count tap selection, long-press, pinch/camera, world-target selection, catalog fling, Build/Buy controls, native text editing or floor/time controls as implemented until each is ported and tested.
+
 ## Verification gate
 
 The touch/UI port is **not implemented or verified yet**. It is a required gameplay milestone, not optional polish.
