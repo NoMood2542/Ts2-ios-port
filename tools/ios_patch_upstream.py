@@ -435,6 +435,23 @@ if extender.count(old) != 1:
 extender_path.write_text(extender.replace(old, new, 1), encoding="utf-8", newline="\n")
 changes.append("Disable TS2 Extender's optional Linux CPU-affinity pinning on Apple")
 
+# The testingCheats boolProp sampler is platform-neutral guest work. The
+# pinned upstream calls it only on Android; enable the same sampler on iOS.
+touch_path = root / "android/host/sims2_touch.c"
+touch = touch_path.read_text(encoding="utf-8")
+old_testing = """#ifdef __ANDROID__
+    if (s2_touch_context() & (S2_TOUCH_TOWN | S2_TOUCH_LIVE | S2_TOUCH_BUY | S2_TOUCH_BUILD))
+        s2_cheats_sample_testing();
+#endif"""
+new_testing = """if (s2_touch_context() & (S2_TOUCH_TOWN | S2_TOUCH_LIVE | S2_TOUCH_BUY | S2_TOUCH_BUILD))
+        s2_cheats_sample_testing();"""
+if old_testing in touch:
+    touch = touch.replace(old_testing, new_testing, 1)
+    touch_path.write_text(touch, encoding="utf-8", newline="\\n")
+    changes.append("Run the original testingCheats guest boolProp sampler on iOS gameplay contexts as well as Android")
+elif "s2_cheats_sample_testing();" not in touch:
+    raise SystemExit("sims2_touch.c: expected testing-cheats sampler call not found")
+
 # Platform-neutral cheat catalog ABI for UIKit. Keep JNI wrappers below intact.
 cheat_path = root / "android/host/sims2_cheats.c"
 cheat = cheat_path.read_text(encoding="utf-8")
