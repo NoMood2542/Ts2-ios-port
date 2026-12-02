@@ -77,6 +77,25 @@ jobs:
           set -euo pipefail
           python3 tools/ios_source_inventory.py
 
+      - name: Derive iOS source manifest from upstream build rules
+        run: |
+          set -euo pipefail
+          python3 tools/ios_source_manifest.py
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          manifest = json.loads(Path("ios-source-manifest.json").read_text())
+          assert manifest["upstream_commit"] == "3bebe11e1067af564a3e43e3b943a6a8ed82413b"
+          assert manifest["counts"]["exclude"] >= 1
+          assert any(
+              row["path"] == "android/host/android_main.c"
+              and row["classification"] == "exclude"
+              for row in manifest["entries"]
+          )
+          print("PASS: source manifest pinned, Android lifecycle explicitly excluded")
+          print("SOURCE_CLASSIFICATION_COUNTS=" + json.dumps(manifest["counts"], sort_keys=True))
+          PY
+
       - name: Compile iOS 16 ARM64 platform API probes
         run: |
           set -euo pipefail
@@ -181,6 +200,7 @@ jobs:
             upstream/requirements.txt
             upstream/port.example.json
             ios-source-inventory.json
+            ios-source-manifest.json
             ios-memory-patch-report.json
           if-no-files-found: warn
           retention-days: 14
