@@ -227,9 +227,13 @@ def main() -> int:
                 relative = Path(row["object"]).relative_to(prefix)
             except ValueError:
                 relative = Path(row["object"]).name
-            candidate = args.renderer_artifact_root / relative
-            if candidate.is_file():
-                return candidate
+            candidates = (
+                args.renderer_artifact_root / Path(row["object"]),
+                args.renderer_artifact_root / relative,
+            )
+            for candidate in candidates:
+                if candidate.is_file():
+                    return candidate
         raise SystemExit(f"reported object is missing: {recorded}")
 
     project_objects = [
