@@ -9,7 +9,7 @@ static const unsigned S2TouchOptions=2u, S2TouchCAS=4u, S2TouchLoading=16u,
 static const unsigned S2TouchBlockers=1u|S2TouchOptions|8u|S2TouchLoading|S2TouchLotInfo;
 static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHoldButton=65536u;
 
-@interface S2TouchOverlay ()
+@interface S2TouchOverlay () <UITextFieldDelegate>
 @property (nonatomic,strong) UITouch *primary;
 @property (nonatomic,strong) UITouch *secondary;
 @property (nonatomic,assign) CGPoint downPoint,lastPoint,pickedPoint,pairCenter;
@@ -258,7 +258,7 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
     unsigned count=0;if(!s2i_touch_cheats_rows(serial,&count)||count>8192)return @[];
     NSMutableArray *rows=[NSMutableArray arrayWithCapacity:count+1];BOOL hasTesting=NO;
     for(unsigned i=0;i<count;i++){
-        char buffer[4608]={0};if(!s2i_touch_cheats_row(serial,i,buffer,sizeof(buffer)))continue;
+        char buffer[13000]={0};if(!s2i_touch_cheats_row(serial,i,buffer,sizeof(buffer)))continue;
         NSString *line=[[NSString alloc]initWithUTF8String:buffer];if(!line.length)continue;
         NSRange tab=[line rangeOfString:@"\t"];
         NSString *name=tab.location==NSNotFound?line:[line substringToIndex:tab.location];
@@ -308,7 +308,7 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
       [stack.leadingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.leadingAnchor],[stack.trailingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.trailingAnchor],
       [stack.widthAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.widthAnchor]
     ]];
-    self.cheatPanel=shade;self.cheatScroll=scroll;self.cheatStack=stack;
+    self.cheatPanel=shade;self.cheatScroll=scroll;self.cheatStack=stack;self.accessibilityElementsHidden=NO;
 }
 - (void)showCheatGroups {
     if(![self cheatMenuStillValid]){[self closeCheats];return;}
@@ -397,7 +397,7 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
     if(!self.cheatPanel)return;
     if(self.cheatSerial)s2i_touch_cheats_cancel();
     self.cheatSerial=0;self.cheatCatalogRequest=NO;[self.cheatEntry resignFirstResponder];
-    [self.cheatPanel removeFromSuperview];self.cheatPanel=nil;self.cheatStack=nil;self.cheatScroll=nil;self.cheatEntry=nil;self.cheatHelp=nil;
+    [self.cheatPanel removeFromSuperview];self.accessibilityElementsHidden=YES;self.cheatPanel=nil;self.cheatStack=nil;self.cheatScroll=nil;self.cheatEntry=nil;self.cheatHelp=nil;
     UIAccessibilityPostNotification(UIAccessibilityScreenChangedNotification,self);
     [self refreshObjectControls];
 }
