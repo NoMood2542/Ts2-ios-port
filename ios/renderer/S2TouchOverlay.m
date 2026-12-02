@@ -25,7 +25,8 @@ static const unsigned S2TouchBlockers=1u|S2TouchOptions|8u|S2TouchLoading|S2Touc
 }
 - (BOOL)isNavigationContext:(unsigned)c tool:(uint64_t)t {
     if(c&(S2TouchBlockers|S2TouchTextFocus))return NO;
-    if(c&(S2TouchTown|S2TouchCAS))return YES;
+    if(c&S2TouchCAS)return YES;
+    if(c&S2TouchTown)return t!=7;
     return t==1||((c&S2TouchLive)&&t==0);
 }
 - (BOOL)originStillValid {
@@ -112,10 +113,19 @@ static const unsigned S2TouchBlockers=1u|S2TouchOptions|8u|S2TouchLoading|S2Touc
 }
 - (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     (void)event;
-    if(self.secondary&&[touches containsObject:self.secondary]){
-        self.secondary=nil;[self endCameraContact];if(self.primary)self.lastPoint=[self.primary locationInView:self];return;
+    BOOL primaryEnded=self.primary&&[touches containsObject:self.primary];
+    BOOL secondaryEnded=self.secondary&&[touches containsObject:self.secondary];
+    if(primaryEnded&&self.secondary&&!secondaryEnded){
+        self.primary=self.secondary;self.secondary=nil;
+        self.downPoint=self.lastPoint=[self.primary locationInView:self];
+        self.moved=YES;self.multi=YES;
+        return;
     }
-    if(self.primary&&[touches containsObject:self.primary]){
+    if(secondaryEnded){
+        self.secondary=nil;
+        if(self.primary){self.lastPoint=[self.primary locationInView:self];return;}
+    }
+    if(primaryEnded){
         [self finishTap];[self endCameraContact];s2i_touch_mouse_button(0,0);
         self.primary=nil;self.validOrigin=NO;self.multi=NO;
     }
