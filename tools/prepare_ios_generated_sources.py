@@ -16,6 +16,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PINNED_UPSTREAM = "3bebe11e1067af564a3e43e3b943a6a8ed82413b"
+EXPECTED_IMAGES = {
+    "sims2": ("Sims2EP9.exe", "7b65c2e8cb3100368d3e10db422768d99ef07169a7cee3aa30e6908aefd0ea88"),
+    "ijl15": ("ijl15.dll", "41d37bfb0a39017497e0aa373dc01f71ac9c5046c75f7cd269bee52112a5f3a1"),
+}
 
 
 def sha256(path: Path) -> str:
@@ -66,15 +70,23 @@ def main() -> int:
             "use the pinned revision or explicitly allow another revision"
         )
 
-    for module in ("sims2", "ijl15"):
+    module_reports = {}
+    for module, (expected_name, expected_hash) in EXPECTED_IMAGES.items():
         report_path = ROOT / f"generated/{module}-x86/report.json"
         if not report_path.is_file():
             raise SystemExit(f"missing {report_path}; run tools/lift_sims2.py first")
         report = json.loads(report_path.read_text(encoding="utf-8"))
         if report.get("status") != "GENERATED":
             raise SystemExit(f"{module}: report is not marked GENERATED")
-        if not report.get("sha256"):
-            raise SystemExit(f"{module}: missing source-image SHA-256")
+        if report.get("module") != expected_name or report.get("sha256") != expected_hash:
+            raise SystemExit(f"{module}: generated output does not match the pinned {expected_name} image hash")
+        if not isinstance(report.get("sources"), list) or not report["sources"]:
+            raise SystemExit(f"{module}: report has no generated C source list")
+        for relative in report["sources"]:
+            source_path = report_path.parent / relative
+            if not source_path.is_file():
+                raise SystemExit(f"{module}: generated source is missing: {source_path}")
+        module_reports[module] = report
 
     sys.path.insert(0, str(ROOT / "tools"))
     import build_android
@@ -100,6 +112,7 @@ def main() -> int:
             "source": source.relative_to(ROOT).as_posix(),
             "compiled_source": staged.relative_to(ROOT).as_posix(),
             "bytes": staged.stat().st_size,
+            "source_sha256": sha256(source),
             "sha256": sha256(staged),
             "extra_flags": list(extra_flags),
         })
@@ -112,10 +125,8 @@ def main() -> int:
         "target_intent": "arm64-apple-ios16.0",
         "generated_modules": ["sims2", "ijl15"],
         "module_reports": {
-            module: json.loads(
-                (ROOT / f"generated/{module}-x86/report.json").read_text(encoding="utf-8")
-            )
-            for module in ("sims2", "ijl15")
+            module: module_reports[module]
+            for module in EXPECTED_IMAGES
         },
         "source_count": len(records),
         "sources": records,
