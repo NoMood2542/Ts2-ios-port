@@ -729,6 +729,21 @@ changes.append("Route custom computed-RET stack reads and sequential REP-MOVS el
 # PC parameter, so diagnostics use PC=0 until stack lowering is instruction-aware.
 runtime_types_path = root / "android/runtime/recomp_types.h"
 runtime_types = runtime_types_path.read_text(encoding="utf-8")
+guest_base_anchor = """#ifndef VOID_GUEST_BASE
+#define VOID_GUEST_BASE 0x2000000000ull
+#endif"""
+guest_base_replacement = """#ifndef VOID_GUEST_BASE
+#if defined(VOID_IOS_APP)
+/* 32 GiB: below the iOS arm64 user VM ceiling, with room for the 4 GiB span. */
+#define VOID_GUEST_BASE 0x0000000800000000ull
+#else
+#define VOID_GUEST_BASE 0x2000000000ull
+#endif
+#endif"""
+if runtime_types.count(guest_base_anchor) != 1:
+    raise SystemExit("recomp_types.h: expected one default ARM64 guest base")
+runtime_types = runtime_types.replace(guest_base_anchor, guest_base_replacement, 1)
+changes.append("Use an iOS-specific 32 GiB guest window base within the iOS arm64 VM range")
 proto_anchor = """#include <stdint.h>"""
 proto_addition = """#include <stdint.h>
 /* iOS checked guest accessors: declarations must precede every inline helper. */
