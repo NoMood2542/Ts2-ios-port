@@ -38,6 +38,20 @@ int s2i_touch_fling(float x, float y, float view_width, float view_height,
 int s2i_touch_ui_pick(float x, float y, float diameter,
                       float view_width, float view_height,
                       int *kind, float *picked_x, float *picked_y);
+/* Build/Buy object lifecycle. All coordinates are normalized to the Metal view. */
+int s2i_touch_object_preview(uint64_t tool);
+int s2i_touch_catalog_info(float x, float y, float view_width, float view_height,
+                           unsigned context, uint64_t game_size, unsigned epoch);
+int s2i_touch_clear_catalog(void);
+int s2i_touch_object_height_capable(uint64_t tool);
+uint64_t s2i_touch_rotate_object(float x, float y, uint64_t tool, unsigned context,
+                                 uint64_t game_size, unsigned epoch, int direction);
+uint64_t s2i_touch_rotate_object_status(unsigned serial);
+uint64_t s2i_touch_height_object(float x, float y, uint64_t tool, unsigned context,
+                                 uint64_t game_size, unsigned epoch, int direction);
+uint64_t s2i_touch_fill_room(float x, float y, uint64_t tool, unsigned context,
+                             uint64_t game_size, unsigned epoch);
+uint64_t s2i_touch_fill_room_status(unsigned serial);
 #ifdef __cplusplus
 }
 #endif
