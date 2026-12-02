@@ -1,0 +1,81 @@
+# Guest memory access audit — pinned 4 KiB guest pages on Darwin hosts
+
+**Upstream pin:** `phys-winner/pc_decomp_ts2@3bebe11e1067af564a3e43e3b943a6a8ed82413b`  
+**Lifter dependency:** `sp00nznet/pcrecomp@904ac3129d0c9d05efbeec19a1dce6abbe7f5d26`  
+**Scope:** static source/emitter audit only. No generated proprietary game C, Apple SDK build, device run, or checked-access implementation is included.
+
+## 1. Corrected understanding of the existing VM
+
+The upstream VM already tracks each 4 KiB guest page independently in `page_state[]` and `page_protect[]`. It discovers the host page size at runtime with `sysconf(_SC_PAGESIZE)`, supports host pages from 4 KiB through 64 KiB in the flat guest-window configuration, and groups `mprotect` operations at host-page granularity.
+
+For a host page containing several guest pages, `host_page_protection()` ORs the host permissions needed by committed siblings. The source explicitly documents the consequence: guest metadata remains exact, but hardware faults cannot enforce mixed subpage protections. This is not a missing page-size probe or an absent 16 KiB reservation strategy; it is a gap between exact guest metadata and coarse host PTE permissions.
+
+The segmented guest map separately rejects any host page size other than 4 KiB. The ordinary ARM64 flat 4 GiB guest window is the relevant configuration for this iOS port. The runtime logs the actual page size; this audit does **not** claim that an iPhone 12 device run has measured it.
+
+## 2. Actual main Legacy Collection lifting path
+
+`tools/lift_sims2.py` imports `tools/liftlib.py`. The latter prepares the pinned pcrecomp submodule, imports `tools.lift.lift32.Lifter`, and wraps it with `CheckedLifter`. It also imports the project's `tools/sse_ext.py` instruction extensions. The CPU-state translator `lift32_cpu.py` is a separate pcrecomp path and is not imported by the main `lift_sims2.py` pipeline; do not confuse its `rd8/wr8` API with the Legacy generated-code ABI.
+
+## 3. Memory-access emitter inventory
+
+| Emitter family | Current emitted access | Width / shape | Required checked operation |
+|---|---|---|---|
+| Generic x86 memory operands | `_fmt_mem_read/_fmt_mem_write` in pcrecomp `lift32.py` | 1, 2, 4, 8 bytes; fallback currently emits 4 bytes | checked read/write of exact decoded width; reject unsupported widths instead of silently falling back |
+| MMX memory operands | `_mm_read/_mm_write` | 8 bytes | checked 64-bit read/write |
+| Stack/control-flow helpers | direct `MEM32(esp)`, `PUSH32/POP32`, return and indirect-call targets | 4 bytes | checked stack and indirect-target loads/stores |
+| REP MOVS | `memmove(ADDR(...), ADDR(...), byte_count)` for repeated form; scalar `MEM*` for non-repeated | variable length, overlap-sensitive, DF forward/backward | checked bulk move with source-read and destination-write validation, overlap semantics, bounds/overflow handling |
+| REP STOS | `memset`, `MEMSET16`, `MEMSET32`; scalar `MEM*` otherwise | variable length | checked bulk fill with destination-write validation |
+| REP LODS | `MEM8/16/32` in loop | 1/2/4 bytes per iteration | checked repeated reads; stop at first guest fault with correct partial progress |
+| CMPS / SCAS | `MEM8/16/32` in loop | 1/2/4 bytes per iteration | checked repeated reads; preserve flags, pointer and count semantics on fault |
+| SSE/SSE2 generic | `MEM32/64`, `xmm_ld/xmm_st` | 4, 8, 16 bytes | checked scalar and 128-bit reads/writes |
+| Project SSE extensions | `tools/sse_ext.py`: `MEM16/32/64`, `xmm_ld`, direct `memcpy(ADDR(...))`, direct `memset(ADDR(...), 28)` | 2/4/8/16/28 bytes | checked scalar, vector and x87-environment accesses |
+| x87 loads/stores | pcrecomp `lift32.py`: `MEM*`, direct float/double pointer casts, `fp_ld80/fp_st80` | 2/4/8/10 bytes | checked 16/32/64-bit and 80-bit accesses |
+| x87 integer conversion | `MEM16/32/64` | 2/4/8 bytes | checked writes |
+| Runtime vector helpers | `recomp_types.h`: `xmm_ld/xmm_st` use raw `memcpy(ADDR(a), ...)` | 16 bytes | replace with checked guest vector helpers |
+| Runtime x87 helpers | `fp_ld80/fp_st80` receive guest pointers from generated code | 10 bytes | route through checked guest read/write helpers |
+| Special instruction extensions | `tools/liftlib.py` REP MOVS override, `tools/sse_ext.py` custom emitters | mixed | audit each custom emitter independently; generic formatter changes do not cover them |
+
+### Confirmed bypasses that a generic MEM macro change would miss
+
+- Repeated MOVS uses host `memmove` directly. The source and destination are guest virtual addresses translated by `ADDR`, but the host bulk operation bypasses per-guest-page checks.
+- Repeated STOS uses host `memset` or custom fill helpers directly.
+- x87 64-bit and 80-bit forms use raw pointer casts / `fp_ld80` / `fp_st80`.
+- 128-bit SSE paths use `xmm_ld/xmm_st`, implemented with raw `memcpy`.
+- `fldenv/fnstenv` extension clears 28 bytes through raw `memset`, then writes fields.
+- The project's own REP MOVS override in `tools/liftlib.py` is independent of the vendor's generic operand formatter and must be changed too.
+
+## 4. Required runtime API shape
+
+Do not preserve an unchecked C lvalue interface as the final abstraction. Introduce explicit guest operations with access direction and byte length, conceptually:
+
+- `guest_read(addr, dst, length)`
+- `guest_write(addr, src, length)`
+- typed read/write helpers for 8/16/32/64-bit values and floating-point bit patterns
+- `guest_move(dst, src, length)` with overlap semantics
+- `guest_fill(dst, byte_value, length)` and typed repeated stores
+- `guest_read80/guest_write80` for x87 extended values
+- `guest_read128/guest_write128` for SSE vectors
+
+These operations must validate the complete guest range against per-page state and access rights, including integer overflow, guest address wrap, unaligned accesses and operations crossing one or more 4 KiB boundaries. They must preserve x86 partial-progress semantics for REP instructions and report a guest access violation through the emulator's guest exception path, not a host process crash.
+
+The current `MEM*` macros are lvalues, so changing them to function calls requires updating generated write sites and read-modify-write emitters. Do not attempt a blind textual macro replacement. Any helper that returns a raw pointer after checking is only an interim approach: its validity can race with concurrent `VirtualProtect`/decommit unless the VM access and protection-update synchronization contract is designed explicitly.
+
+## 5. Test matrix before enabling the implementation
+
+1. Each width 1/2/4/8/10/16/28 bytes, aligned and unaligned.
+2. Reads and writes fully within one 4 KiB page.
+3. Accesses crossing 4 KiB and 16 KiB boundaries.
+4. Mixed sibling-page permissions inside one 16 KiB host page: RO + RW, NOACCESS + RW, committed + reserved, guard + ordinary.
+5. Address overflow / wrap at the 32-bit guest address boundary.
+6. REP MOVS overlap in both directions; REP STOS; REP LODS; CMPS/SCAS stop conditions and partial progress.
+7. x87 80-bit and environment images; SSE 128-bit memory operands; MMX 64-bit operands.
+8. Concurrent guest access while another thread changes protection or decommits pages.
+9. Guard-page first-access semantics and guest exception dispatch.
+10. Performance benchmark against the current direct-pointer baseline on representative game startup, neighborhood load, and live simulation workloads.
+
+## 6. Status and decision
+
+- The 16 KiB issue is a **real exact-protection limitation**, not proof that every guest access crashes. The current host PTE policy deliberately grants the union of sibling permissions, while the metadata remains exact.
+- Correctness-first direction remains explicit checked access operations generated for every family above.
+- No partial patch has been applied. A generic scalar-only rewrite would leave REP, x87, SSE, and vector helpers bypassing checks and would provide false confidence.
+- This inventory is source-verified at the pinned upstream and submodule commits. Generated-code coverage and runtime behavior remain unverified until original game files are supplied locally by the user and the CI build can generate the private report; no game files are required in this public repository.
