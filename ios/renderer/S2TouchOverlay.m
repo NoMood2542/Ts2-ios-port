@@ -17,7 +17,7 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
 @property (nonatomic,assign) NSInteger hitKind;
 @property (nonatomic,assign) unsigned originContext;
 @property (nonatomic,assign) uint64_t originTool,originSize,originEpoch;
-@property (nonatomic,assign) BOOL moved,multi,cameraActive,validOrigin,pairGestureActive,singleCameraContinuation;
+@property (nonatomic,assign) BOOL moved,multi,cameraActive,validOrigin,pairGestureActive,singleCameraContinuation,heldButton;
 @property (nonatomic,strong) S2WorldTargetMenu *targetMenu;
 @property (nonatomic,strong) dispatch_block_t longPressTask;
 @property (nonatomic,assign) BOOL longPressed,heldPress;
