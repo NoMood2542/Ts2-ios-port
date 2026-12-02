@@ -147,6 +147,63 @@ int s2i_touch_world_confirm(int x, int y, uint64_t key)
     return s2_touch_world_confirm(x, y, key);
 }
 
+int s2i_touch_object_preview(uint64_t tool)
+{
+    return tool != 0 && s2_touch_object_preview(tool);
+}
+int s2i_touch_catalog_info(float x, float y, float vw, float vh,
+                           unsigned context, uint64_t size, unsigned epoch)
+{
+    int gx, gy;
+    if (!s2i_point(x, y, vw, vh, &gx, &gy) ||
+        epoch != s2_touch_layout_epoch() || size != s2i_touch_game_size() ||
+        context != s2_touch_context()) return 0;
+    return s2_touch_catalog_info(gx, gy, context, size, epoch);
+}
+int s2i_touch_clear_catalog(void)
+{
+    return s2_catalog_clear_request() != 0;
+}
+int s2i_touch_object_height_capable(uint64_t tool)
+{
+    return tool != 0 && s2_touch_object_height_capable(tool);
+}
+uint64_t s2i_touch_rotate_object(float x, float y, uint64_t tool, unsigned context,
+                                uint64_t size, unsigned epoch, int direction)
+{
+    int gx, gy;
+    if (!s2i_point(x, y, 1.0f, 1.0f, &gx, &gy) ||
+        epoch != s2_touch_layout_epoch() || size != s2i_touch_game_size() ||
+        context != s2_touch_context()) return 0;
+    return s2_touch_rotate_object(gx, gy, tool, context, size, epoch, direction);
+}
+uint64_t s2i_touch_rotate_object_status(unsigned serial)
+{
+    return s2_touch_rotate_object_status(serial);
+}
+uint64_t s2i_touch_height_object(float x, float y, uint64_t tool, unsigned context,
+                                 uint64_t size, unsigned epoch, int direction)
+{
+    int gx, gy;
+    if (!s2i_point(x, y, 1.0f, 1.0f, &gx, &gy) ||
+        epoch != s2_touch_layout_epoch() || size != s2i_touch_game_size() ||
+        context != s2_touch_context()) return 0;
+    return s2_touch_height_object(gx, gy, tool, context, size, epoch, direction);
+}
+uint64_t s2i_touch_fill_room(float x, float y, uint64_t tool, unsigned context,
+                             uint64_t size, unsigned epoch)
+{
+    int gx, gy;
+    if (!s2i_point(x, y, 1.0f, 1.0f, &gx, &gy) ||
+        epoch != s2_touch_layout_epoch() || size != s2i_touch_game_size() ||
+        context != s2_touch_context()) return 0;
+    return s2_touch_fill_room(gx, gy, tool, context, size, epoch);
+}
+uint64_t s2i_touch_fill_room_status(unsigned serial)
+{
+    return s2_touch_fill_room_status(serial);
+}
+
 int s2i_touch_ui_pick(float x, float y, float diameter, float vw, float vh,
                       int *kind, float *picked_x, float *picked_y)
 {
