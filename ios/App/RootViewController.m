@@ -216,20 +216,27 @@ static NSURL *S2ApplicationSupportDirectory(void)
             self.statusLabel.text = [NSString stringWithFormat:@"Could not preserve the unverified game folder: %@", recoveryError.localizedDescription ?: @"unknown file error"];
         }
     } else {
-        /* Never delete an existing unverified Game tree: it may contain user data worth recovering. */
-        NSURL *candidate = [fm fileExistsAtPath:root.path] ? nil :
-            ([self verifyGameAtRoot:staging showErrors:NO] ? staging :
-             ([self verifyGameAtRoot:normalized showErrors:NO] ? normalized : nil));
+        /* A verified staging tree may be recovered, but never delete an existing unverified Game tree. */
+        NSURL *candidate = [self verifyGameAtRoot:staging showErrors:NO] ? staging :
+                           ([self verifyGameAtRoot:normalized showErrors:NO] ? normalized : nil);
         if (candidate) {
             NSError *recoveryError = nil;
-            if ([fm moveItemAtURL:candidate toURL:root error:&recoveryError]) {
-                [fm removeItemAtURL:staging error:nil];
-                [fm removeItemAtURL:normalized error:nil];
-                self.statusLabel.text = @"Recovered a complete, verified game import after an interrupted installation.";
+            NSURL *quarantined = [self quarantineUnverifiedGameAtURL:root parent:parent error:&recoveryError];
+            if (![fm fileExistsAtPath:root.path] || quarantined) {
+                if ([fm moveItemAtURL:candidate toURL:root error:&recoveryError]) {
+                    [fm removeItemAtURL:staging error:nil];
+                    [fm removeItemAtURL:normalized error:nil];
+                    self.statusLabel.text = quarantined
+                        ? @"Recovered a complete import. The previous unverified folder was preserved separately."
+                        : @"Recovered a complete, verified game import after an interrupted installation.";
+                } else {
+                    if (quarantined) [fm moveItemAtURL:quarantined toURL:root error:nil];
+                    self.statusLabel.text = [NSString stringWithFormat:@"A complete import was found but could not be restored: %@", recoveryError.localizedDescription ?: @"unknown file error"];
+                }
             } else {
-                self.statusLabel.text = [NSString stringWithFormat:@"A complete import was found but could not be restored: %@", recoveryError.localizedDescription ?: @"unknown file error"];
+                self.statusLabel.text = [NSString stringWithFormat:@"Could not preserve the unverified game folder: %@", recoveryError.localizedDescription ?: @"unknown file error"];
             }
-        } else {
+        } else if (![fm fileExistsAtPath:root.path]) {
             [fm removeItemAtURL:staging error:nil];
             [fm removeItemAtURL:normalized error:nil];
         }
