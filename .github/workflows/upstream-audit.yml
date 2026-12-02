@@ -273,7 +273,7 @@ jobs:
         run: |
           set -euo pipefail
           brew install xcodegen
-          xcodegen generate --spec ios/App/project.yml --project ios/App/Sims2iOS.xcodeproj
+          xcodegen generate --spec ios/App/project.yml --project ios/App
           plutil -lint ios/App/Sims2iOS.xcodeproj/project.pbxproj
           # The Objective-C launcher calls the Swift ZIP importer. Fail here,
           # with a useful diagnostic, if XcodeGen ever drops the Swift source.
@@ -509,7 +509,7 @@ jobs:
             --renderer-artifact-root build/renderer-evidence \
             --glslang build/glslang-evidence/libS2Glslang.a
           brew install xcodegen
-          xcodegen generate --spec ios/App/project.yml --project ios/App/Sims2iOS.xcodeproj
+          xcodegen generate --spec ios/App/project.yml --project ios/App
           plutil -lint ios/App/Sims2iOS.xcodeproj/project.pbxproj
           xcodebuild \
             -project ios/App/Sims2iOS.xcodeproj \
