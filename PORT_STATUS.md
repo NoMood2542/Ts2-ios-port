@@ -193,6 +193,7 @@ The following guarded transformations are now committed to the port workspace. T
 
 - **Source audited:** exact Android `TouchLayer` → `GameActivity.nativeTouchTargets` / `nativeTouchConfirmTarget` → `WorldTargetMenu` flow and C ABI in the pinned upstream source.
 - **Committed in iOS branch:** native bridge wrappers for world target discovery/confirmation; UIKit multi-target menu with scrollable choices and connector lines; direct-confirm fast path for one target; stale-origin validation; original default radius (16); no blind click when native target discovery returns no candidates.
+- **Build gate configured:** `codemagic.yaml` now syntax-compiles `S2NativeTouchBridge.m`, `S2TouchOverlay.m`, and `S2WorldTargetMenu.m` against the iOS 16 SDK with `-Wall -Wextra -Werror`.
 - **Not yet verified:** no Apple SDK compile, Codemagic run, or on-device target-selection test. The menu and bridge are source-implemented only.
 - **Still missing:** configurable target radius, long press, held-button capture, Build/Buy preview/placement/rotation/height/fill, catalog drag/fling, floor/time/chooser gestures, native text editing and remaining APK overlay controls.
 
