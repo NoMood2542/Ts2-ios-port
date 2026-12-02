@@ -6,6 +6,7 @@ on:
     paths:
       - 'tools/prepare_ios_generated_sources.py'
       - 'tools/prepare_sims2_ios_lift.ps1'
+      - 'tools/prepare_sims2_ios_lift.cmd'
       - 'tools/ios_build_generated_engine.py'
       - '.github/workflows/private-lift-scripts.yml'
   workflow_dispatch:
@@ -25,6 +26,18 @@ jobs:
           python3 -m py_compile \
             tools/prepare_ios_generated_sources.py \
             tools/ios_build_generated_engine.py
+
+      - name: Check optional generated-output reuse entry point
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          script = Path("tools/prepare_sims2_ios_lift.cmd").read_text(encoding="utf-8")
+          assert 'set "GAME_ROOT=%~1"' in script
+          assert "Game folder (blank = reuse existing generated output)" in script
+          assert '-File "%~dp0prepare_sims2_ios_lift.ps1"' in script
+          assert '-GameRoot "%GAME_ROOT%"' in script
+          print("PASS: wrapper supports reuse without requiring the game folder")
+          PY
 
       - name: Parse PowerShell script
         shell: pwsh
