@@ -51,6 +51,7 @@ HOST_EXTRA_SOURCES = [
 
 IOS_COMPAT_SOURCES = [
     "ios/renderer/d3d9_gl_compat.c",
+    "ios/renderer/d3d9_native_shared.c",
 ]
 
 MOJO_SOURCES = [
