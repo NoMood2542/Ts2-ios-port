@@ -35,6 +35,11 @@ def main():
         "    X(vkCreateInstance) X(vkEnumerateInstanceVersion) X(vkEnumerateInstanceExtensionProperties)",
         "load instance extension enumeration")
 
+    if vulkan.count("void_android_window_current(") != 3:
+        raise SystemExit("Expected three Android current-window call sites in pinned Vulkan backend")
+    vulkan = vulkan.replace("void_android_window_current(", "void_ios_metal_window_current(")
+    changes.append("redirect all current window calls to iOS Metal layer")
+
     for old, new, label in [
         ("void *void_android_window_current(uint32_t *serial, int wait);",
          "void *void_ios_metal_window_current(uint32_t *serial, int wait);", "use iOS layer current accessor"),
@@ -45,7 +50,6 @@ def main():
         ("void void_android_gpu_strings(const char *renderer, const char *version) __attribute__((weak));",
          "/* GPU information is available from Vulkan physical-device properties on iOS. */", "remove Android-only GPU callback"),
         ("ANativeWindow *window;", "void *window;", "store retained CAMetalLayer as opaque pointer"),
-        ("void_android_window_current(", "void_ios_metal_window_current(", "redirect window current calls"),
         ("void_android_window_ack(", "void_ios_metal_window_ack(", "redirect window acknowledgement calls"),
         ("ANativeWindow_release(V.window);", "void_ios_metal_window_release(V.window);", "release current layer"),
         ("ANativeWindow *window = (ANativeWindow *)void_android_window_acquire(&serial);",
