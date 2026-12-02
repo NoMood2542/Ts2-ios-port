@@ -28,6 +28,10 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
 @property (nonatomic,assign) unsigned pendingCommandSerial;
 @property (nonatomic,strong) UIButton *rotateButton,*placeButton,*cancelButton,*raiseButton,*lowerButton;
 @property (nonatomic,strong) UILabel *objectCostLabel;
+@property (nonatomic,strong) dispatch_block_t heightRepeatTask;
+@property (nonatomic,assign) int heightRepeatDirection;
+@property (nonatomic,assign) unsigned heightRepeatContext;
+@property (nonatomic,assign) uint64_t heightRepeatTool,heightRepeatSize,heightRepeatEpoch;
 @end
 
 @implementation S2TouchOverlay
@@ -64,8 +68,13 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
     self.rotateButton=[self controlButton:@"↻" accessibility:@"Rotate object" action:@selector(rotateObject)];
     self.placeButton=[self controlButton:@"✓" accessibility:@"Place object" action:@selector(placeObject)];
     self.cancelButton=[self controlButton:@"×" accessibility:@"Cancel object placement" action:@selector(cancelObject)];
-    self.raiseButton=[self controlButton:@"↑" accessibility:@"Raise object" action:@selector(raiseObject)];
-    self.lowerButton=[self controlButton:@"↓" accessibility:@"Lower object" action:@selector(lowerObject)];
+    self.raiseButton=[self controlButton:@"↑" accessibility:@"Raise object" action:nil];
+    self.lowerButton=[self controlButton:@"↓" accessibility:@"Lower object" action:nil];
+    self.raiseButton.tag=1;self.lowerButton.tag=-1;
+    for(UIButton *b in @[self.raiseButton,self.lowerButton]){
+        [b addTarget:self action:@selector(heightButtonDown:) forControlEvents:UIControlEventTouchDown];
+        [b addTarget:self action:@selector(heightButtonUp:) forControlEvents:UIControlEventTouchUpInside|UIControlEventTouchUpOutside|UIControlEventTouchCancel];
+    }
     for(UIButton *b in @[self.rotateButton,self.placeButton,self.cancelButton,self.raiseButton,self.lowerButton]){
         b.hidden=YES;[self addSubview:b];
     }
@@ -164,8 +173,34 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
         (float)self.bounds.size.width,(float)self.bounds.size.height,self.previewTool,self.previewContext,self.previewSize,(unsigned)self.previewEpoch,direction);
     [self sendObjectCommand:r kind:1];
 }
-- (void)raiseObject { [self changeObjectHeight:1]; }
-- (void)lowerObject { [self changeObjectHeight:-1]; }
+- (void)stopHeightRepeat {
+    if(self.heightRepeatTask){dispatch_block_cancel(self.heightRepeatTask);self.heightRepeatTask=nil;}
+}
+- (void)scheduleHeightRepeat:(NSTimeInterval)delay {
+    [self stopHeightRepeat];
+    __weak typeof(self) weakSelf=self;
+    self.heightRepeatTask=dispatch_block_create(0,^{
+        __strong typeof(weakSelf) self=weakSelf;if(!self)return;
+        UIButton *button=self.heightRepeatDirection>0?self.raiseButton:self.lowerButton;
+        BOOL valid=button.isHighlighted&&self.previewActive&&[self previewStillValid]&&
+          self.previewContext==self.heightRepeatContext&&self.previewTool==self.heightRepeatTool&&
+          self.previewSize==self.heightRepeatSize&&self.previewEpoch==self.heightRepeatEpoch;
+        if(!valid){[self stopHeightRepeat];return;}
+        [self changeObjectHeight:self.heightRepeatDirection];
+        [self scheduleHeightRepeat:0.15];
+    });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(delay*NSEC_PER_SEC)),dispatch_get_main_queue(),self.heightRepeatTask);
+}
+- (void)heightButtonDown:(UIButton *)button {
+    [self stopHeightRepeat];
+    if(![self previewStillValid]||!s2i_touch_object_height_capable(self.previewTool))return;
+    self.heightRepeatDirection=(int)button.tag;
+    self.heightRepeatContext=self.previewContext;self.heightRepeatTool=self.previewTool;
+    self.heightRepeatSize=self.previewSize;self.heightRepeatEpoch=self.previewEpoch;
+    [self changeObjectHeight:self.heightRepeatDirection];
+    [self scheduleHeightRepeat:0.4];
+}
+- (void)heightButtonUp:(UIButton *)button {(void)button;[self stopHeightRepeat];}
 - (void)startCatalogClickAt:(CGPoint)p {
     if(self.catalogPressStarted)return;
     self.catalogPressStarted=YES;
@@ -219,9 +254,9 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
     }
 }
 - (void)cancelActiveTouches {
-    [self cancelLongPress];[self.targetMenu removeFromSuperview];self.targetMenu=nil;
+    [self cancelLongPress];[self stopHeightRepeat];[self.targetMenu removeFromSuperview];self.targetMenu=nil;
     [self endCameraContact];s2i_touch_mouse_button(0,0);s2i_touch_stop_fling();
-    self.primary=nil;self.secondary=nil;self.validOrigin=NO;self.targetMenu=nil;self.moved=self.multi=self.pairGestureActive=self.singleCameraContinuation=self.longPressed=self.heldPress=self.heldButton=self.fillArmed=NO;self.accumulatedScroll=0;
+    self.primary=nil;self.secondary=nil;self.validOrigin=NO;self.targetMenu=nil;self.moved=self.multi=self.pairGestureActive=self.singleCameraContinuation=self.longPressed=self.heldPress=self.heldButton=self.fillArmed=self.previewActive=self.catalogDrag=self.catalogPressStarted=NO;self.accumulatedScroll=0;
 }
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     (void)event;
@@ -415,7 +450,7 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
         if(self.heldPress&&self.heldButton&&!self.moved)
             s2i_touch_mouse_warp((float)(self.downPoint.x/self.bounds.size.width),(float)(self.downPoint.y/self.bounds.size.height),(float)self.bounds.size.width,(float)self.bounds.size.height);
         s2i_touch_mouse_button(0,0);self.heldPress=self.heldButton=NO;
-        self.primary=nil;if(!self.targetMenu)self.validOrigin=NO;self.multi=self.pairGestureActive=self.singleCameraContinuation=NO;self.catalogDrag=self.catalogPressStarted=NO;
+        self.primary=nil;if(!self.targetMenu)self.validOrigin=NO;self.multi=self.pairGestureActive=self.singleCameraContinuation=NO;self.catalogDrag=self.catalogPressStarted=NO;[self refreshObjectControls];
     }
 }
 - (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {(void)touches;(void)event;[self cancelActiveTouches];}
