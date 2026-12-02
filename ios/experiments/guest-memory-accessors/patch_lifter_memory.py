@@ -103,7 +103,7 @@ REPLACEMENTS = (
     (
         'lines.append(f"MEM16({addr}) = (uint16_t){sw}; {comment}")',
         '''value = f"(uint16_t){sw}"
-                    lines.append(f"{self._fmt_mem_write(ops[0].mem, 2, value)}; {comment}")''',
+                lines.append(f"{self._fmt_mem_write(ops[0].mem, 2, value)}; {comment}")''',
     ),
     (
         'lines.append(f"SET_LO8(eax, MEM8(ebx + LO8(eax))); {comment}")',
