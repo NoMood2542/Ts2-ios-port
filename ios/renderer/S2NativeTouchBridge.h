@@ -42,6 +42,13 @@ int s2i_touch_ui_pick(float x, float y, float diameter,
 int s2i_touch_object_preview(uint64_t tool);
 int s2i_touch_object_cost(void);
 int s2i_touch_fill_kind(void);
+/* Native cheat registry; rows are copied into caller-owned UTF-8 buffers. */
+uint64_t s2i_touch_cheats_request(const char *command);
+uint64_t s2i_touch_cheats_status(unsigned serial);
+void s2i_touch_cheats_cancel(void);
+int s2i_touch_testing_cheats(void);
+int s2i_touch_cheats_rows(unsigned serial, unsigned *count);
+int s2i_touch_cheats_row(unsigned serial, unsigned index, char *out, unsigned capacity);
 void s2i_touch_key(unsigned key, int down);
 int s2i_touch_catalog_info(float x, float y, float view_width, float view_height,
                            unsigned context, uint64_t game_size, unsigned epoch);
