@@ -312,11 +312,11 @@ static int buffer_storage_upload(d3d_buffer *b, int whole, int unsynchronized,
     resource = resource[:a0] + ios_storage + resource[a1:]
     resource = replace_once(resource,
         "    if (s2r_on()) { s2r_buffer_create(b); return; }\\n    buffer_storage_init();",
-        "    if (s2r_on()) { s2r_buffer_create(b); return; }\\n#if defined(VOID_IOS_APP)\\n    return; /* No GLES resource fallback exists on the Vulkan-only iOS target. */\\n#else\\n    buffer_storage_init();",
+        "    if (s2r_on()) { s2r_buffer_create(b); return; }\n#if defined(VOID_IOS_APP)\n    return; /* No GLES resource fallback exists on the Vulkan-only iOS target. */\n#else\n    buffer_storage_init();",
         "prevent iOS from compiling/running the unused GLES buffer-creation fallback")
     resource = replace_once(resource,
-        "    glBufferData(GL_COPY_WRITE_BUFFER, b->size, NULL, (b->usage & D3DUSAGE_DYNAMIC) ? GL_DYNAMIC_DRAW : GL_STATIC_DRAW);\\n}",
-        "    glBufferData(GL_COPY_WRITE_BUFFER, b->size, NULL, (b->usage & D3DUSAGE_DYNAMIC) ? GL_DYNAMIC_DRAW : GL_STATIC_DRAW);\\n#endif\\n}",
+        "    glBufferData(GL_COPY_WRITE_BUFFER, b->size, NULL, (b->usage & D3DUSAGE_DYNAMIC) ? GL_DYNAMIC_DRAW : GL_STATIC_DRAW);\n}",
+        "    glBufferData(GL_COPY_WRITE_BUFFER, b->size, NULL, (b->usage & D3DUSAGE_DYNAMIC) ? GL_DYNAMIC_DRAW : GL_STATIC_DRAW);\n#endif\n}",
         "close the GLES-only buffer-creation branch on iOS")
     resource_path.write_text(resource, encoding="utf-8")
     changes.append("Disable GLES-only EGL persistent-buffer storage on the Vulkan-only iOS target")
