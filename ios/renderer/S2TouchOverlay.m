@@ -18,6 +18,8 @@ static const unsigned S2TouchBlockers=1u|S2TouchOptions|8u|S2TouchLoading|S2Touc
 @property (nonatomic,assign) uint64_t originTool,originSize,originEpoch;
 @property (nonatomic,assign) BOOL moved,multi,cameraActive,validOrigin,pairGestureActive,singleCameraContinuation;
 @property (nonatomic,strong) S2WorldTargetMenu *targetMenu;
+@property (nonatomic,strong) dispatch_block_t longPressTask;
+@property (nonatomic,assign) BOOL longPressed,heldPress;
 @end
 
 @implementation S2TouchOverlay
@@ -38,6 +40,20 @@ static const unsigned S2TouchBlockers=1u|S2TouchOptions|8u|S2TouchLoading|S2Touc
       s2i_touch_game_size()==self.originSize&&s2i_touch_layout_epoch()==self.originEpoch;
 }
 - (void)endCameraContact {if(self.cameraActive){self.cameraActive=NO;s2i_touch_camera_contact(0);}}
+- (void)cancelLongPress { if(self.longPressTask){dispatch_block_cancel(self.longPressTask);self.longPressTask=nil;} }
+- (void)fireLongPress {
+    self.longPressTask=nil;
+    if(!self.validOrigin||![self originStillValid]||self.moved||self.multi||self.longPressed||self.hitKind==0)return;
+    self.longPressed=YES;[self endCameraContact];
+    if((self.hitKind&3)==1){
+        s2i_touch_mouse_warp((float)(self.pickedPoint.x/self.bounds.size.width),(float)(self.pickedPoint.y/self.bounds.size.height),(float)self.bounds.size.width,(float)self.bounds.size.height);
+        s2i_touch_mouse_button(1,1);
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.09*NSEC_PER_SEC)),dispatch_get_main_queue(),^{s2i_touch_mouse_button(1,0);});
+    } else if((self.hitKind&3)==2){
+        s2i_touch_mouse_warp((float)(self.pickedPoint.x/self.bounds.size.width),(float)(self.pickedPoint.y/self.bounds.size.height),(float)self.bounds.size.width,(float)self.bounds.size.height);
+        s2i_touch_mouse_button(0,1);self.heldPress=YES;
+    }
+}
 - (void)cancelActiveTouches {
     [self.targetMenu removeFromSuperview];self.targetMenu=nil;
     [self endCameraContact];s2i_touch_mouse_button(0,0);s2i_touch_stop_fling();
@@ -48,7 +64,7 @@ static const unsigned S2TouchBlockers=1u|S2TouchOptions|8u|S2TouchLoading|S2Touc
     if(!self.primary){
         UITouch *t=touches.anyObject;if(!t)return;self.primary=t;
         CGPoint p=[t locationInView:self];self.downPoint=self.lastPoint=p;
-        self.moved=self.multi=NO;self.accumulatedScroll=0;
+        self.moved=self.multi=self.longPressed=self.heldPress=NO;self.accumulatedScroll=0;[self cancelLongPress];
         self.originContext=s2i_touch_context();self.originTool=s2i_touch_tool_token();
         self.originSize=s2i_touch_game_size();self.originEpoch=s2i_touch_layout_epoch();
         self.validOrigin=self.originSize!=0;
@@ -64,9 +80,12 @@ static const unsigned S2TouchBlockers=1u|S2TouchOptions|8u|S2TouchLoading|S2Touc
             s2i_touch_mouse_warp((float)(self.pickedPoint.x/self.bounds.size.width),(float)(self.pickedPoint.y/self.bounds.size.height),
               (float)self.bounds.size.width,(float)self.bounds.size.height);
         }
+        __weak typeof(self) weakSelf=self;
+        self.longPressTask=dispatch_block_create(0,^{[weakSelf fireLongPress];});
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(450*NSEC_PER_MSEC)),dispatch_get_main_queue(),self.longPressTask);
     }else if(!self.secondary){
         UITouch *t=touches.anyObject;if(!t||![self originStillValid]){[self cancelActiveTouches];return;}
-        self.secondary=t;self.multi=YES;self.moved=YES;
+        [self cancelLongPress];self.secondary=t;self.multi=YES;self.moved=YES;
         CGPoint a=[self.primary locationInView:self],b=[t locationInView:self];
         int secondKind=0;float secondX=0,secondY=0;
         CGFloat pickDiameter=48.0/MAX(self.bounds.size.width,1.0);
@@ -107,9 +126,9 @@ static const unsigned S2TouchBlockers=1u|S2TouchOptions|8u|S2TouchLoading|S2Touc
     }
     if(!self.primary||![touches containsObject:self.primary])return;
     CGPoint p=[self.primary locationInView:self];CGFloat dx=p.x-self.lastPoint.x,dy=p.y-self.lastPoint.y;
-    if(hypot(p.x-self.downPoint.x,p.y-self.downPoint.y)>8.0)self.moved=YES;
+    if(hypot(p.x-self.downPoint.x,p.y-self.downPoint.y)>8.0){self.moved=YES;[self cancelLongPress];}
     if(!self.moved){self.lastPoint=p;return;}
-    if(self.singleCameraContinuation||((self.hitKind&3)==2&&[self isNavigationContext:self.originContext tool:self.originTool])){
+    if(self.heldPress){s2i_touch_mouse_move((float)(p.x/self.bounds.size.width),(float)(p.y/self.bounds.size.height),(float)self.bounds.size.width,(float)self.bounds.size.height);}\n    else if(self.singleCameraContinuation||((self.hitKind&3)==2&&[self isNavigationContext:self.originContext tool:self.originTool])){
         s2i_touch_pan((float)(self.lastPoint.x/self.bounds.size.width),(float)(self.lastPoint.y/self.bounds.size.height),
           (float)(p.x/self.bounds.size.width),(float)(p.y/self.bounds.size.height));
     }else if((self.hitKind&3)==1&&(self.hitKind&(S2TouchLotInfo|64))){
@@ -159,7 +178,7 @@ static const unsigned S2TouchBlockers=1u|S2TouchOptions|8u|S2TouchLoading|S2Touc
     return YES;
 }
 - (void)finishTap {
-    if(!self.validOrigin||![self originStillValid]||self.moved||self.multi||self.hitKind==0)return;
+    if(!self.validOrigin||![self originStillValid]||self.moved||self.multi||self.longPressed||self.hitKind==0)return;
     [self endCameraContact];
     if([self tryWorldTargetTap])return;
     s2i_touch_mouse_warp((float)(self.pickedPoint.x/self.bounds.size.width),(float)(self.pickedPoint.y/self.bounds.size.height),
@@ -171,7 +190,7 @@ static const unsigned S2TouchBlockers=1u|S2TouchOptions|8u|S2TouchLoading|S2Touc
     BOOL primaryEnded=self.primary&&[touches containsObject:self.primary];
     BOOL secondaryEnded=self.secondary&&[touches containsObject:self.secondary];
     if(primaryEnded&&secondaryEnded){
-        [self finishTap];[self endCameraContact];s2i_touch_mouse_button(0,0);
+        [self cancelLongPress];[self finishTap];[self endCameraContact];s2i_touch_mouse_button(0,0);
         self.primary=nil;self.secondary=nil;self.validOrigin=NO;self.multi=self.pairGestureActive=self.singleCameraContinuation=NO;return;
     }
     if(primaryEnded&&self.secondary&&!secondaryEnded){
