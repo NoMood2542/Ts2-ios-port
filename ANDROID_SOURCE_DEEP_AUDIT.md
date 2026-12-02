@@ -221,3 +221,53 @@ Current iOS:
 ### Follow-up: exact BC/DXT fallback confirmed in Vulkan source
 
 A deeper read of pinned `android/render/s2r_vulkan.c` confirms the renderer only marks BC1/BC2/BC3 as native-supported when the selected Vulkan device advertises `textureCompressionBC` and the individual format passes sampled + linear-filter format checks. Its own source comment states that a missing DXT format is expected to go through the launcher's selective ETC2/ASTC cache. The current iOS renderer object list includes the texture-cache readers (`s2r_texcache.c`, `d3d9_texcache.c`) but the iOS app has no equivalent texture scan/conversion workflow or cache-generation UI. Therefore this is not merely a generic GPU compatibility question: the original renderer has a defined fallback dependency that is absent from the current iOS launcher. Before build/playability claims, either port the DXT→ETC2/ASTC conversion path and populate the cache, or implement and verify a complete direct decode fallback for all three formats.
+
+
+## Phase 2 — native startup and application lifecycle audit (2 December 2026)
+
+This section corrects and refines the initial Phase 1 startup finding. The earlier statement that there was no iOS screen-size provider was **incorrect**: `ios/App/AppDelegate.m` already defines a strong `void_android_screen_size()` implementation. The remaining issue is the source and timing of the dimensions, not a missing symbol.
+
+### Startup path: confirmed source flow
+
+Pinned upstream `android/host/main.c:void_game_main()` performs this order:
+1. Installs guest fault handlers and opens the session log.
+2. Initializes extender/statistics and reserves guest memory.
+3. Initializes threads and dispatch.
+4. Mounts user game files with `void_files_init(game, data)`, then standard files.
+5. Mounts the APK-owned runtime overlay at `images/overlay` and shader directory at `images/shaders`.
+6. Initializes registry; obtains screen dimensions from `S2_SCREEN` or `void_android_screen_size()`; calls `s2_settings_init(data, screen_w, screen_h)`.
+7. Initializes game language/registry values, loads modules from `game/EP9/TSBin`, enters the guest machine and invokes the executable entry point.
+
+The iOS `RootViewController.startGame` supplies Application Support `Game`, `Data`, and the installed runtime directory to `void_game_main`. It initializes the renderer with the Cache path before runtime extraction completes, then hides the launcher and starts the engine on a utility queue. The user-imported folder is therefore correctly separate from the runtime overlay; no user game folder is needed in the CI workspace.
+
+### P0 — display dimensions are supplied, but not from the live renderer surface
+
+- `AppDelegate.m` does provide `void_android_screen_size()`; it reads `UIScreen.mainScreen.bounds * UIScreen.mainScreen.scale`, then forces landscape by returning max dimension as width and min as height.
+- `metal_window.m` separately tracks the actual `CAMetalLayer.drawableSize`, including view/window scale and layout changes.
+- These two dimension sources are not connected. The settings initializer can therefore receive screen-level dimensions that may diverge from the actual game drawable after safe-area/layout changes, display migration, or orientation changes. The callback is sampled during startup; there is no demonstrated live update path into `s2_settings_init` or the game's logical viewport after rotation.
+- Correct requirement: provide a single authoritative physical-pixel size from the active `S2MetalView`/CAMetalLayer, wait until the layer has a non-zero drawable before engine startup, and explicitly handle supported orientation/size changes. Keep renderer viewport, game logical resolution, touch letterbox transform and settings dimensions consistent. Do not simply delete the existing callback or assume its absence.
+- **Status: PARTIAL / P0 integration refinement.** The symbol exists; live drawable parity and resize propagation are unverified.
+
+### P0 — application lifecycle only pauses audio, not the game session
+
+- `audio_unit.m` installs `UIApplicationWillResignActiveNotification` and `UIApplicationDidBecomeActiveNotification` observers. They toggle an audio pause epoch; interruption and route-change notifications request RemoteIO reopen.
+- `RootViewController.m` has no corresponding app/scene lifecycle handlers. `AppDelegate.m` does not implement background/foreground callbacks beyond initial launch. The audio pause epoch is consumed by the audio service; it is not evidence that the guest simulation, render loop, input queue, or save state is paused.
+- The engine runs synchronously inside a utility-queue call to `void_game_main`. There is no iOS bridge in the inspected files that asks the guest to reach a safe save/pause point before suspension, prevents input while inactive, or rearms the session on resume.
+- Required before long-session/device testing: port the Android lifecycle contract as a coordinated native request/acknowledgement at an owner-thread safe point; stop accepting gameplay input while inactive; ensure save/flush completion before suspension; restore renderer/audio/input in a defined order on activation. Do not call guest VM/save functions directly from UIKit notification callbacks.
+- **Status: MISSING / P0 for reliable backgrounding.** Audio interruption handling exists, game-session lifecycle handling does not.
+
+### P0 — startup failure and teardown boundary
+
+- `RootViewController` marks `engineRunning=YES`, then invokes `void_game_main` on a global queue. The normal engine return is marshalled to the main queue and the launcher permanently disables Start, requiring app relaunch; this is consistent with the current process-state limitation.
+- The patched `void_process_exit` uses thread-local `setjmp/longjmp` to return guest ExitProcess to the engine thread and closes audio first. This is a deliberate containment boundary, but it still needs a real engine-linked run to prove every exit path leaves the machine lock, modules, renderer and audio in a safe state.
+- Renderer failure notification currently flips UI state and disables Start, but there is no evidence of a complete engine-thread cancellation/join and resource teardown handshake for asynchronous renderer failure.
+- **Status: SOURCE IMPLEMENTED / RUNTIME UNKNOWN.** Add explicit engine-thread completion and renderer-failure teardown tests to the first native integration suite.
+
+### Updated gates (do not start a full build solely on this audit)
+
+1. Replace the screen-size source with the active non-zero CAMetalLayer drawable and test portrait/landscape/resize + input transform agreement.
+2. Implement a guest-owner-thread lifecycle pause/save/resume protocol; audio pause alone is insufficient.
+3. Test normal return, guest ExitProcess, renderer failure and app background during startup/gameplay; prove no deadlock, orphan thread or stale input.
+4. Continue the previously identified runtime provenance, importer recovery/free-space, DXT cache and 16 KiB guest-memory protection gates. These remain separate blockers.
+
+No source implementation was changed in this phase; this is a documentation correction based on direct source inspection.
