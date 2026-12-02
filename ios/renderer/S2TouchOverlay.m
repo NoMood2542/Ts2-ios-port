@@ -150,8 +150,10 @@ static const unsigned S2TouchBlockers=1u|S2TouchOptions|8u|S2TouchLoading|S2Touc
     if(count==1){S2ITouchWorldTarget target=targets[0];free(targets);[self activateWorldTarget:target];return YES;}
     S2WorldTargetMenu *menu=[[S2WorldTargetMenu alloc]initWithFrame:self.bounds targets:targets
         count:(NSUInteger)count gameSize:self.originSize selection:^(S2ITouchWorldTarget target){
+            self.targetMenu=nil;
             if([self originStillValid])[self activateWorldTarget:target];
         }];
+    menu.cancelled=^{self.targetMenu=nil;self.validOrigin=NO;};
     free(targets);
     if(menu){self.targetMenu=menu;[self addSubview:menu];}
     return YES;
