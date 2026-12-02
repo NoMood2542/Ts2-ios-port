@@ -158,3 +158,13 @@ The Darwin patch generator has been extended to cover the remaining known direct
 The full-engine build now syntax-checks `tools/ios_patch_upstream.py` before execution and syntax-checks the patched pinned Python lifter modules immediately after patch application. The generated-source bundle step also scans every lifted C source after stripping C comments and rejects any remaining `MEM8/16/32/64(...)` or `ADDR(...)` expression. The only accepted guest-memory path is through the checked helpers.
 
 This is a build gate, not a completed test result: it has not run yet. If it reports remaining accesses, the build must remain blocked until each is classified and converted or explicitly proven not to reference guest memory. The scanner strips C comments and string literals while preserving line numbers, reducing false positives without weakening the raw-access gate.
+
+
+## 14. iOS-specific guest window address and Mach VM API
+
+- The upstream default ARM64 guest base is `0x2000000000` (128 GiB). XNU's iOS ARM64 user VM ceiling is lower, so that default cannot be used for iOS.
+- The Darwin patch generator now selects `0x0000000800000000` (32 GiB) only when `VOID_IOS_APP` is defined. The 4 GiB guest window therefore ends at 36 GiB, below the iOS ARM64 user VM ceiling. Android/macOS retain the upstream 128 GiB base.
+- The iOS SDK intentionally rejects `<mach/mach_vm.h>`. The iOS branch includes `<mach/vm_map.h>` and calls `vm_allocate`, `vm_protect`, and `vm_deallocate` with `vm_address_t`/`vm_size_t`; the macOS branch continues to use `mach_vm_*`.
+- Added `ios_vm_map_compat_probe.c` to compile-check the iOS API signatures and 64-bit address/size types. Added a Darwin runtime probe at the 32 GiB base; it verifies exact fixed reservation of the 4 GiB window on a 16 KiB macOS host page configuration.
+- **Verified in GitHub Actions run #213:** iOS SDK probes PASS; selected iOS ARM64 host objects PASS including patched `memory.c`; exact 4 GiB fixed-window probe PASS on the 16 KiB Darwin runner; renderer, glslang and unsigned launcher build PASS.
+- **Not verified:** the macOS probe is not an iPhone device test. Actual fixed reservation and subrange mapping on iPhone 12 remain pending. The full generated Sims 2 engine compile/link was skipped in this audit workflow and must be verified by the Codemagic full-engine build.
