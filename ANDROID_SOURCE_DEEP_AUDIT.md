@@ -334,3 +334,11 @@ Updated classification:
 - **P2:** full Android-style backup generation rotation/resumable copy refinements, mods/extender management and photo-mode controls.
 
 No implementation code changed in this phase. This is a source audit and a correction to the earlier DXT cache severity; full engine build remains held.
+
+
+## iOS import recovery and storage preflight — 2 December 2026
+
+- **Implemented in source:** launcher startup now reconciles interrupted import swaps before enabling Start. A marker-verified installed `Game` wins; otherwise a verified `Game.previous` is restored; if neither exists, a fully verified `Game.importing` or `Game.normalized` tree may be recovered. Incomplete/unverified staging is discarded. The previous import is retained until the newly installed destination passes final verification.
+- **Implemented in source:** folder imports estimate recursive file size; ZIP imports use ZIPFoundation's uncompressed entry sizes (subject to the same entry/expanded-size safety ceilings as extraction). When the destination volume reports available capacity, import requires the estimated bytes plus a 512 MiB reserve. Unknown capacity is not treated as zero; failed folder-size enumeration is treated as an unknown/maximum estimate rather than undercounted.
+- **Scope:** this is a local user-data import path. It does not ask the user to upload game files to CI and does not change the original Android game-data contract.
+- **Not verified:** no Apple SDK compile, unit test, interrupted-import fault-injection, provider-backed folder/ZIP test, or iPhone 12 run has been executed. Free-space reporting varies by document provider/filesystem; where capacity is unavailable the app proceeds without a capacity rejection. Progress/cancel and Android-equivalent archive mounting remain outstanding.
