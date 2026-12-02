@@ -318,3 +318,15 @@ The following guarded transformations are now committed to the port workspace. T
 - Decision: do not make texture-cache generation a P0 gate. Preserve RGBA8 decode as the compatibility baseline; treat ETC2/ASTC cache as an optional optimization.
 
 Next: validate DXT1/3/5 on the actual iOS GPU with deterministic edge/alpha test textures, then measure cache-on/cache-off performance on device.
+
+
+
+## Phase 5 update — iOS neighborhood backup baseline (2 December 2026)
+
+- **Committed:** `S2NeighborhoodBackup.h/.m`; added to XcodeGen target; wired before/after `void_game_main` in `RootViewController.m`.
+- **Implemented:** save-root inventory and staging snapshot; rejects symlinks/non-regular files; verifies path/type/size/mtime inventory; retains current + previous generation; recovers interrupted rotation when current is absent; atomically publishes `running` / `clean` marker with fsync and rename; holds last backup after unclean or invalid marker.
+- **Safety behavior:** if marker cannot be made durable, game launch is blocked. If backup copying fails, the existing generation is retained and play may proceed. Nonzero game exit leaves session marked running.
+- **Not parity:** no resumable/incremental delta algorithm, content-hash manifest, restore UI, targeted neighborhood recovery, progress/cancel, low-space estimate, or background save quiescence yet.
+- **Verification: UNVERIFIED.** No Apple SDK compile, Codemagic execution, interruption tests, or device save test. Native `files.c` marker inclusion and path agreement with iOS data root still require full-engine runtime verification.
+
+Next: compile the target, test crash/rotation cases, then implement manifest-backed restore/recovery. The 4 KiB guest-page / 16 KiB host-page memory-protection issue remains a separate critical runtime blocker.
