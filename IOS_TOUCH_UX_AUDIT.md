@@ -180,3 +180,8 @@ Do not substitute the PC mouse/keyboard UX for this APK-derived touch behavior. 
 - PIE_ITEM is excluded from long-press. MORE_BUTTON long-press is suppressed from accidental mouse actions; the Android testing-cheats callback is not yet ported. Catalog-info long-press and Build fill-arm behavior are also not yet ported.
 
 **Status:** source committed; existing Codemagic iOS SDK syntax gate compiles this overlay with `-Wall -Wextra -Werror` when run. No build or device test has yet verified the implementation. Held-capture semantics are a first pass and still need comparison against actual native game behavior.
+
+
+## Build/Buy native bridge checkpoint — 2 December 2026
+
+The iOS native touch bridge now exposes the existing engine-side object preview, catalog-info, catalog-clear, rotate, height, fill-room, and command-status APIs. Build/Buy catalog-thumbnail long-press is routed to native catalog info using the Android hit-kind contract (UI + catalog flag). This is not yet the complete Android Build/Buy interaction: catalog drag/preview/place/cancel and on-screen rotate/height/fill controls remain outstanding. Source-only; no Apple SDK compile or iPhone runtime test has verified it.
