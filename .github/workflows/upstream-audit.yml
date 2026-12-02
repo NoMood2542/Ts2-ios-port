@@ -171,6 +171,45 @@ jobs:
           print("PASS: Android Vulkan WSI adapted to Metal and portability extensions")
           PY
 
+      - name: Compile portable D3D9 frontend and renderer support candidates
+        run: |
+          set -euo pipefail
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          INCLUDE="MoltenVK/Package/Release/MoltenVK/include"
+          mkdir -p build/ios-frontend-probes
+          INCLUDES=(
+            -Iupstream/android/host
+            -Iupstream/android/runtime
+            -Iupstream/android/render
+            -Iupstream/android/launcher/native
+            -Iupstream/reference/mojoshader
+            -Iupstream/reference/dlmalloc
+            -Iupstream/reference/astcenc/Source
+            -Iupstream/reference/etcpak
+            -Iios/renderer
+            -Iios/compat
+            -I"$INCLUDE"
+          )
+          for source in \
+            upstream/android/host/d3d9_device.c \
+            upstream/android/host/d3d9_format.c \
+            upstream/android/host/d3d9_atc.c \
+            upstream/android/host/d3d9_texel.c \
+            upstream/android/render/s2r_translate.c \
+            upstream/android/render/s2r_shaderlib.c \
+            upstream/android/render/s2r_draw.c \
+            upstream/android/render/s2r_present.c
+          do
+            echo "::group::iOS frontend compile: $source"
+            xcrun --sdk iphoneos clang \
+              -target arm64-apple-ios16.0 -isysroot "$SDK" -ffixed-x18 \
+              -DVOID_IOS_APP=1 -DVOID_GUEST_SEGMENTED=0 -DRECOMP_TRACE \
+              -std=gnu11 -Wall -Wno-unused-function -Wno-unused-variable \
+              "${INCLUDES[@]}" -fsyntax-only "$source"
+            echo "PASS: $source"
+            echo "::endgroup::"
+          done
+
       - name: Record pinned MoltenVK metadata
         run: |
           set -euo pipefail
