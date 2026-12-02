@@ -4,6 +4,39 @@ import ZIPFoundation
 @objc(S2ZipImporter)
 @objcMembers
 public final class S2ZipImporter: NSObject {
+    @objc(expandedSizeOfArchiveAtURL:error:)
+    public static func expandedSize(of sourceURL: URL, error outError: NSErrorPointer) -> NSNumber? {
+        do {
+            guard let archive = Archive(url: sourceURL, accessMode: .read) else {
+                throw NSError(domain: "S2ZipImporter", code: 1,
+                              userInfo: [NSLocalizedDescriptionKey: "The ZIP archive could not be opened."])
+            }
+            let maximumEntries = 300_000
+            let maximumExpandedBytes: UInt64 = 100 * 1024 * 1024 * 1024
+            let maximumSingleFileBytes: UInt64 = 25 * 1024 * 1024 * 1024
+            var total: UInt64 = 0
+            var count = 0
+            for entry in archive {
+                count += 1
+                guard count <= maximumEntries else {
+                    throw NSError(domain: "S2ZipImporter", code: 2,
+                                  userInfo: [NSLocalizedDescriptionKey: "The ZIP contains too many entries."])
+                }
+                if entry.type == .directory { continue }
+                let size = entry.uncompressedSize
+                guard size <= maximumSingleFileBytes, size <= maximumExpandedBytes - total else {
+                    throw NSError(domain: "S2ZipImporter", code: 6,
+                                  userInfo: [NSLocalizedDescriptionKey: "The ZIP expands beyond the import safety limit."])
+                }
+                total += size
+            }
+            return NSNumber(value: total)
+        } catch {
+            outError?.pointee = error as NSError
+            return nil
+        }
+    }
+
     @objc(extractArchiveAtURL:toURL:error:)
     public static func extractArchive(at sourceURL: URL, to destinationURL: URL, error outError: NSErrorPointer) -> Bool {
         do {
