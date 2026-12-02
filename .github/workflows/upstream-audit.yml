@@ -11,6 +11,7 @@ on:
       - 'tools/ios_compile_candidates.py'
       - 'tools/ios_build_host_objects.py'
       - 'tools/ios_build_glslang.py'
+      - 'tools/ios_build_renderer_objects.py'
       - 'tools/ios_patch_renderer.py'
       - 'tools/ios_patch_upstream.py'
       - 'ios/**'
@@ -256,6 +257,20 @@ jobs:
             echo "PASS: $source"
             echo "::endgroup::"
           done
+
+      - name: Build native D3D9/Vulkan frontend objects and MojoShader
+        run: |
+          set -euo pipefail
+          python3 tools/ios_build_renderer_objects.py
+      - name: Upload native iOS renderer object evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: sims2-ios-renderer-objects
+          path: |
+            build/ios-renderer-objects/**
+            ios-renderer-object-report.json
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Build pinned glslang 11.11 runtime compiler for iOS ARM64
         run: |
