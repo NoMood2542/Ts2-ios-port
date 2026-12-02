@@ -448,3 +448,11 @@ Pinned upstream commit: `3bebe11e1067af564a3e43e3b943a6a8ed82413b`.
 - Acceptance tests must prove read-only, no-access, guard, unaligned, cross-4-KiB-boundary, and mixed-permission behavior on a 16 KiB host. Include concurrent guest threads and a benchmark against the uninstrumented build.
 - Until those tests pass, guest memory protection is a **P0 runtime blocker**. No gameplay or save-integrity claim is justified by successful compilation alone.
 - No memory-access implementation change was made in this phase; the decision intentionally avoids an unsafe incomplete fix.
+
+
+
+## Phase 7 — guest memory access emitter inventory
+
+A detailed source-level inventory of the pinned main Legacy lifting pipeline is now in `GUEST_MEMORY_ACCESS_AUDIT.md`. It distinguishes the actual `lift_sims2.py → liftlib.CheckedLifter → pcrecomp lift32.Lifter + project sse_ext` path from the separate DOS/CPU translator. It identifies all direct access families and bypasses: scalar/MEM macros, stack/control-flow, MMX, REP MOVS/STOS/LODS, CMPS/SCAS, SSE/SSE2 vectors, x87 80-bit/environment, raw `memmove/memset/memcpy`, and project-specific overrides.
+
+Important precision: the upstream VM already tracks 4 KiB guest metadata and dynamically queries host page size. Its 16 KiB host protection fallback intentionally unions sibling permissions; this is an exact-protection limitation, not evidence that every access crashes. No iPhone 12 measurement has been performed. A generic MEM macro rewrite is insufficient, so no partial patch was applied.
