@@ -10,7 +10,6 @@ NSString * const S2GameExitedNotification = @"S2GameExitedNotification";
 
 /* These references are resolved from the force-loaded static archives in the
  * native-engine app configuration. They are probes only; do not call them. */
-extern PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr;
 extern int s2r_glslang_compile(int pixel, const char *source,
     uint32_t **words, uint32_t *count, char *log, size_t log_cap);
 
