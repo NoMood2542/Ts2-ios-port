@@ -115,6 +115,10 @@ static const unsigned S2TouchBlockers=1u|S2TouchOptions|8u|S2TouchLoading|S2Touc
     (void)event;
     BOOL primaryEnded=self.primary&&[touches containsObject:self.primary];
     BOOL secondaryEnded=self.secondary&&[touches containsObject:self.secondary];
+    if(primaryEnded&&secondaryEnded){
+        [self finishTap];[self endCameraContact];s2i_touch_mouse_button(0,0);
+        self.primary=nil;self.secondary=nil;self.validOrigin=NO;self.multi=NO;return;
+    }
     if(primaryEnded&&self.secondary&&!secondaryEnded){
         self.primary=self.secondary;self.secondary=nil;
         self.downPoint=self.lastPoint=[self.primary locationInView:self];
