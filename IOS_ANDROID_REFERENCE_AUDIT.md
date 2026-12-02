@@ -35,7 +35,7 @@ The Android launcher supports selecting an installed game folder or a ZIP. It ca
 
 The APK's own `assets/runtime.zip` contains the pinned PE executable/DLL and port resources used to build/run the Android engine. The player's separate game-data packages (including `Base` and `EP9` TSData) are imported at runtime. The iOS engine's generated C corpus is a developer-side build input; it is not the same thing as the TSData the player imports into the app. The iOS app must not ask the player to upload the whole game installation during development.
 
-Current iOS status: folder and ZIP selection plus extraction and basic Legacy data verification exist. Direct play from a stored ZIP, original archive-method compatibility (including Deflate64), background import progress/cancellation, and the native ZIP mount integration are not yet verified or implemented.
+Current iOS status: folder and ZIP selection, extraction, nested game-root discovery, basic Legacy data verification and background import are implemented in the launcher. The launcher also has a version/hash-verified installer for the APK-owned `runtime.zip`: it extracts the overlay/PE images into `Application Support/TheSims2/Runtime` and passes that directory to `void_game_main`. These changes still require CI compile verification and a device launch test. The player TSData import remains separate from the APK runtime resources. Direct play from a stored ZIP, original archive-method compatibility (including Deflate64), byte-level import progress/cancellation, and the native ZIP mount integration are not yet verified or implemented.
 
 ## iOS implementation sequence
 
