@@ -1,0 +1,218 @@
+# Android Source Deep Audit — Phase 1
+
+Date: 2026-12-02  
+Reference source: `phys-winner/pc_decomp_ts2` at `3bebe11e1067af564a3e43e3b943a6a8ed82413b`  
+iOS branch audited: `work/ios-renderer-link-audit`
+
+## Executive decision
+
+**Do not start the full iOS engine build yet.** The Android source reveals several product-level systems that are not represented in the current iOS launcher, plus one confirmed display-initialization gap in the current native entry path. The next work should close the P0 integration questions and implement the minimum missing gameplay systems before spending the hosted macOS build cycle.
+
+This is a source audit, not a compile or device validation. No game binaries were uploaded or used in this audit.
+
+## 1. Original game-data import contract — important clarification
+
+The Android source has two separate data layers:
+
+1. **User game data** selected in the launcher.
+2. **APK-owned runtime overlay/resources** installed by the app.
+
+The pinned `android/port.json` defines the Legacy user game folder as `{storage}/game`. Its required user data is:
+- `Base/TSData/`
+- `EP9/TSData/`
+- marker: `EP9/TSData/Res/Config/globalProps.xml`
+
+The executable and JPEG library are not listed as user-import requirements. `android/host/main.c` calls `void_files_overlay(images/overlay)`, then initializes game modules from `game/EP9/TSBin`. The APK-owned overlay supplies the pinned `Sims2EP9.exe` and `ijl15.dll` paths over the user game root. The runtime archive also supplies the renderer shader directory.
+
+### What the iOS app already does
+
+- `RootViewController.m` presents a document picker for a game folder or ZIP.
+- It finds a nested game root, verifies `Base/TSData`, `EP9/TSData` and the non-empty `globalProps.xml` marker, then copies the import into Application Support.
+- `S2ZipImporter.swift` rejects absolute/traversal paths, NUL/colon paths, symlinks and case-insensitive duplicate paths; it checks CRC32 and applies entry-count / expanded-size limits.
+- `S2RuntimeAssets.m` separately verifies the bundled runtime archive SHA-256, extracts it transactionally, and checks the overlay executable and DLL.
+
+This is already the right broad user flow: import the user's game data in the app, then start the game from the app sandbox. The user does not need to upload their game folder to the development workflow.
+
+### Discrepancies / work required
+
+- Android's launcher has a full import/install pipeline in `LauncherActivity.java` and `Install.java`: folder discovery, archive inspection, free-space preflight, copy/move, staging, CRC verification, atomic commit and interrupted-import recovery. The iOS path is a simpler copy/extract implementation.
+- Android can optionally mount a single game ZIP without expanding all stored entries: it writes a `.zmi` index, extracts compressed entries to a sidecar and passes an open archive descriptor to the native ZIP mount layer. iOS currently extracts the entire archive; no equivalent mount/index path is wired.
+- iOS currently has no preflight free-space check, progress reporting/cancel, or startup recovery for a process killed between moving `Game` to `Game.previous` and moving the staging directory into place. A leftover `Game.previous` can be stranded.
+- ZIP compatibility is not yet proven against the Android importer corpus. Android's custom reader explicitly accepts STORED, DEFLATE and DEFLATE64, understands ZIP64 and checks entry CRCs. iOS uses ZIPFoundation; test actual game archives before claiming parity.
+- Folder import currently copies the selected root as a whole. Symlink handling for folder providers needs a deliberate policy; Android's folder copy skips symlinks.
+- The current iOS `README.md` says the imported folder must contain `EP9/TSBin/Sims2EP9.exe` and `ijl15.dll` and says the app does not bundle EA game files. That does not match the current code path: the importer checks the two TSData directories and marker, while `codemagic_full_engine_build.sh` extracts the executable and DLL from the upstream APK's `assets/runtime.zip`, then packages that runtime archive into the iOS app. The bundled runtime archive therefore contains those game-derived PE/DLL files. Correct the documentation and explicitly settle the runtime-resource provenance/distribution policy before producing a distributable IPA.
+
+## 2. Confirmed P0 integration gap: actual device display size
+
+Original Android startup:
+- `GameActivity.surfaceCreated/surfaceChanged` supplies the Android surface.
+- `android_main.c` implements `void_android_screen_size()` using `ANativeWindow_getWidth/Height`.
+- `main.c:void_game_main()` passes those dimensions to `s2_settings_init()`.
+- `sims2_settings.c` uses the physical dimensions to calculate game resolution, UI fitting, render scale and input coordinates.
+
+Current iOS source:
+- `metal_window.m` publishes the CAMetalLayer drawable size.
+- `ios_patch_main.py` adapts guest ExitProcess, but does not add an iOS screen-size provider.
+- `android_main.c` is excluded from the iOS host build.
+- The weak `void_android_screen_size()` in `main.c` therefore remains the fallback, which sets width and height to zero.
+- `sims2_settings.c` has static defaults `phys_w=2780, phys_h=1264`; with no iOS override it can initialize using those fixed dimensions rather than the current device drawable.
+
+**Required before engine build:** add an explicit iOS screen-size bridge from the current CAMetalLayer drawable, call it from the shared engine initialization under `VOID_IOS_APP`, and verify orientation / drawable changes update the game viewport and input transform. Do not rely on the 2780×1264 fallback for iPhone 12.
+
+## 3. Android gameplay UI and input inventory
+
+Audited source:
+- `TouchLayer.java`
+- `WorldTargetMenu.java`
+- `GameActivity.java`
+- `GamepadLayer.java`
+- `StylusInput.java`
+- `CheatCommands.java`
+- `GamePreferences.java)
+
+Android touch semantics include:
+- 450 ms long press and 8 dp movement slop; second pointer cancels a pending long press.
+- Native UI hit-picking, ordinary tap, held mouse input and right-click semantics.
+- One-finger pan, two-finger camera orbit/zoom/pitch, native scroll and fling.
+- Live / Build / Buy / Town / Options context gating.
+- World target discovery and selection menu.
+- Build/Buy catalog drag, object preview, rotate, height, fill, placement and cancel.
+- Time and floor swipe gestures, text-field detection/editor, cheat menu, tool menu and photo controls.
+- Context, tool-token, game-size and layout-epoch snapshots prevent stale gestures from executing after the game UI changes.
+
+### iOS status from current branch
+
+Implemented in source:
+- Shared letterbox/game-coordinate transform.
+- UIKit touch overlay and two-finger camera gestures.
+- World target selection menu.
+- 450 ms long press / held input foundation.
+- Build/Buy object preview controls, rotate, height, fill and catalog drag path.
+- Native-backed cheat catalog and console.
+
+Still missing or incomplete:
+- **Text editing:** Android exposes native text read/replace/cancel calls and presents a keyboard editor. The current iOS bridge has no corresponding text-edit API or editor.
+- **Game tools radial menu:** Android's optional `show_game_tools` menu has Hand, Eyedropper, Design, Sledgehammer, Day/Night, 45-degree, Top-down, Undo and Redo. No equivalent iOS menu is present.
+- **Photo-mode controls:** Android exposes photo-mode state and key actions. No iOS photo-control surface is present.
+- **World target radius setting:** Android exposes a persisted adjustable target radius and hint. iOS currently uses a fixed default radius.
+- **Touch settings:** Android exposes UI scale, swipe controls, object-height buttons and game-tools preferences. iOS has no equivalent settings screen yet.
+- **Time/floor onboarding hints and swipe settings:** the gesture engines exist in Android; the complete preference and hint lifecycle is not ported.
+- **Cheat parity:** iOS has the native-backed menu foundation, but the Android `CheatCommands` layer also deduplicates rows and builds localized titles/help text. Verify exact row deduplication, help presentation and localization against that source before marking parity.
+
+## 4. Input devices
+
+### Controller — port candidate, high value
+
+Android `GamepadLayer` is not just button mapping. It:
+- Tracks connected devices and releases state when a device disconnects.
+- Uses left stick for virtual cursor movement.
+- Uses right stick for camera movement.
+- Uses shoulders / triggers for rotation and zoom.
+- Uses D-pad / hat for UI scrolling.
+- Supports a slow movement modifier and camera tilt mode.
+- Ticks while active at roughly 16 ms intervals.
+
+No iOS GameController implementation exists in the current iOS source tree. Add a GameController.framework adapter with equivalent axis/button semantics and proper connect/disconnect/cancel handling. This is a P1 feature, not a blocker for first touch-only launch.
+
+### Stylus — optional on iPhone 12
+
+Android's `StylusInput.java` is Samsung S Pen-specific and supports hover, side-button right-click, delayed press, held drag and camera pan. It is not needed for iPhone 12. If iPad support is retained as a target, consider Apple Pencil support separately; do not spend first-build effort cloning Samsung-specific behavior.
+
+### Keyboard
+
+iOS currently maps a subset of hardware HID key usages through `S2MetalView`. Compare the full Android keyboard / gamepad dispatch contract and verify key-up delivery, modifier keys, repeat, Escape/Back and text entry.
+
+## 5. Save safety, recovery and diagnostics
+
+Android includes substantial data-protection systems:
+- `NeighborhoodBackup.java`: generation-based neighborhood backups, manifests, a process lock, staging, rotation and restore handling.
+- `NeighborhoodRecovery.java`: records a failed neighborhood load and guides recovery.
+- `GameActivity.onPause/onStop/onResume`: serializes save/background state with native save activity and rearms the session after player input.
+- `sims2_safe_quit.c`: coordinates safe lot quit / save completion.
+- `SessionLog.java`: rotates logs and records previous process exit reason, native crash/tombstone and ANR details.
+
+No iOS equivalents of the neighborhood backup/recovery manager or SessionLog are present in the current iOS tree. iOS currently disables relaunch in the same process after engine exit and asks the user to relaunch the app.
+
+**Recommendation:** port neighborhood backup/recovery before public or long-session testing. At minimum, implement a crash-safe backup generation and a recovery screen. Add a persistent session log with engine exit code and renderer failure details for QA. The native safe-quit hook is already in the shared engine source but must be validated through the iOS exit boundary.
+
+## 6. Audio, renderer and texture pipeline
+
+### Audio
+
+Android `audio.c` is an AAudio output service with a PCM FIFO, restart/stall handling, underrun telemetry and pause epochs. iOS has:
+- `audio_unit.m` using AVAudioSession + RemoteIO AudioUnit.
+- `ios_patch_audio.py` adapting the existing PCM FIFO to the iOS callback and mapping app/interruption/route changes to pause/reopen state.
+
+This is a sensible adapter design, but remains **uncompiled and unverified**. Test sample-rate negotiation, route changes, interruption/resume, callback starvation and teardown during guest exit.
+
+### Renderer
+
+Android offers GLES and Vulkan renderer modes, with multiple Vulkan driver options. iOS is being routed through MoltenVK / Metal surface creation and has an EAGL compatibility context for GLES transform-feedback work. The Android Vulkan WSI replacement exists in `ios_patch_renderer.py`; no successful Apple SDK build or device render has been observed.
+
+### Texture formats / cache
+
+Android's `TextureCache.java` and native converter scan the game's DXT formats and can transcode DXT1/3/5 into ETC2 or ASTC, selectively extending a cache that the renderer reads. There is no iOS launcher texture-conversion UI or iOS-specific texture-cache workflow in the current tree.
+
+Before declaring the renderer ready, verify how the iOS MoltenVK/Metal path handles every game texture format used by Legacy. If BC/DXT sampling is unavailable on the target iPhone GPU, port or adapt the conversion/cache path (ASTC is the likely iOS target) or provide a proven decode path. Do not assume the Android texture behavior maps directly to iOS.
+
+## 7. Launcher / configuration systems not yet ported
+
+Android's launcher is data-driven from `android/port.json` and exposes:
+- Game folder/archive import, readiness checks and archive mount.
+- Renderer selection and failure recovery.
+- Texture-format scan/conversion and cache status.
+- Game language selection (including Thai).
+- UI / render scale, FPS cap, FSR, FXAA, MSAA and upscaler options.
+- Mods folder guidance and scan.
+- Neighborhood backup settings and restore.
+- TS2 Extender enablement, ZIP import and INI editor.
+- Logs, diagnostics, license/about and update information.
+
+The current iOS launcher is a minimal import / Start panel. It does not yet expose the equivalent settings or maintenance functions. These should be ported in priority order rather than blindly cloning the Android UI.
+
+## 8. Recommended port backlog
+
+| Priority | System | Why |
+|---|---|---|
+| P0 | iOS physical drawable → `s2_settings_init` bridge | Current source falls back to 2780×1264 rather than the live iPhone drawable |
+| P0 | Runtime overlay provenance + README correction | Current build script bundles APK runtime.zip containing the pinned PE executable and DLL; docs currently contradict this |
+| P0 | Import crash recovery + disk-space preflight | Prevent stranded or partial game imports on a phone with limited storage |
+| P0 | Full engine startup contract audit | Confirm game/data/runtime paths, language, settings, environment and shutdown all match Android |
+| P0 | DXT/BC texture compatibility proof | Required for correct rendering on iPhone GPU; converter path is not yet ported |
+| P1 | Text field editor | Required for native game text fields / naming workflows |
+| P1 | Neighborhood backup + recovery | Protects saves and neighborhoods from failed loads or interrupted sessions |
+| P1 | App background / foreground lifecycle bridge | Pause/resume engine, renderer and audio coherently |
+| P1 | GameController.framework adapter | Replaces Android GamepadLayer for controller users |
+| P1 | Touch settings, adjustable target radius, game-tools menu | Completes important Android touch UX |
+| P1 | Session log / crash diagnostics | Makes failures diagnosable during real-device testing |
+| P2 | Mods scan and folder setup | Useful content workflow, but not required for first boot |
+| P2 | TS2 Extender ZIP / INI support | Optional compatibility layer; port after core game works |
+| P2 | Photo controls, FPS overlay and onboarding hints | Quality-of-life and diagnostics |
+| Out of scope unless requested | Castaway Stories | The current iOS target is The Sims 2 Legacy only |
+
+## 9. Build gate
+
+Do not start the full native build until:
+1. The P0 items above have an explicit implementation decision and source-level checks.
+2. The iOS runtime-resource contents and distribution policy are accurately documented.
+3. The importer can recover safely after interruption and checks available storage before copying.
+4. The iOS display-size provider is wired into the original engine settings initialization.
+5. The DXT/BC texture path is resolved for iPhone 12.
+6. A static API / source inventory confirms the native symbols and iOS adapters are included in the intended link.
+
+After that, run the hosted macOS build as a diagnostic gate. A successful compile/link still does not prove gameplay; next gates are import test, engine boot, first frame, touch/UI, save/load, audio, background/foreground, and iPhone 12 performance.
+
+## Files audited
+
+Original Android:
+- `android/port.json`
+- `android/app/src/org/sims2/port/GameActivity.java`
+- `GameAssets.java`, `GamePreferences.java`, `GamepadLayer.java`, `StylusInput.java`, `TextureCache.java`, `NeighborhoodRecovery.java`, `SessionLog.java`, `CheatCommands.java`, `TouchLayer.java`, `WorldTargetMenu.java`, `ExtenderAssets.java`, `ExtenderSettings.java`
+- `android/launcher/android/src/port/launcher/LauncherActivity.java`, `Install.java`, `Zip.java`, `StoredArchive.java`, `Storage.java`, `NeighborhoodBackup.java`, `Launch.java`, `Spec.java`
+- `android/host/main.c`, `android_main.c`, `sims2_settings.c`, `audio.c`, `sims2_audio.c`, `files.c`, `input.c`, `dinput8.c`, `sims2_safe_quit.c`
+- `android/launcher/native/zipmount.c`
+
+Current iOS:
+- `ios/App/RootViewController.m`, `S2ZipImporter.swift`, `S2RuntimeAssets.m`, `project.yml`
+- `ios/renderer/metal_window.m`, `audio_unit.m`, `ios_bridge.m`, `S2NativeTouchBridge.h/.m`, `S2TouchOverlay.m`, `S2WorldTargetMenu.m`
+- `tools/ios_patch_main.py`, `ios_patch_audio.py`, `ios_patch_renderer.py`, `ios_patch_upstream.py`, `ios_build_host_objects.py`, `ios_build_renderer_objects.py`, `ios_build_generated_engine.py`, `codemagic_full_engine_build.sh`
