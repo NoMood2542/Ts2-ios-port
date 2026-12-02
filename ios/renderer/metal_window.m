@@ -5,11 +5,22 @@
 #include <math.h>
 #include "metal_window.h"
 
-extern void void_input_screen_size(int *w, int *h) __attribute__((weak_import));
-extern void void_input_mouse_move(int dx, int dy) __attribute__((weak_import));
-extern void void_input_mouse_warp(int x, int y) __attribute__((weak_import));
-extern void void_input_mouse_button(int button, int down) __attribute__((weak_import));
-extern void void_input_key(uint32_t vk, int down) __attribute__((weak_import));
+#if defined(S2_ENGINE_LINKED)
+extern void void_input_screen_size(int *w, int *h);
+extern void void_input_mouse_move(int dx, int dy);
+extern void void_input_mouse_warp(int x, int y);
+extern void void_input_mouse_button(int button, int down);
+extern void void_input_key(uint32_t vk, int down);
+#else
+/* Link-safe no-op input hooks for the launcher-only build. The real host
+ * input.c definitions replace these weak symbols in the engine build. */
+__attribute__((weak)) void void_input_screen_size(int *w, int *h)
+{ if (w) *w = 0; if (h) *h = 0; }
+__attribute__((weak)) void void_input_mouse_move(int dx, int dy) { (void)dx; (void)dy; }
+__attribute__((weak)) void void_input_mouse_warp(int x, int y) { (void)x; (void)y; }
+__attribute__((weak)) void void_input_mouse_button(int button, int down) { (void)button; (void)down; }
+__attribute__((weak)) void void_input_key(uint32_t vk, int down) { (void)vk; (void)down; }
+#endif
 
 
 static pthread_mutex_t g_window_lock = PTHREAD_MUTEX_INITIALIZER;
