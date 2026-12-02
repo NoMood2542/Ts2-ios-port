@@ -97,11 +97,12 @@ def main() -> int:
     violations = []
     for source in sources:
         source_text = source.read_text(encoding="utf-8", errors="replace")
-        clean_text = re.sub(
-            r"/\*.*?\*/|//[^\n]*",
-            lambda match: "\n" * match.group(0).count("\n"),
-            source_text,
-            flags=re.DOTALL,
+        non_code = re.compile(
+            r'"(?:\\.|[^"\\])*"|/\\*.*?\\*/|//[^\\n]*',
+            re.DOTALL,
+        )
+        clean_text = non_code.sub(
+            lambda match: "\\n" * match.group(0).count("\\n"), source_text
         )
         for match in raw_access.finditer(clean_text):
             line = clean_text.count("\n", 0, match.start()) + 1
