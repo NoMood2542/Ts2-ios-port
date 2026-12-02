@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include "S2NativeTouchBridge.h"
 #include "sims2_settings.h"
+#include "sims2_cheats.h"
 #include "input.h"
 #include "game_coordinates.h"
 #include <string.h>
@@ -163,6 +164,25 @@ int s2i_touch_catalog_info(float x, float y, float vw, float vh,
         context != s2_touch_context()) return 0;
     return s2_touch_catalog_info(gx, gy, context, size, epoch);
 }
+uint64_t s2i_touch_cheats_request(const char *command)
+{
+    return s2_cheats_request_utf8(command);
+}
+uint64_t s2i_touch_cheats_status(unsigned serial)
+{
+    return s2_cheats_status_native(serial);
+}
+void s2i_touch_cheats_cancel(void) { s2_cheats_cancel_native(); }
+int s2i_touch_testing_cheats(void) { return s2_cheats_testing_enabled_native(); }
+int s2i_touch_cheats_rows(unsigned serial, unsigned *count)
+{
+    return s2_cheats_rows_native(serial, count);
+}
+int s2i_touch_cheats_row(unsigned serial, unsigned index, char *out, unsigned capacity)
+{
+    return s2_cheats_row_native(serial, index, out, capacity);
+}
+
 int s2i_touch_clear_catalog(void)
 {
     return s2_touch_ui_command(S2_UI_CLEAR_CATALOG, 0);
