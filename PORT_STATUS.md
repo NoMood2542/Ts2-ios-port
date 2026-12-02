@@ -172,3 +172,11 @@ The following guarded transformations are now committed to the port workspace. T
 - The Darwin compile matrix now also syntax-compiles `android/host/pe.c`.
 
 **Not yet verified:** these are source-level patch proposals until a hosted Actions run confirms the patcher applies cleanly and Apple Clang compiles the patched `threads.c` and `pe.c`. The synthetic Mach-O probe is not a substitute for the real registry integration. No runtime thread behavior is claimed.
+
+## iOS touch bridge progress — 2 December 2026
+
+- **Verified in source:** exact APK touch files were located in the pinned upstream tree: `TouchLayer.java`, `GameActivity.java`, and `WorldTargetMenu.java`. The native C contract is declared in `android/host/sims2_settings.h`; host mouse/key input declarations are in `android/host/input.h`.
+- **Implemented in repository:** `S2NativeTouchBridge.h/.m` now adapts native context/tool/layout/game-size queries, hit testing, mouse input, camera/pan, scroll/fling ownership and UI picking for UIKit callers. It uses the shared Android-compatible viewport transform.
+- **Build integration:** added the Objective-C bridge to `ios/App/project.yml`, added the upstream host include directory, and added a Codemagic syntax-compile step against the pinned native headers.
+- **Not verified:** no Codemagic run has confirmed this bridge compiles; it has not been linked into the full app. The current `S2MetalView` single-pointer adapter has not yet been replaced by a transparent UIKit overlay/controller. APK gesture parity remains incomplete.
+- **Current critical runtime blocker remains:** 4 KiB guest-page protection semantics on the 16 KiB Darwin host are not proven. Do not treat this touch milestone as evidence that the game is playable.
