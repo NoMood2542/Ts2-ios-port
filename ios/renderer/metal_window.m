@@ -57,10 +57,6 @@ static void unpublish_layer(CAMetalLayer *layer)
 }
 
 @interface S2MetalView ()
-@property (nonatomic, strong) UITouch *primaryTouch;
-@property (nonatomic, strong) UITouch *secondaryTouch;
-@property (nonatomic, assign) CGPoint lastPrimaryPoint;
-@property (nonatomic, assign) BOOL primaryMouseDown;
 @end
 
 static BOOL s2_game_dimensions(int *width, int *height)
@@ -121,74 +117,6 @@ static uint32_t s2_vk_from_hid(uint16_t usage)
 + (Class)layerClass
 {
     return [CAMetalLayer class];
-}
-
-- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
-{
-    (void)event;
-    for (UITouch *touch in touches) {
-        CGPoint point = [touch locationInView:self];
-        if (!self.primaryTouch) {
-            self.primaryTouch = touch;
-            self.lastPrimaryPoint = point;
-            int width = 0, height = 0;
-            if (s2_game_dimensions(&width, &height) && void_input_mouse_warp) {
-                CGPoint game;
-                if (s2_game_point(self, point, width, height, &game)) {
-                    void_input_mouse_warp((int)game.x, (int)game.y);
-                    if (void_input_mouse_button) void_input_mouse_button(0, 1);
-                    self.primaryMouseDown = YES;
-                }
-            }
-        } else if (!self.secondaryTouch) {
-            /* Track a second contact for the upcoming APK-compatible gesture
-             * controller. Never translate a second finger into a PC right-click. */
-            self.secondaryTouch = touch;
-        }
-    }
-}
-
-- (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
-{
-    (void)event;
-    if (!self.primaryTouch || !void_input_mouse_move) return;
-    for (UITouch *touch in touches) {
-        if (touch != self.primaryTouch) continue;
-        CGPoint point = [touch locationInView:self];
-        int width = 0, height = 0;
-        CGPoint previousGame, currentGame;
-        if (s2_game_dimensions(&width, &height) &&
-            s2_game_point(self, self.lastPrimaryPoint, width, height, &previousGame) &&
-            s2_game_point(self, point, width, height, &currentGame)) {
-            int dx = (int)lround(currentGame.x - previousGame.x);
-            int dy = (int)lround(currentGame.y - previousGame.y);
-            if ((dx || dy) && void_input_mouse_move) void_input_mouse_move(dx, dy);
-        }
-        self.lastPrimaryPoint = point;
-    }
-}
-
-- (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
-{
-    (void)event;
-    for (UITouch *touch in touches) {
-        if (touch == self.primaryTouch) {
-            if (self.primaryMouseDown && void_input_mouse_button)
-                void_input_mouse_button(0, 0);
-            self.primaryMouseDown = NO;
-            self.primaryTouch = nil;
-        }
-        if (touch == self.secondaryTouch) self.secondaryTouch = nil;
-    }
-}
-
-- (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
-{
-    (void)touches; (void)event;
-    if (self.primaryMouseDown && void_input_mouse_button) void_input_mouse_button(0, 0);
-    self.primaryMouseDown = NO;
-    self.primaryTouch = nil;
-    self.secondaryTouch = nil;
 }
 
 - (void)pressesBegan:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event
