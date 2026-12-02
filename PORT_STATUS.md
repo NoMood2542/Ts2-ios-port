@@ -241,3 +241,13 @@ The following guarded transformations are now committed to the port workspace. T
 - The same patch now enables the existing original testingCheats boolProp sampler in iOS gameplay contexts; the pinned source had wrapped that call in __ANDROID__, which otherwise left the native testing-cheats state stale on iOS.
 - This is a backend/bridge foundation only. There is still no UIKit cheat catalog/console, no long-press callback wiring, and no verified Apple SDK compile or runtime test. The next step is to port the Android catalog/group/console lifecycle, input blocking, and stale-context cancellation before enabling MORE_BUTTON long press.
 - Source changes are committed; the Codemagic workflow and device verification have not run.
+
+
+## iOS testing-cheats catalog / console UI — 2 December 2026
+
+- Implemented the UIKit cheat surface in S2TouchOverlay. A 450 ms MORE_BUTTON long press now opens a modal in-overlay panel; ordinary short tap remains the existing mouse click path. Opening requires the original touch context, game-size and layout-epoch snapshot to remain current.
+- The panel requests the original native cheat registry asynchronously, polls the serial receipt, reads rows through the copied-row bridge, sorts commands and groups them using the eight category rules from pinned Android CheatCommands.java. It includes the original testingcheatsenabled fallback shortcut, group navigation, command help, free-form console, Execute, Return-to-execute, and Close.
+- While visible, the panel owns the overlay hit surface and restores the previous accessibility-hidden state on close. It cancels a queued native cheat request on dismissal/cancellation and drops stale UI work when context, game size or layout epoch changes.
+- This is an iOS UIKit adaptation of the Android catalog/group/console lifecycle, not pixel-identical Android AlertDialogs. Russian localization and gamepad input routing are not ported; UI copy currently uses English. The native testing-cheats state accessor is exposed but not yet shown as a live checkbox in this panel.
+- Source-level checks: Objective-C braces and parentheses balanced; required UI, long-press, async status, copied-row, cancellation and epoch-guard symbols present. These are static checks only.
+- NOT VERIFIED: Xcode/iOS SDK compile, generated upstream patch execution, native link, live catalog retrieval, cheat execution, VoiceOver on device, and iPhone 12 layout/performance. Do not mark game playable or this feature fully validated.
