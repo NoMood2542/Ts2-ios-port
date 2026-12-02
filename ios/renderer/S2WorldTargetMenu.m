@@ -14,7 +14,7 @@ static int S2CompareTargets(const void *lhs,const void *rhs) {
 @interface S2WorldTargetMenu ()
 @property(nonatomic,strong) UIScrollView *list;
 @property(nonatomic,strong) NSArray<UIButton *> *rows;
-@property(nonatomic,strong) NSData *anchorData;
+@property(nonatomic,strong) NSMutableData *anchorData;
 @property(nonatomic,strong) NSData *targetData;
 @property(nonatomic,assign) NSUInteger count;
 @property(nonatomic,assign) BOOL listOnRight;
