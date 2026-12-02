@@ -48,6 +48,13 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
     self.longPressed=YES;
     [self endCameraContact];
     if(self.hitKind&S2TouchMoreButton)return;
+    if((self.hitKind&65)==65 && (self.originContext&(S2TouchBuy|S2TouchBuild))!=0){
+        (void)s2i_touch_catalog_info((float)(self.pickedPoint.x/self.bounds.size.width),
+            (float)(self.pickedPoint.y/self.bounds.size.height),
+            (float)self.bounds.size.width,(float)self.bounds.size.height,
+            self.originContext,self.originSize,(unsigned)self.originEpoch);
+        return;
+    }
     s2i_touch_mouse_warp((float)(self.pickedPoint.x/self.bounds.size.width),
         (float)(self.pickedPoint.y/self.bounds.size.height),
         (float)self.bounds.size.width,(float)self.bounds.size.height);
