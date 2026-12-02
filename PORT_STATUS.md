@@ -213,3 +213,12 @@ The following guarded transformations are now committed to the port workspace. T
 - Still not implemented in iOS overlay: full catalog drag-to-world preview lifecycle, explicit place/cancel/rotate/height controls, fill-arm gesture, and testing-cheats action. Do not mark Build/Buy parity complete.
 
 - Follow-up correction: rotate/height/fill coordinates now use the logical input dimensions for the shared letterbox transform, and pending command receipts preserve Android's serial-in-high-word fallback while the native operation is still pending.
+
+
+## Build/Buy interaction checkpoint — 2 December 2026 (continued)
+
+- Added a native UIKit Build/Buy control cluster: object cost, rotate, place, cancel, and raise/lower controls. Controls are visible only for the original Build/Buy object tool (token 2); Place/Rotate/Height require a current, validated preview. Height controls follow the native height-capability query and repeat while held, with context/tool/game-size/layout-epoch guards.
+- Ported the Android object-preview lifecycle: selecting a world point with object tool 2 enters native preview; dragging a catalog item starts a catalog click and tracks the selected object into the world when the native tool transitions to token 2; preview position follows the finger; Place emits a short left-button click, Cancel sends Escape plus the native clear-catalog command.
+- Ported Build fill-arm long-press for build tool token 3 when native fill kind is FloorPattern or Wallpaper. Release submits the existing fill-room command; a second pointer disarms it. VoiceOver announcements report arm/cancel.
+- Rotate, height, and fill commands use the shared native receipt/status path. Their point conversion now receives the actual UIKit viewport dimensions, preserving the original Android letterbox mapping on non-matching aspect ratios.
+- **Source status:** implemented and committed. **Verification:** no Apple SDK compile, Codemagic run, or iPhone 12 test has yet been observed. Catalog drag depends on the game switching to native tool token 2 after the catalog click; this must be validated in a live build. Testing-cheats long-press callback remains outstanding.
