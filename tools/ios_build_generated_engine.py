@@ -89,6 +89,11 @@ def main() -> int:
     parser.add_argument("--moltenvk", type=Path, default=ROOT / "MoltenVK/Package/Release/MoltenVK/static/MoltenVK.xcframework/ios-arm64/libMoltenVK.a")
     parser.add_argument("--output", type=Path, default=ROOT / "build/ios-engine/libS2Engine.a")
     args = parser.parse_args()
+    args.output = args.output.resolve()
+    args.host_report = args.host_report.resolve()
+    args.renderer_report = args.renderer_report.resolve()
+    args.glslang = args.glslang.resolve()
+    args.moltenvk = args.moltenvk.resolve()
 
     bundle = args.bundle.resolve()
     if not bundle.is_file():
@@ -236,13 +241,17 @@ def main() -> int:
             + repr(missing_required)
         )
 
+    if not args.glslang.is_file():
+        raise SystemExit(f"pinned glslang archive missing: {args.glslang}")
+    if not args.moltenvk.is_file():
+        raise SystemExit(f"pinned MoltenVK archive missing: {args.moltenvk}")
     external_checks = {}
-    if args.glslang.is_file():
-        glslang_defined, _ = nm_symbols(args.glslang)
-        external_checks["glslang_compile"] = "_s2r_glslang_compile" in glslang_defined
-    if args.moltenvk.is_file():
-        moltenvk_defined, _ = nm_symbols(args.moltenvk)
-        external_checks["moltenvk_loader"] = "_vkGetInstanceProcAddr" in moltenvk_defined
+    glslang_defined, _ = nm_symbols(args.glslang)
+    external_checks["glslang_compile"] = "_s2r_glslang_compile" in glslang_defined
+    moltenvk_defined, _ = nm_symbols(args.moltenvk)
+    external_checks["moltenvk_loader"] = "_vkGetInstanceProcAddr" in moltenvk_defined
+    if not all(external_checks.values()):
+        raise SystemExit(f"required static dependency symbol check failed: {external_checks}")
 
     report = {
         "target": "arm64-apple-ios16.0",
