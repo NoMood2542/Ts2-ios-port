@@ -56,8 +56,9 @@ static BOOL S2RuntimePathExists(NSURL *root, NSString *relative, BOOL directory)
 
 static BOOL S2RuntimeIsValid(NSURL *root)
 {
+    /* The APK's shader cache is optional; the renderer translates uncached
+       shaders at runtime. The pinned Legacy PE images and overlay are required. */
     return S2RuntimePathExists(root, @"overlay", YES)
-        && S2RuntimePathExists(root, @"shaders", YES)
         && S2RuntimePathExists(root, @"overlay/EP9/TSBin/Sims2EP9.exe", NO)
         && S2RuntimePathExists(root, @"overlay/EP9/TSBin/ijl15.dll", NO);
 }
