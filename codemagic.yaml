@@ -82,7 +82,12 @@ workflows:
             -fobjc-arc -Wall -Wextra -Werror \
             -Iios/renderer -Iupstream/android/host \
             -fsyntax-only ios/renderer/S2TouchOverlay.m
-          echo "PASS: UIKit native bridge and gameplay overlay syntax-check against iOS SDK and pinned upstream APIs"
+          xcrun --sdk iphoneos clang \
+            -target arm64-apple-ios16.0 -isysroot "$SDK" \
+            -fobjc-arc -Wall -Wextra -Werror \
+            -Iios/renderer -Iupstream/android/host \
+            -fsyntax-only ios/renderer/S2WorldTargetMenu.m
+          echo "PASS: UIKit native bridge, gameplay overlay and world target menu syntax-check against iOS SDK and pinned upstream APIs"
 
       - name: Compile iOS 16 ARM64 platform API probes
         script: python3 tools/ios_sdk_probe.py
