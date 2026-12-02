@@ -64,7 +64,6 @@ jobs:
           retention-days: 14
 
   moltenvk-ios:
-  moltenvk-ios:
     runs-on: macos-15
     timeout-minutes: 20
     permissions:
