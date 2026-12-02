@@ -344,7 +344,7 @@ Next: compile the target, test crash/rotation cases, then implement manifest-bac
 
 ## Phase 6 — guest memory protection architecture gate
 
-- **P0 blocker remains open:** guest pages are 4 KiB; the measured Darwin host page is 16 KiB; direct lifted `MEM*` pointer accesses bypass per-guest-page metadata checks; the current fault handler is crash-only.
+- **P0 blocker remains open:** guest pages are 4 KiB; Darwin hosts may use 16 KiB host pages (actual iPhone 12 page size has not been measured); direct lifted `MEM*` pointer accesses bypass per-guest-page metadata checks; the current fault handler is crash-only.
 - Decision: pursue complete lifter instrumentation into checked guest load/store helpers as the correctness-first path. A partial `MEM*` macro or generic scalar-emitter-only rewrite is explicitly insufficient because stack, REP/string, SIMD, x87, bit operations and bulk helper paths also access guest memory.
 - Mach exception emulation is not selected without a separate ARM64 instruction decode/restart/concurrency design. Assuming 4 KiB host pages is not acceptable for iPhone support.
 - Next: build a machine-checkable emitter-family inventory and a narrow checked-access prototype. Required tests: cross-page and unaligned widths, mixed read/write/no-access/guard permissions, SIMD/x87 widths, REP/bulk operations, concurrent threads, and performance comparison on a 16 KiB host.
@@ -370,3 +370,14 @@ Next: compile the target, test crash/rotation cases, then implement manifest-bac
 - `core.c:on_signal()` is crash logging + signal re-raise; `void_fault_guest()` only maps host addresses to guest VAs for diagnostics. No proven guest Win32 access-violation dispatch/restart path was found.
 - Checked access must reuse the existing page metadata, synchronize validation + copy against protect/decommit/map operations, and define fail-closed guest-fault behavior. Until Win32 AV dispatch is implemented, fail-closed termination with precise diagnostics is safer than silent access through a coarsely permissive host PTE.
 - Details appended to `GUEST_MEMORY_ACCESS_AUDIT.md`. No source runtime patch or build claim.
+
+
+
+## Phase 8 — checked guest transfer prototype
+
+- Updated `tools/ios_patch_upstream.py` to add four VM-locked host APIs to the ephemeral pinned upstream checkout: checked read, write, overlap-safe move, and fill.
+- Each API holds the existing `vm_lock` across 4 KiB page-metadata validation and the actual transfer, synchronizing against VM protection/decommit/release/file-map operations that use the same lock.
+- The functions are not yet connected to generated code, do not yet dispatch guest access violations, and have not been compiled or runtime-tested. They are a prototype, not a completed memory-protection fix.
+- Corrected earlier wording: no iPhone 12 host-page measurement has been performed. Darwin may expose 16 KiB pages; the runtime discovers `_SC_PAGESIZE` and source behavior must be validated on target hardware.
+- Commit: `17edddf` — add checked guest-memory transfer primitives to the Darwin patch generator.
+- Next: test and integrate the primitives into every emitter family, then design guest-fault semantics and benchmark global VM-lock contention.
