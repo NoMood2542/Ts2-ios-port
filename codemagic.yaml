@@ -170,14 +170,19 @@ workflows:
       - upstream/port.example.json
 
   ios-full-engine-build:
-    name: Sims 2 iOS — Full Private Engine and Unsigned IPA
+    name: Sims 2 iOS — Full Engine and Unsigned IPA
     max_build_duration: 120
     instance_type: mac_mini_m2
 
     environment:
       xcode: "16.4"
-      groups:
-        - sims2_ios_private
+
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: work/ios-renderer-link-audit
+          include: true
 
     cache:
       cache_paths:
