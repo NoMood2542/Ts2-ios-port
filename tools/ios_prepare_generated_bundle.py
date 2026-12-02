@@ -98,11 +98,11 @@ def main() -> int:
     for source in sources:
         source_text = source.read_text(encoding="utf-8", errors="replace")
         non_code = re.compile(
-            r'"(?:\\.|[^"\\])*"|/\\*.*?\\*/|//[^\\n]*',
+            r'"(?:\\.|[^"\\])*"|/\*.*?\*/|//[^\n]*',
             re.DOTALL,
         )
         clean_text = non_code.sub(
-            lambda match: "\\n" * match.group(0).count("\\n"), source_text
+            lambda match: "\n" * match.group(0).count("\n"), source_text
         )
         for match in raw_access.finditer(clean_text):
             line = clean_text.count("\n", 0, match.start()) + 1
