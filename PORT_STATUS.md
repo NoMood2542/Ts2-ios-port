@@ -232,3 +232,12 @@ The following guarded transformations are now committed to the port workspace. T
 - iOS currently suppresses MORE_BUTTON long press in S2TouchOverlay.fireLongPress; this is intentionally not treated as implemented. The iOS bridge does not yet expose the cheat request/status/rows/cancel C interface, and the UIKit overlay has no grouped cheat catalog/console.
 - Required next implementation: expose a platform-neutral C interface from the pinned cheat module (without depending on JNI), add guarded iOS bridge wrappers and receipt/row copying, then add a UIKit catalog/console with context/game-size/layout-epoch validation and cancellation. Only then wire MORE_BUTTON long press to open it. Do not replace this with a generic click or a placeholder menu.
 - Verification: source audit only. No iOS SDK compile, engine link, or device test has been run for this feature.
+
+
+## Native testing-cheats bridge foundation — 2 December 2026
+
+- Added an idempotent step to tools/ios_patch_upstream.py that exposes a platform-neutral C ABI from the pinned upstream android/host/sims2_cheats.c: request UTF-8 command/catalog, poll serial status, cancel queued request, query testing-cheats state, enumerate rows, and copy an individual row into caller-owned storage. All row access is serial/state checked and copied while holding the native cheat mutex; UIKit never receives pointers owned by the native registry.
+- Added matching declarations to the generated upstream sims2_cheats.h and iOS-facing wrappers/declarations in ios/renderer/S2NativeTouchBridge.h/.m. Android JNI exports remain intact.
+- The same patch now enables the existing original testingCheats boolProp sampler in iOS gameplay contexts; the pinned source had wrapped that call in __ANDROID__, which otherwise left the native testing-cheats state stale on iOS.
+- This is a backend/bridge foundation only. There is still no UIKit cheat catalog/console, no long-press callback wiring, and no verified Apple SDK compile or runtime test. The next step is to port the Android catalog/group/console lifecycle, input blocking, and stale-context cancellation before enabling MORE_BUTTON long press.
+- Source changes are committed; the Codemagic workflow and device verification have not run.
