@@ -1,6 +1,8 @@
 #import "RootViewController.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
-#import "Sims2iOS-Swift.h"
+@interface S2ZipImporter : NSObject
++ (BOOL)extractArchiveAtURL:(NSURL *)sourceURL toURL:(NSURL *)destinationURL error:(NSError * _Nullable * _Nullable)error;
+@end
 #import "metal_window.h"
 #import "s2r_ios_bridge.h"
 
