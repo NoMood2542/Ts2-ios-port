@@ -13,6 +13,8 @@ The only upstream game target currently pinned by the project is The Sims 2 Lega
 
 Build unsigned on a hosted Mac:
 
-    xcodebuild -project ios/App/Sims2iOS.xcodeproj -scheme Sims2iOS -sdk iphoneos -configuration Release CODE_SIGNING_ALLOWED=NO build
+    brew install xcodegen
+    xcodegen generate --spec ios/App/project.yml --project ios/App/Sims2iOS.xcodeproj
+    xcodebuild -project ios/App/Sims2iOS.xcodeproj -scheme Sims2iOS -sdk iphoneos -configuration Release CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
 
 An unsigned app/IPA is not installable until signed with an Apple development/distribution identity.
