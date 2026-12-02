@@ -32,7 +32,8 @@ jobs:
           git -C MoltenVK checkout --detach FETCH_HEAD
           test "$(git -C MoltenVK rev-parse HEAD)" = "$MOLTENVK_SHA"
           git -C MoltenVK submodule update --init --recursive
-          ./MoltenVK/fetchDependencies --ios
+          cd MoltenVK
+          ./fetchDependencies --ios
 
       - name: Build static MoltenVK iOS package
         run: |
