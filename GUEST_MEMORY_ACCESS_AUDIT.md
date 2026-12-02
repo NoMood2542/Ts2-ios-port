@@ -151,3 +151,10 @@ The Darwin patch generator has been extended to cover the remaining known direct
 - **Special scalar bypasses:** bit-test memory operands, patch-site reads, XLAT, far-pointer loads, DOS computed RET, and the project-specific IAT tail-jump stack/slot reads are patched. Generic scalar reads/writes, stack macros, indirect CALL/JMP and computed RET were handled in the preceding sections.
 
 **Critical qualification:** these changes are source transformations in `tools/ios_patch_upstream.py`; they have not been executed against the pinned checkout. No generated-C audit has run, so this list is the intended patch coverage, not proof that every generated guest-memory access is checked. The global VM lock also serializes every element of REP instructions and every scalar/SIMD transfer; performance must be benchmarked. Guest access violations still terminate fail-closed; Win32 SEH recovery is not implemented.
+
+
+## 13. Generated-C fail-closed gate
+
+The full-engine build now syntax-checks `tools/ios_patch_upstream.py` before execution and syntax-checks the patched pinned Python lifter modules immediately after patch application. The generated-source bundle step also scans every lifted C source after stripping C comments and rejects any remaining `MEM8/16/32/64(...)` or `ADDR(...)` expression. The only accepted guest-memory path is through the checked helpers.
+
+This is a build gate, not a completed test result: it has not run yet. If it reports remaining accesses, the build must remain blocked until each is classified and converted or explicitly proven not to reference guest memory. The scanner currently strips comments but not C string literals, so any string containing these macro-like tokens may need a narrow, documented exclusion rather than weakening the gate globally.
