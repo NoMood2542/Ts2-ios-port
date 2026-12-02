@@ -23,7 +23,14 @@ class PinnedLifterMemoryPatchTests(unittest.TestCase):
         cls.sse_lifter_patched = patch_lift32_sse_source(cls.sse_lifter_original)
 
     def test_all_patched_python_sources_are_syntactically_valid(self):
-        compile(self.patched, str(self.path), "exec")
+        try:
+            compile(self.patched, str(self.path), "exec")
+        except SyntaxError as exc:
+            lines = self.patched.splitlines()
+            lo = max(0, (exc.lineno or 1) - 8)
+            hi = min(len(lines), (exc.lineno or 1) + 5)
+            print("\\n".join(f"{i + 1}: {lines[i]!r}" for i in range(lo, hi)))
+            raise
         compile(self.liftlib_patched, str(self.liftlib_path), "exec")
         compile(self.sse_lifter_patched, str(self.sse_lifter_path), "exec")
 
