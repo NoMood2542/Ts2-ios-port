@@ -14,11 +14,18 @@ settings:
     CLANG_ENABLE_MODULES: YES
     CLANG_ENABLE_OBJC_ARC: YES
 
+packages:
+  ZIPFoundation:
+    url: https://github.com/weichsel/ZIPFoundation.git
+    from: 0.9.19
+
 targets:
   Sims2iOS:
     type: application
     platform: iOS
     dependencies:
+      - package: ZIPFoundation
+        product: ZIPFoundation
       - sdk: UIKit.framework
       - sdk: Foundation.framework
       - sdk: QuartzCore.framework
@@ -32,6 +39,7 @@ targets:
       - path: main.m
       - path: AppDelegate.m
       - path: RootViewController.m
+      - path: S2ZipImporter.swift
       - path: ../renderer/metal_window.m
       - path: ../renderer/metal_surface.c
       - path: ../renderer/process_context.m
