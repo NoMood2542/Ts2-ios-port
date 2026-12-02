@@ -16,6 +16,7 @@ import zipfile
 from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[1]
+UPSTREAM = ROOT / "upstream"
 PINNED_UPSTREAM = "3bebe11e1067af564a3e43e3b943a6a8ed82413b"
 
 
@@ -75,7 +76,7 @@ def include_flag(value: str) -> str:
     if value.startswith("-I"):
         include = Path(value[2:])
         if not include.is_absolute():
-            return "-I" + str((ROOT / include).resolve())
+            return "-I" + str((UPSTREAM / include).resolve())
     return value
 
 
@@ -85,6 +86,7 @@ def main() -> int:
     parser.add_argument("--jobs", type=int, default=max(1, min(6, (os.cpu_count() or 4) - 1)))
     parser.add_argument("--host-report", type=Path, default=ROOT / "ios-host-object-report.json")
     parser.add_argument("--renderer-report", type=Path, default=ROOT / "ios-renderer-object-report.json")
+    parser.add_argument("--renderer-artifact-root", type=Path, default=None, help="Downloaded renderer artifact root; used when upload-artifact flattens object paths.")
     parser.add_argument("--glslang", type=Path, default=ROOT / "build/ios-glslang/libS2Glslang.a")
     parser.add_argument("--moltenvk", type=Path, default=ROOT / "MoltenVK/Package/Release/MoltenVK/static/MoltenVK.xcframework/ios-arm64/libMoltenVK.a")
     parser.add_argument("--output", type=Path, default=ROOT / "build/ios-engine/libS2Engine.a")
@@ -92,14 +94,15 @@ def main() -> int:
     args.output = args.output.resolve()
     args.host_report = args.host_report.resolve()
     args.renderer_report = args.renderer_report.resolve()
+    args.renderer_artifact_root = args.renderer_artifact_root.resolve() if args.renderer_artifact_root else None
     args.glslang = args.glslang.resolve()
     args.moltenvk = args.moltenvk.resolve()
 
     bundle = args.bundle.resolve()
     if not bundle.is_file():
         raise SystemExit(f"generated source bundle not found: {bundle}")
-    safe_extract(bundle, ROOT)
-    manifest_path = ROOT / "build/ios-generated/manifest.json"
+    safe_extract(bundle, UPSTREAM)
+    manifest_path = UPSTREAM / "build/ios-generated/manifest.json"
     if not manifest_path.is_file():
         raise SystemExit("bundle does not contain build/ios-generated/manifest.json")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -143,7 +146,10 @@ def main() -> int:
         "-fno-math-errno", "-ffunction-sections", "-fdata-sections",
     ]
     for directory in include_dirs:
-        base += ["-I", str(ROOT / directory)]
+        base += ["-I", str(UPSTREAM / directory)]
+
+    if not UPSTREAM.is_dir() or not (UPSTREAM / "android/runtime").is_dir():
+        raise SystemExit(f"pinned upstream checkout is missing or incomplete: {UPSTREAM}")
 
     records = manifest.get("sources", [])
     if not records:
@@ -151,8 +157,8 @@ def main() -> int:
 
     compile_jobs = []
     for index, record in enumerate(records):
-        source = ROOT / record["compiled_source"]
-        original = ROOT / record["source"]
+        source = UPSTREAM / record["compiled_source"]
+        original = UPSTREAM / record["source"]
         if not source.is_file() or not original.is_file():
             raise SystemExit(f"generated source missing: {source} (original {original})")
         if sha256(source) != record["sha256"]:
@@ -208,8 +214,29 @@ def main() -> int:
 
     host_rows = host_report["results"]
     renderer_rows = renderer_report["objects"]
+    if renderer_report.get("upstream_commit") != PINNED_UPSTREAM:
+        raise SystemExit("renderer object report is not from the pinned upstream commit")
+
+    def resolve_object(row, renderer=False):
+        recorded = ROOT / row["object"]
+        if recorded.is_file():
+            return recorded
+        if renderer and args.renderer_artifact_root is not None:
+            prefix = Path("build/ios-renderer-objects")
+            try:
+                relative = Path(row["object"]).relative_to(prefix)
+            except ValueError:
+                relative = Path(row["object"]).name
+            candidate = args.renderer_artifact_root / relative
+            if candidate.is_file():
+                return candidate
+        raise SystemExit(f"reported object is missing: {recorded}")
+
     project_objects = [
-        ROOT / row["object"] for row in host_rows + renderer_rows
+        resolve_object(row) for row in host_rows
+        if row.get("result") == "PASS" and row.get("object")
+    ] + [
+        resolve_object(row, renderer=True) for row in renderer_rows
         if row.get("result") == "PASS" and row.get("object")
     ]
     generated_objects = [ROOT / row["object"] for row in results]
@@ -257,6 +284,7 @@ def main() -> int:
         "target": "arm64-apple-ios16.0",
         "scope": "generated Sims2/ijl15 source compilation and static aggregation with 47 host objects and the native renderer/MojoShader objects; not yet a final UIKit executable link",
         "upstream_commit": PINNED_UPSTREAM,
+        "generated_bundle_sha256": sha256(bundle),
         "generated_source_count": len(results),
         "generated_object_count": len(generated_objects),
         "project_object_count": len(project_objects),
