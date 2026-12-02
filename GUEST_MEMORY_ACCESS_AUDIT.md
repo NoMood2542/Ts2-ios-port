@@ -138,3 +138,16 @@ This does not cover indirect CALL/JMP paths that directly emit `MEM32`, or the r
 The Darwin patch generator now patches the pinned pcrecomp `tools/lift/lift32.py` indirect CALL and computed JMP emitters. Memory-indirect targets are formatted through the project's `CheckedLifter._fmt_mem_read()`, so they use the checked scalar read helper and carry the current lifted instruction PC. The patch is exact-match guarded and will abort if the pinned emitter text drifts.
 
 This does not yet cover every control-flow form or the remaining string/SSE/x87 bypasses. No generator execution or compilation has occurred.
+
+
+## 12. Remaining emitter-family integration prototype (source-only)
+
+The Darwin patch generator has been extended to cover the remaining known direct guest-memory emitter families:
+
+- **REP/string:** the project `CheckedLifter` intercepts MOVS/STOS/LODS and CMPS/SCAS before the vendor lowering. It emits per-element checked accesses, updates ESI/EDI and ECX only after each completed element, honors DF, preserves overlapping MOVS propagation, and stops REPE/REPNE on the final comparison result. This intentionally avoids bulk `memmove/memset`, which cannot preserve element-level partial progress when a guest access fails. Address-size and FS/GS segment overrides are explicitly trapped rather than silently mis-lowered.
+- **SSE/SSE2:** the separate `lift32_sse.py` lane/MXCSR/move emitters use checked scalar reads/writes; the central 128-bit `xmm_ld/xmm_st` helpers use checked 16-byte transfers.
+- **Project SSE extensions/MMX:** raw PMOVZX source copies, PEXTRB/PINSRB/PINSRW, MOVDDUP, FPU environment loads/stores, FISTTP, and MMX memory operands are routed through checked accessors.
+- **x87:** scalar float/double/integer operands, 80-bit FLD/FSTP, qword FISTP, arithmetic memory sources, status/control-word accesses, and x87 environment operations are routed through checked accessors. 80-bit values are copied into a local 10-byte buffer before conversion.
+- **Special scalar bypasses:** bit-test memory operands, patch-site reads, XLAT, far-pointer loads, DOS computed RET, and the project-specific IAT tail-jump stack/slot reads are patched. Generic scalar reads/writes, stack macros, indirect CALL/JMP and computed RET were handled in the preceding sections.
+
+**Critical qualification:** these changes are source transformations in `tools/ios_patch_upstream.py`; they have not been executed against the pinned checkout. No generated-C audit has run, so this list is the intended patch coverage, not proof that every generated guest-memory access is checked. The global VM lock also serializes every element of REP instructions and every scalar/SIMD transfer; performance must be benchmarked. Guest access violations still terminate fail-closed; Win32 SEH recovery is not implemented.
