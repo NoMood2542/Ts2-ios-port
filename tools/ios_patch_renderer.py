@@ -276,6 +276,14 @@ void s2r_ios_renderer_init(const char *cache)
     core = replace_once(core, "/* The app's private cache folder (empty before nativeRenderer): the GLES program binaries go there too. */\nconst char *void_app_cache_dir(void) { return cache_dir; }\n",
         "", "remove duplicate app cache accessor from JNI section")
     core = core.rstrip() + "\n#endif /* !VOID_IOS_APP */\n"
+    core = replace_once(core,
+        "    device.be = selected == S2R_BACKEND_VULKAN ? &s2r_vulkan_backend : &s2r_gles_backend;",
+        """#if defined(VOID_IOS_APP)
+    device.be = &s2r_vulkan_backend;
+#else
+    device.be = selected == S2R_BACKEND_VULKAN ? &s2r_vulkan_backend : &s2r_gles_backend;
+#endif""",
+        "compile out the unavailable Android GLES backend reference on iOS")
     core_path.write_text(core, encoding="utf-8")
     changes.append("Adapt shared renderer core: default MoltenVK backend, iOS property bridge and JNI-free initialization")
 
@@ -453,48 +461,6 @@ void s2r_process_end(void)
     )
     d3d_header_path.write_text(d3d_header, encoding="utf-8")
     changes.append("Use Apple OpenGL ES 3 headers for legacy GL types in the shared D3D9 ABI")
-
-    core_path = root / "android/render/s2r_core.c"
-    core = core_path.read_text(encoding="utf-8")
-    core = replace_once(core,
-        "static int selected = S2R_BACKEND_GLES;   /* native OpenGL ES until JNI chooses GLES or Vulkan */",
-        """#if defined(VOID_IOS_APP)
-static int selected = S2R_BACKEND_VULKAN;
-#else
-static int selected = S2R_BACKEND_GLES;   /* native OpenGL ES until JNI chooses GLES or Vulkan */
-#endif""",
-        "select Vulkan by default on iOS")
-    core = replace_once(core,
-        """static int s2r_native_backend(int backend)
-{
-    return backend == S2R_BACKEND_VULKAN ? S2R_BACKEND_VULKAN : S2R_BACKEND_GLES;
-}""",
-        """static int s2r_native_backend(int backend)
-{
-#if defined(VOID_IOS_APP)
-    (void)backend;
-    return S2R_BACKEND_VULKAN;
-#else
-    return backend == S2R_BACKEND_VULKAN ? S2R_BACKEND_VULKAN : S2R_BACKEND_GLES;
-#endif
-}""",
-        "force Vulkan for all iOS renderer selections")
-    property_start = "/* debug.s2.renderer=gles|vulkan|vulkan-turnip|vulkan-panvk"
-    property_end = "\\nint s2r_init(d3d_device *mirror)"
-    if core.count(property_start) != 1 or core.count(property_end) != 1:
-        raise SystemExit("s2r_core.c: Android property override boundaries changed")
-    p0, p1 = core.index(property_start), core.index(property_end)
-    property_block = core[p0:p1]
-    core = core[:p0] + "#if !defined(VOID_IOS_APP)\\n" + property_block + "#endif\\n" + core[p1:]
-    core = replace_once(core, "    selected = property_override(selected);",
-        "#if defined(VOID_IOS_APP)\\n    selected = S2R_BACKEND_VULKAN;\\n#else\\n    selected = property_override(selected);\\n#endif",
-        "bypass Android renderer property on iOS")
-    core = replace_once(core,
-        "    device.be = selected == S2R_BACKEND_VULKAN ? &s2r_vulkan_backend : &s2r_gles_backend;",
-        "#if defined(VOID_IOS_APP)\\n    device.be = &s2r_vulkan_backend;\\n#else\\n    device.be = selected == S2R_BACKEND_VULKAN ? &s2r_vulkan_backend : &s2r_gles_backend;\\n#endif",
-        "link only the Vulkan backend on iOS")
-    core_path.write_text(core, encoding="utf-8")
-    changes.append("Force the iOS renderer to Vulkan and compile out the Android GLES backend selection")
 
     REPORT.write_text(json.dumps({
         "upstream": "phys-winner/pc_decomp_ts2",
