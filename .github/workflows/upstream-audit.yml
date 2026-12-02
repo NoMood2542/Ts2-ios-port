@@ -1,4 +1,5 @@
 name: Upstream source audit
+# Rebuild the iOS launcher and verify the UIKit importer after XcodeGen path correction.
 
 on:
   workflow_dispatch:
