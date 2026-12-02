@@ -151,6 +151,9 @@ int s2i_touch_object_preview(uint64_t tool)
 {
     return tool != 0 && s2_touch_object_preview(tool);
 }
+int s2i_touch_object_cost(void) { return s2_touch_object_cost(); }
+int s2i_touch_fill_kind(void) { return s2_touch_fill_kind(); }
+void s2i_touch_key(unsigned key, int down) { void_input_key(key, down != 0); }
 int s2i_touch_catalog_info(float x, float y, float vw, float vh,
                            unsigned context, uint64_t size, unsigned epoch)
 {
