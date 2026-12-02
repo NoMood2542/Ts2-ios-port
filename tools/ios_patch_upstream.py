@@ -761,6 +761,85 @@ for old, new in vendor_replacements:
 vendor_lift_path.write_text(vendor_lift, encoding="utf-8", newline="\\n")
 changes.append("Route indirect CALL and computed JMP memory operands through CheckedLifter scalar accessors")
 
+
+# Arbitrary-width checked byte transfers for SIMD and x87 80-bit operands.
+byte_anchor = """void void_guest_store(uint32_t address, uint64_t value, uint32_t width, uint32_t pc)
+{
+    if ((width != 1 && width != 2 && width != 4 && width != 8) ||
+        !void_vm_write_checked(address, &value, width))
+        void_guest_memory_fault(pc, address, width, 1);
+}"""
+byte_addition = byte_anchor + """
+
+void void_guest_read_bytes(uint32_t address, void *out, uint32_t size, uint32_t pc)
+{
+    if (!size || !out || !void_vm_read_checked(address, out, size))
+        void_guest_memory_fault(pc, address, size, 0);
+}
+
+void void_guest_write_bytes(uint32_t address, const void *data, uint32_t size, uint32_t pc)
+{
+    if (!size || !data || !void_vm_write_checked(address, data, size))
+        void_guest_memory_fault(pc, address, size, 1);
+}"""
+if source.count(byte_anchor) != 1:
+    raise SystemExit("memory.c: scalar store anchor changed")
+source = source.replace(byte_anchor, byte_addition, 1)
+host_byte_anchor = """_Noreturn void void_guest_memory_fault(uint32_t pc, uint32_t address, uint32_t width, int write);
+int void_vm_find"""
+host_byte_addition = """_Noreturn void void_guest_memory_fault(uint32_t pc, uint32_t address, uint32_t width, int write);
+void void_guest_read_bytes(uint32_t address, void *out, uint32_t size, uint32_t pc);
+void void_guest_write_bytes(uint32_t address, const void *data, uint32_t size, uint32_t pc);
+int void_vm_find"""
+if host.count(host_byte_anchor) != 1:
+    raise SystemExit("host.h: byte accessor declaration anchor changed")
+host = host.replace(host_byte_anchor, host_byte_addition, 1)
+host_path.write_text(host, encoding="utf-8", newline="\n")
+changes.append("Add checked arbitrary-width byte transfers for SIMD and x87 operands")
+
+# SIMD's central 128-bit memory accessors use checked copies, not raw ADDR memcpy.
+xmm_anchor = """static inline xmm_t xmm_ld(uint32_t a) { xmm_t v; memcpy(&v, (const void*)ADDR(a), 16); return v; }
+static inline void  xmm_st(uint32_t a, xmm_t v) { memcpy((void*)ADDR(a), &v, 16); }"""
+xmm_replacement = """static inline xmm_t xmm_ld(uint32_t a) { xmm_t v; void_guest_read_bytes(a, &v, 16, 0); return v; }
+static inline void  xmm_st(uint32_t a, xmm_t v) { void_guest_write_bytes(a, &v, 16, 0); }"""
+if runtime_types.count(xmm_anchor) != 1:
+    raise SystemExit("recomp_types.h: xmm accessors changed")
+runtime_types = runtime_types.replace(xmm_anchor, xmm_replacement, 1)
+# x87 80-bit helpers are wrapped at the guest-VA boundary, keeping conversion code local.
+fp_anchor = """static inline void fp_st80(uint8_t* p, double v) {"""
+if runtime_types.count(fp_anchor) != 1:
+    raise SystemExit("recomp_types.h: fp_st80 anchor changed")
+fp_wrapper = """static inline double void_guest_fp_ld80(uint32_t a) {
+    uint8_t b[10]; void_guest_read_bytes(a, b, 10, 0); return fp_ld80(b);
+}
+static inline void void_guest_fp_st80(uint32_t a, double v) {
+    uint8_t b[10]; fp_st80(b, v); void_guest_write_bytes(a, b, 10, 0);
+}
+
+static inline void fp_st80(uint8_t* p, double v) {"""
+# This wrapper must follow the fp_st80 definition, so add it before the CPUID section.
+cpuid_anchor = """/* ============================================================
+ * CPUID stub"""
+if runtime_types.count(cpuid_anchor) != 1:
+    raise SystemExit("recomp_types.h: CPUID section anchor changed")
+runtime_types = runtime_types.replace(cpuid_anchor, fp_wrapper.split("\n\nstatic inline void fp_st80")[0] + "\n\n" + cpuid_anchor, 1)
+runtime_types_path.write_text(runtime_types, encoding="utf-8", newline="\n")
+changes.append("Route central XMM loads/stores through checked byte transfers and add checked x87 80-bit wrappers")
+
+# Patch the project's SSE extension raw copies/fills.
+sse_ext_path = root / "tools/sse_ext.py"
+sse_ext = sse_ext_path.read_text(encoding="utf-8")
+sse_replacements = [
+    ('memcpy((void *)ADDR(_e), 0, 28)', 'void_guest_memory_fault(0, _e, 28, 1)'),
+    ('memset((void *)ADDR(_e), 0, 28)', 'void_guest_fill_bytes(_e, 0, 28, 0)'),
+    ('memcpy(_b, (const void *)ADDR({addr(s)}), {width})', 'void_guest_read_bytes({addr(s)}, _b, {width}, 0)'),
+]
+for old, new in sse_replacements:
+    if old in sse_ext:
+        sse_ext = sse_ext.replace(old, new)
+sse_ext_path.write_text(sse_ext, encoding="utf-8", newline="\n")
+changes.append("Replace project SSE extension raw guest copies/fills with checked byte operations")
+
 path.write_text(source, encoding="utf-8", newline="\n")
 report = {
     "scope": "ephemeral Darwin compatibility patch to the pinned upstream checkout; guest-window reservation and 16 KiB mapping behavior still require runtime validation",
