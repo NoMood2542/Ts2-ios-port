@@ -222,3 +222,13 @@ The following guarded transformations are now committed to the port workspace. T
 - Ported Build fill-arm long-press for build tool token 3 when native fill kind is FloorPattern or Wallpaper. Release submits the existing fill-room command; a second pointer disarms it. VoiceOver announcements report arm/cancel.
 - Rotate, height, and fill commands use the shared native receipt/status path. Their point conversion now receives the actual UIKit viewport dimensions, preserving the original Android letterbox mapping on non-matching aspect ratios.
 - **Source status:** implemented and committed. **Verification:** no Apple SDK compile, Codemagic run, or iPhone 12 test has yet been observed. Catalog drag depends on the game switching to native tool token 2 after the catalog click; this must be validated in a live build. Testing-cheats long-press callback remains outstanding.
+
+
+## MORE_BUTTON / testing-cheats parity audit — 2 December 2026
+
+- Rechecked the pinned Android TouchLayer.java: a stable 450 ms long press on MORE_BUTTON consumes the gesture and calls GameActivity.touchCheatsRequested(). It does not send a mouse button event. The ordinary short tap remains the normal click path.
+- Rechecked GameActivity.java: showCheats() blocks gameplay input, snapshots context/game-size/layout epoch, requests the native cheat catalog asynchronously, and renders grouped native command rows plus a console. Dismissal cancels any queued native request and restores input only if the snapshot is still current.
+- The upstream android/host/sims2_cheats.c already implements the cheat registry, command execution, receipt/status, row retrieval and cancellation. Android accesses it through JNI methods nativeCheatsRequest, nativeCheatsStatus, nativeCheatsRows, nativeCheatsCancel, and nativeTestingCheats.
+- iOS currently suppresses MORE_BUTTON long press in S2TouchOverlay.fireLongPress; this is intentionally not treated as implemented. The iOS bridge does not yet expose the cheat request/status/rows/cancel C interface, and the UIKit overlay has no grouped cheat catalog/console.
+- Required next implementation: expose a platform-neutral C interface from the pinned cheat module (without depending on JNI), add guarded iOS bridge wrappers and receipt/row copying, then add a UIKit catalog/console with context/game-size/layout-epoch validation and cancellation. Only then wire MORE_BUTTON long press to open it. Do not replace this with a generic click or a placeholder menu.
+- Verification: source audit only. No iOS SDK compile, engine link, or device test has been run for this feature.
