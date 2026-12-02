@@ -36,7 +36,10 @@ def main():
 
     candidates = [
         row for row in manifest["entries"]
-        if row["layer"] == "host" and row["classification"] == "reuse"
+        if row["layer"] == "host"
+        and row["classification"] in ("reuse", "adapt")
+        and not row["path"].startswith("android/host/d3d9_")
+        and row["path"] != "android/host/d3dx9.c"
     ]
     results = []
     for row in candidates:
@@ -44,6 +47,7 @@ def main():
         proc = subprocess.run(command + [str(source)], text=True, capture_output=True)
         results.append({
             "path": row["path"],
+            "manifest_classification": row["classification"],
             "result": "PASS" if proc.returncode == 0 else "FAIL",
             "exit_code": proc.returncode,
             "diagnostic": (proc.stderr or proc.stdout)[-12000:],
@@ -56,7 +60,7 @@ def main():
     failed = len(results) - passed
     output = {
         "target": "arm64-apple-ios16.0",
-        "scope": "host translation-unit syntax checks only; no link, generated game code, app, IPA or device test",
+        "scope": "host translation-unit syntax checks after guarded Darwin patching; excludes GLES 3.2 D3D9 backend requiring renderer replacement; no link, generated game code, app, IPA or device test",
         "candidate_count": len(results),
         "passed": passed,
         "failed": failed,
