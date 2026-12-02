@@ -7,7 +7,7 @@ param(
 
     [string]$OutputZip = (Join-Path ([Environment]::GetFolderPath("Desktop")) "sims2-ios-generated-source.zip"),
 
-    [int]$Jobs = [Math]::Max(1, [Environment]::ProcessorCount - 2)
+    [int]$Jobs = 6
 )
 
 $OutputZip = [System.IO.Path]::GetFullPath($OutputZip)
