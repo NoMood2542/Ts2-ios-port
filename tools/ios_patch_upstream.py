@@ -22,6 +22,10 @@ changes.append("Guard Linux-only sys/prctl.h include")
 
 anchor = "#include <sys/mman.h>\n"
 addition = """#include <sys/mman.h>
+#if defined(__APPLE__)
+#include <mach/mach.h>
+#include <mach/mach_vm.h>
+#endif
 /* Darwin has no MAP_NORESERVE; its VM policy already decides backing lazily. */
 #ifndef MAP_NORESERVE
 #define MAP_NORESERVE 0
@@ -31,6 +35,56 @@ if source.count(anchor) != 1:
     raise SystemExit("memory.c: expected exactly one sys/mman.h include")
 source = source.replace(anchor, addition, 1)
 changes.append("Define MAP_NORESERVE as a no-op when the platform does not provide it")
+
+old_reserve = """    void *want = (void *)(uintptr_t)VOID_GUEST_BASE;
+    void *got = mmap(want, VOID_GUEST_SPAN, PROT_NONE,
+        MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    if (got == MAP_FAILED) {
+        void_log("[void] guest window reservation failed: %s", strerror(errno));
+        return 0;
+    }
+    if (got != want) {
+        void_log("[void] guest window landed at %p instead of %p", got, want);
+        munmap(got, VOID_GUEST_SPAN);
+        return 0;
+    }"""
+new_reserve = """    void *want = (void *)(uintptr_t)VOID_GUEST_BASE;
+    void *got = MAP_FAILED;
+#if defined(__APPLE__)
+    /* Darwin treats mmap address as a hint; reserve the exact guest VA without
+     * overwriting any existing mapping. */
+    mach_vm_address_t address = (mach_vm_address_t)(uintptr_t)want;
+    kern_return_t kr = mach_vm_allocate(mach_task_self(), &address,
+        (mach_vm_size_t)VOID_GUEST_SPAN, VM_FLAGS_FIXED);
+    if (kr != KERN_SUCCESS) {
+        void_log("[void] fixed guest window reservation failed: mach=%d", (int)kr);
+        return 0;
+    }
+    kr = mach_vm_protect(mach_task_self(), address,
+        (mach_vm_size_t)VOID_GUEST_SPAN, FALSE, VM_PROT_NONE);
+    if (kr != KERN_SUCCESS) {
+        void_log("[void] guest window protection failed: mach=%d", (int)kr);
+        mach_vm_deallocate(mach_task_self(), address, (mach_vm_size_t)VOID_GUEST_SPAN);
+        return 0;
+    }
+    got = (void *)(uintptr_t)address;
+#else
+    got = mmap(want, VOID_GUEST_SPAN, PROT_NONE,
+        MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    if (got == MAP_FAILED) {
+        void_log("[void] guest window reservation failed: %s", strerror(errno));
+        return 0;
+    }
+    if (got != want) {
+        void_log("[void] guest window landed at %p instead of %p", got, want);
+        munmap(got, VOID_GUEST_SPAN);
+        return 0;
+    }
+#endif"""
+if source.count(old_reserve) != 1:
+    raise SystemExit("memory.c: expected exactly one guest-window mmap reservation block")
+source = source.replace(old_reserve, new_reserve, 1)
+changes.append("Use a non-clobbering fixed Mach VM reservation for the iOS guest window instead of Darwin mmap hints")
 
 old_call = "if (!mincore(GPTR(first << 12), bytes, vec))"
 new_call = "if (!mincore(GPTR(first << 12), bytes, (char *)vec))"
