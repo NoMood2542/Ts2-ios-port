@@ -282,19 +282,34 @@ void s2r_ios_renderer_init(const char *cache)
     resource_path = root / "android/host/d3d9_resource.c"
     resource = resource_path.read_text(encoding="utf-8")
     resource = replace_once(resource, "#include <EGL/egl.h>",
-        "/* iOS ProcessVertices/resource path uses EAGL; no EGL loader is present. */",
-        "remove EGL header from shared D3D9 resource source")
-    resource = replace_once(resource,
-        'buffer_storage = (PFNGLBUFFERSTORAGEEXTPROC)eglGetProcAddress("glBufferStorageEXT");',
-        """#if defined(VOID_IOS_APP)
-        /* EXT_buffer_storage is optional; use the existing glBufferData fallback on iOS. */
-        buffer_storage = NULL;
+        "/* iOS Vulkan target has no EGL; GLES-only persistent storage is disabled below. */",
+        "remove Android EGL header from shared D3D9 resource source")
+    block_start = "static _Atomic int buffer_subdata = -1, buffer_persistent = -1;"
+    block_end = "static void run_buffer_destroy(void *args)"
+    if resource.count(block_start) != 1 or resource.count(block_end) != 1:
+        raise SystemExit("d3d9_resource.c: persistent GLES buffer-storage block changed")
+    a0, a1 = resource.index(block_start), resource.index(block_end)
+    original_storage = resource[a0:a1]
+    ios_storage = """#if defined(VOID_IOS_APP)
+static void *buffer_storage;
+static void buffer_storage_init(void) {}
+static void buffer_storage_free(d3d_buffer *b) { (void)b; }
+static int buffer_store_create(d3d_buffer *b, unsigned slot)
+{
+    (void)b; (void)slot;
+    return 0;
+}
+static int buffer_storage_upload(d3d_buffer *b, int whole, int unsynchronized,
+    uint32_t lo, uint32_t length, const uint8_t *src)
+{
+    (void)b; (void)whole; (void)unsynchronized; (void)lo; (void)length; (void)src;
+    return 0;
+}
 #else
-        buffer_storage = (PFNGLBUFFERSTORAGEEXTPROC)eglGetProcAddress("glBufferStorageEXT");
-#endif""",
-        "disable optional EGL extension lookup on iOS")
-    resource_path.write_text(resource, encoding="utf-8", newline="\n")
-    changes.append("Replace D3D9 resource EGL extension lookup with iOS-safe optional buffer-storage fallback")
+""" + original_storage + "#endif\\n\\n"
+    resource = resource[:a0] + ios_storage + resource[a1:]
+    resource_path.write_text(resource, encoding="utf-8", newline="\\n")
+    changes.append("Disable GLES-only EGL persistent-buffer storage on the Vulkan-only iOS target")
 
     process_path = root / "android/render/s2r_process.c"
     process = process_path.read_text(encoding="utf-8")
@@ -375,38 +390,6 @@ void s2r_process_end(void)
         "disable Android-only performance-hint thread ID call on iOS")
     device_path.write_text(device, encoding="utf-8", newline="\n")
     changes.append("Disable Android-only perf hint TID lookup in the shared D3D9 present path")
-
-    resource_path = root / "android/host/d3d9_resource.c"
-    resource = resource_path.read_text(encoding="utf-8")
-    resource = replace_once(resource, "#include <EGL/egl.h>",
-        "#if !defined(VOID_IOS_APP)\\n#include <EGL/egl.h>\\n#endif",
-        "exclude Android EGL header from iOS D3D9 resource frontend")
-    block_start = "static _Atomic int buffer_subdata = -1, buffer_persistent = -1;"
-    block_end = "static void run_buffer_destroy(void *args)"
-    if resource.count(block_start) != 1 or resource.count(block_end) != 1:
-        raise SystemExit("d3d9_resource.c: persistent GLES buffer-storage block changed")
-    a0, a1 = resource.index(block_start), resource.index(block_end)
-    original_storage = resource[a0:a1]
-    ios_storage = """#if defined(VOID_IOS_APP)
-static void *buffer_storage;
-static void buffer_storage_init(void) {}
-static void buffer_storage_free(d3d_buffer *b) { (void)b; }
-static int buffer_store_create(d3d_buffer *b, unsigned slot)
-{
-    (void)b; (void)slot;
-    return 0;
-}
-static int buffer_storage_upload(d3d_buffer *b, int whole, int unsynchronized,
-    uint32_t lo, uint32_t length, const uint8_t *src)
-{
-    (void)b; (void)whole; (void)unsynchronized; (void)lo; (void)length; (void)src;
-    return 0;
-}
-#else
-""" + original_storage + "#endif\\n\\n"
-    resource = resource[:a0] + ios_storage + resource[a1:]
-    resource_path.write_text(resource, encoding="utf-8", newline="\\n")
-    changes.append("Disable GLES-only EGL persistent-buffer extension path on the Vulkan-only iOS target")
 
     d3d_header_path = root / "android/host/d3d9_internal.h"
     d3d_header = d3d_header_path.read_text(encoding="utf-8")
