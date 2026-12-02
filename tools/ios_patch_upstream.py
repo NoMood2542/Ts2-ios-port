@@ -753,7 +753,17 @@ guest_base_replacement = """#ifndef VOID_GUEST_BASE
 if runtime_types.count(guest_base_anchor) != 1:
     raise SystemExit("recomp_types.h: expected one default ARM64 guest base")
 runtime_types = runtime_types.replace(guest_base_anchor, guest_base_replacement, 1)
-changes.append("Use an iOS-specific 32 GiB guest window base within the iOS arm64 VM range")
+base_guard_anchor = """#define VOID_GUEST_SEGMENTED 0
+#elif defined(__arm__)"""
+base_guard_replacement = """#define VOID_GUEST_SEGMENTED 0
+#if defined(VOID_IOS_APP) && ((VOID_GUEST_BASE + VOID_GUEST_SPAN) > 0x0000000FC0000000ull)
+#error "iOS ARM64 guest window exceeds the supported user VM range"
+#endif
+#elif defined(__arm__)"""
+if runtime_types.count(base_guard_anchor) != 1:
+    raise SystemExit("recomp_types.h: guest base range guard anchor changed")
+runtime_types = runtime_types.replace(base_guard_anchor, base_guard_replacement, 1)
+changes.append("Guard iOS guest base plus 4 GiB span against the XNU ARM64 user VM ceiling")
 proto_anchor = """#include <stdint.h>"""
 proto_addition = """#include <stdint.h>
 /* iOS checked guest accessors: declarations must precede every inline helper. */
