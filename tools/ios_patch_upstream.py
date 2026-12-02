@@ -712,6 +712,35 @@ lift = lift.replace(rep_anchor, rep_replacement, 1)
 lift_path.write_text(lift, encoding="utf-8", newline="\\n")
 changes.append("Route custom computed-RET stack reads and sequential REP-MOVS elements through checked guest transfers")
 
+
+# The pinned runtime stack macros bypass the operand formatter. Route them
+# through checked transfers as well; macro call sites currently lack a lifted
+# PC parameter, so diagnostics use PC=0 until stack lowering is instruction-aware.
+runtime_types_path = root / "android/runtime/recomp_types.h"
+runtime_types = runtime_types_path.read_text(encoding="utf-8")
+proto_anchor = """#define MEM8(addr)"""
+proto_addition = """/* iOS checked guest accessors; PC is zero for legacy stack macros. */
+uint64_t void_guest_load(uint32_t address, uint32_t width, uint32_t pc);
+void void_guest_store(uint32_t address, uint64_t value, uint32_t width, uint32_t pc);
+
+#define MEM8(addr)"""
+if runtime_types.count(proto_anchor) != 1:
+    raise SystemExit("recomp_types.h: guest memory macro anchor changed")
+runtime_types = runtime_types.replace(proto_anchor, proto_addition, 1)
+replacements = [
+    ("    MEM32(sp) = _pv; \\", "    void_guest_store((sp), (uint64_t)_pv, 4u, 0); \\"),
+    ("    uint32_t _v = MEM32(sp); \\", "    uint32_t _v = (uint32_t)void_guest_load((sp), 4u, 0); \\"),
+    ("    uint32_t v = MEM32(*sp);", "    uint32_t v = (uint32_t)void_guest_load(*sp, 4u, 0);"),
+    ("    MEM16(sp) = _pv; \\", "    void_guest_store((sp), (uint64_t)_pv, 2u, 0); \\"),
+    ("    uint16_t v = MEM16(*sp);", "    uint16_t v = (uint16_t)void_guest_load(*sp, 2u, 0);"),
+]
+for old, new in replacements:
+    if runtime_types.count(old) != 1:
+        raise SystemExit("recomp_types.h: expected exactly one stack macro fragment: " + old)
+    runtime_types = runtime_types.replace(old, new, 1)
+runtime_types_path.write_text(runtime_types, encoding="utf-8", newline="\\n")
+changes.append("Route PUSH32/POP32_VAL/PUSH16/POP16_VAL and derived PUSHAD/POPAD stack transfers through checked guest accessors")
+
 path.write_text(source, encoding="utf-8", newline="\n")
 report = {
     "scope": "ephemeral Darwin compatibility patch to the pinned upstream checkout; guest-window reservation and 16 KiB mapping behavior still require runtime validation",
