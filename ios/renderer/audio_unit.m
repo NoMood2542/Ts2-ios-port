@@ -11,6 +11,7 @@ static AudioUnit g_audio_unit;
 static _Atomic uint64_t g_pause_state;
 static _Atomic int g_reopen_requested;
 static int g_audio_running;
+static int g_session_active;
 static dispatch_once_t g_observers_once;
 
 static void set_paused(int paused)
@@ -62,6 +63,14 @@ static OSStatus render_callback(void *refCon, AudioUnitRenderActionFlags *flags,
     return noErr;
 }
 
+static void deactivate_session(void)
+{
+    if (!g_session_active) return;
+    g_session_active = 0;
+    [[AVAudioSession sharedInstance] setActive:NO
+        withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation error:nil];
+}
+
 static void dispose_audio_unit(void)
 {
     if (!g_audio_unit) {
@@ -102,6 +111,7 @@ int void_ios_audio_start(uint32_t sample_rate)
     if (void_ios_audio_pause_state() & 1u) return -1;
     if (void_ios_audio_is_running()) return 0;
     dispose_audio_unit();
+    deactivate_session();
 
     AVAudioSession *session = [AVAudioSession sharedInstance];
     NSError *error = nil;
@@ -117,17 +127,18 @@ int void_ios_audio_start(uint32_t sample_rate)
     error = nil;
     if (![session setActive:YES error:&error])
         return error ? (int)error.code : -3;
+    g_session_active = 1;
 
     AudioComponentDescription description = {};
     description.componentType = kAudioUnitType_Output;
     description.componentSubType = kAudioUnitSubType_RemoteIO;
     description.componentManufacturer = kAudioUnitManufacturer_Apple;
     AudioComponent component = AudioComponentFindNext(NULL, &description);
-    if (!component) return (int)kAudio_ParamError;
+    if (!component) { deactivate_session(); return (int)kAudio_ParamError; }
 
     AudioUnit unit = NULL;
     OSStatus status = AudioComponentInstanceNew(component, &unit);
-    if (status != noErr) return (int)status;
+    if (status != noErr) { deactivate_session(); return (int)status; }
 
     AudioStreamBasicDescription format = {};
     format.mSampleRate = (Float64)sample_rate;
@@ -151,7 +162,7 @@ int void_ios_audio_start(uint32_t sample_rate)
     if (status != noErr) {
         AudioUnitUninitialize(unit);
         AudioComponentInstanceDispose(unit);
-        [session setActive:NO withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation error:nil];
+        deactivate_session();
         return (int)status;
     }
 
@@ -163,6 +174,5 @@ int void_ios_audio_start(uint32_t sample_rate)
 void void_ios_audio_stop(void)
 {
     dispose_audio_unit();
-    [[AVAudioSession sharedInstance] setActive:NO
-        withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation error:nil];
+    deactivate_session();
 }
