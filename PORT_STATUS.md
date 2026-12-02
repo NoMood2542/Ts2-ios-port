@@ -251,3 +251,10 @@ The following guarded transformations are now committed to the port workspace. T
 - This is an iOS UIKit adaptation of the Android catalog/group/console lifecycle, not pixel-identical Android AlertDialogs. Russian localization and gamepad input routing are not ported; UI copy currently uses English. The native testing-cheats state accessor is exposed but not yet shown as a live checkbox in this panel.
 - Source-level checks: Objective-C braces and parentheses balanced; required UI, long-press, async status, copied-row, cancellation and epoch-guard symbols present. These are static checks only.
 - NOT VERIFIED: Xcode/iOS SDK compile, generated upstream patch execution, native link, live catalog retrieval, cheat execution, VoiceOver on device, and iPhone 12 layout/performance. Do not mark game playable or this feature fully validated.
+
+
+### Cheat command owner-fence audit — 2 December 2026
+
+- Rechecked pinned upstream `sims2_touch.c`: `S2_UI_CHEAT` is an accepted UI command and is dispatched from the existing input-owner pump to `s2_cheats_owner(command_value, win_manager)` under the saved guest register context. The iOS bridge therefore queues work through the original owner-thread fence rather than calling guest VM functions from UIKit.
+- Rechecked `ios_build_host_objects.py` and `ios_source_manifest.py`: the host-object builder compiles host sources classified `reuse` or `adapt`; `sims2_cheats.c` is not in the explicit exclusions, and the iOS patch runs before this compilation. The Android JNI block is excluded by the absence of `__ANDROID__`; the platform-neutral C API remains available.
+- This confirms source/build-pipeline wiring only. It does not prove that the generated patch runs cleanly, that the C object compiles, or that the final engine links.
