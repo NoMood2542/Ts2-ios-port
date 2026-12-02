@@ -68,7 +68,7 @@
         A20000000000000000000003 /* RootViewController.m */,
         A2000000000000000000000B /* Info.plist */,
       );
-      path = .;
+      path = ".";
       sourceTree = SOURCE_ROOT;
     };
     A40000000000000000000003 /* Renderer */ = {
@@ -76,7 +76,7 @@
       children = (
         A20000000000000000000004 /* metal_window.m */,
       );
-      path = ../renderer;
+      path = "../renderer";
       sourceTree = SOURCE_ROOT;
     };
     A40000000000000000000004 /* Frameworks */ = {
@@ -124,7 +124,7 @@
     A50000000000000000000002 /* Project object */ = {
       isa = PBXProject;
       attributes = {
-        BuildIndependentTargetsIn parallel = 1;
+        BuildIndependentTargetsInParallel = 1;
         LastUpgradeCheck = 1640;
         TargetAttributes = {
           A50000000000000000000001 = {CreatedOnToolsVersion = 16.4; };
@@ -234,13 +234,14 @@
       isa = XCBuildConfiguration;
       buildSettings = {
         CODE_SIGNING_ALLOWED = NO;
+        CLANG_ENABLE_OBJC_ARC = YES;
         CURRENT_PROJECT_VERSION = 1;
         GENERATE_INFOPLIST_FILE = NO;
         HEADER_SEARCH_PATHS = (
-          "$(SRCROOT)/ios/renderer",
-          "$(SRCROOT)/ios/App",
+          "$(SRCROOT)/../renderer",
+          "$(SRCROOT)",
         );
-        INFOPLIST_FILE = "$(SRCROOT)/ios/App/Info.plist";
+        INFOPLIST_FILE = "$(SRCROOT)/Info.plist";
         IPHONEOS_DEPLOYMENT_TARGET = 16.0;
         LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
         MARKETING_VERSION = 0.1.0;
