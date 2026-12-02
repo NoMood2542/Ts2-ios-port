@@ -349,3 +349,15 @@ Next: compile the target, test crash/rotation cases, then implement manifest-bac
 - Mach exception emulation is not selected without a separate ARM64 instruction decode/restart/concurrency design. Assuming 4 KiB host pages is not acceptable for iPhone support.
 - Next: build a machine-checkable emitter-family inventory and a narrow checked-access prototype. Required tests: cross-page and unaligned widths, mixed read/write/no-access/guard permissions, SIMD/x87 widths, REP/bulk operations, concurrent threads, and performance comparison on a 16 KiB host.
 - No fix or gameplay claim is made yet. Audit decision documented in `ANDROID_SOURCE_DEEP_AUDIT.md`.
+
+
+
+## Phase 7 — complete lifted guest-memory emitter inventory
+
+- Added `GUEST_MEMORY_ACCESS_AUDIT.md` against upstream `3bebe11e` and pcrecomp submodule `904ac312`.
+- Confirmed main Legacy lift path: `lift_sims2.py → liftlib.CheckedLifter → pcrecomp lift32.Lifter + project sse_ext`. The separate pcrecomp `lift32_cpu.py` translator is not the main Sims 2 Legacy generated-code path.
+- Inventory includes generic widths, MMX, stack/control flow, REP MOVS/STOS/LODS, CMPS/SCAS, SSE/SSE2, custom SSE extensions, x87 80-bit/environment, and raw runtime vector/x87 helpers.
+- Critical bypasses: host `memmove`, `memset`, direct x87 pointer casts, `fp_ld80/fp_st80`, `xmm_ld/xmm_st` raw memcpy, and custom 28-byte x87 environment clearing. Generic `MEM*` changes alone are insufficient.
+- Corrected severity wording: this is an exact guest-protection limitation. The 16 KiB host PTE intentionally unions sibling permissions while page metadata remains exact; this is not proof every guest access crashes. The runtime detects the actual host page size; iPhone 12 device measurement remains unverified.
+- No implementation patch applied. Next implementation gate is a checked-access runtime API + lifter integration covering all inventoried families, followed by cross-page/mixed-permission/REP/x87/SSE/concurrency tests.
+- Inventory commit: `475c2e8`.
