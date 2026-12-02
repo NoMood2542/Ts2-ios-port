@@ -31,7 +31,8 @@ static int S2CompareTargets(const void *lhs,const void *rhs) {
     if(gw<=0||gh<=0)return nil;
     _count=count;_selection=[selection copy];
     NSMutableData *targetCopy=[NSMutableData dataWithLength:count*sizeof(*targets)];
-    memcpy(targetCopy.mutableBytes,targets,count*sizeof(*targets));\n    qsort(targetCopy.mutableBytes,count,sizeof(*targets),S2CompareTargets);_targetData=targetCopy;
+    memcpy(targetCopy.mutableBytes,targets,count*sizeof(*targets));;
+    qsort(targetCopy.mutableBytes,count,sizeof(*targets),S2CompareTargets);_targetData=targetCopy;
     _anchorData=[NSMutableData dataWithLength:count*sizeof(CGPoint)];
     self.backgroundColor=[UIColor colorWithWhite:0 alpha:.12];
     self.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
@@ -66,8 +67,8 @@ static int S2CompareTargets(const void *lhs,const void *rhs) {
         [buttons addObject:b];
     }
     _rows=buttons;
-    CGFloat safeLeft=self.safeAreaInsets.left+12;
-    CGFloat safeRight=frame.size.width-self.safeAreaInsets.right-12;
+    CGFloat safeLeft=MAX(48,self.safeAreaInsets.left+12);
+    CGFloat safeRight=frame.size.width-MAX(48,self.safeAreaInsets.right+12);
     CGFloat leftSpace=leftmost-safeLeft,rightSpace=safeRight-rightmost;
     _listOnRight=rightSpace>=leftSpace;
     CGFloat listWidth=MIN(270,MIN(frame.size.width-24,MAX(150,MAX(leftSpace,rightSpace)-52)));
@@ -84,11 +85,11 @@ static int S2CompareTargets(const void *lhs,const void *rhs) {
     _list.showsVerticalScrollIndicator=(count*48.0>listHeight);
     _list.contentSize=CGSizeMake(listWidth,count*48.0);
     [self addSubview:_list];
+    _list.delegate=(id<UIScrollViewDelegate>)self;
     for(NSUInteger i=0;i<count;i++)buttons[i].frame=CGRectMake(6,i*48.0,listWidth-12,44);
     for(UIButton *button in buttons)[_list addSubview:button];
     return self;
 }
-- (void)addSubviewForEach:(NSArray<UIView *> *)views { for(UIView *v in views)[self.list addSubview:v]; }
 - (void)dismissTapped {[self removeFromSuperview];}
 - (void)selectRow:(UIButton *)sender {
     NSUInteger i=(NSUInteger)sender.tag;if(i>=self.count)return;
