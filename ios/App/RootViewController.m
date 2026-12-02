@@ -3,6 +3,7 @@
 #include <limits.h>
 #import "S2ZipImporter.h"
 #import "S2RuntimeAssets.h"
+#import "S2NeighborhoodBackup.h"
 #import "metal_window.h"
 #import "s2r_ios_bridge.h"
 #import "S2TouchOverlay.h"
@@ -519,7 +520,23 @@ static NSURL *S2ApplicationSupportDirectory(void)
         });
         NSString *images = runtimeURL.path;
         extern int void_game_main(const char *game, const char *data, const char *images, int selftest);
+        NSError *backupError = nil;
+        NSURL *dataRoot = [base URLByAppendingPathComponent:@"Data" isDirectory:YES];
+        if (![S2NeighborhoodBackup prepareSessionAtDataRoot:dataRoot error:&backupError]) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                self.engineRunning = NO;
+                self.panelView.hidden = NO;
+                self.touchOverlay.hidden = YES;
+                self.importButton.enabled = YES;
+                self.launchButton.enabled = NO;
+                self.statusLabel.text = @"Save protection could not be initialized.";
+                [self showMessage:@"Cannot safely start the game"
+                    message:backupError.localizedDescription ?: @"The neighborhood session marker could not be written."];
+            });
+            return;
+        }
         int result = void_game_main(game.UTF8String, data.UTF8String, images.UTF8String, 0);
+        [S2NeighborhoodBackup finishSessionAtDataRoot:dataRoot exitCode:result];
         dispatch_async(dispatch_get_main_queue(), ^{
             [self finishGameWithCode:result];
         });
