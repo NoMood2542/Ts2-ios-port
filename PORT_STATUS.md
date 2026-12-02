@@ -21,7 +21,14 @@
 
 **Still not complete:** the generated Sims2EP9 C corpus, complete host/renderer object graph, full engine link into the app, iOS audio backend, final input integration, Vulkan renderer initialization from the app, device installation and actual gameplay. The current IPA is an **unsigned launcher with MoltenVK linked**, not a playable Sims 2 port. The app deliberately reports that the native runtime is not linked.
 
-**Next engineering gate:** obtain the exact locally owned game inputs, generate and validate the private lifted C corpus, then compile/link the full host + Vulkan renderer + shader compiler + game corpus into the iOS app. Keep generated game-derived code and original binaries out of this public repository.
+**Next engineering gate:** build the private lifted C corpus and complete the full host + renderer + shader compiler + game-corpus link. Keep generated game-derived code, original PE images and the final game-bearing IPA out of this public repository.
+
+### Runtime game data vs developer build inputs
+
+- The player-facing iOS import is the game-data folder/ZIP (Legacy `Base`, `EP9` and the other data packages). This is selected inside the app at runtime; it is not a requirement to upload the full installation during development.
+- The pinned Android APK packages its exact `Sims2EP9.exe`, `ijl15.dll` and generated port resources in `assets/runtime.zip`. The upstream README documents the matching executable/DLL hashes and states that the APK still requires the player's separate game-data packages.
+- That APK runtime bundle can be used as a controlled developer-side source for the iOS static lift and embedded port resources, without asking the player to import the EXE/DLL into the iOS app. The lifted C corpus and final engine binary must remain private and must not be uploaded as public Actions artifacts.
+- The iOS import shell currently copies a selected folder or extracts a ZIP into app storage. It does not yet support the Android APK's direct play from a stored, uncompressed ZIP; that remains an archive-mount parity task.
 
 - Repository visibility: **public** (verified via GitHub API). Main branch remains at `e8c6e7572b10f992973c571e2f5ded892165c667`; no experimental code has been merged.
 - Isolated branch `experiment/guest-memory-accessors` reached commit `b5255cf69fcdc26f1ad86226cd1d470ce0f8e1b2` and passed:
