@@ -825,8 +825,10 @@ special_replacements = [
      'lines.append(f"SET_LO8(eax, (uint8_t)void_guest_load(ebx + LO8(eax), 1u, 0x{insn.address:08X}u)); {comment}")'),
     ('lines.append(f"recomp_set_seg({DOS_SEG_IDX[seg]}, MEM16({addr} + 4)); "',
      'lines.append(f"recomp_set_seg({DOS_SEG_IDX[seg]}, (uint16_t)void_guest_load({addr} + 4, 2u, 0x{insn.address:08X}u)); "'),
-    ('f"MEM32({addr})"',
-     'f"void_guest_load({addr}, 4u, 0x{insn.address:08X}u)"'),
+    ('f"{self._fmt_write(ops[0], f\'MEM32({addr})\')}; {comment}"',
+     'f"{self._fmt_write(ops[0], f\'void_guest_load({addr}, 4u, 0x{insn.address:08X}u)\')}; {comment}"'),
+    ('f"{self._fmt_write(ops[0], f\'MEM32({addr})\')}; "',
+     'f"{self._fmt_write(ops[0], f\'void_guest_load({addr}, 4u, 0x{insn.address:08X}u)\')}; "'),
     ('f"_seg_{m[1:]} = MEM16({addr} + 4); {comment}"',
      'f"_seg_{m[1:]} = (uint16_t)void_guest_load({addr} + 4, 2u, 0x{insn.address:08X}u); {comment}"'),
 ]
