@@ -31,6 +31,7 @@ jobs:
           git -C MoltenVK fetch --depth 1 origin "$MOLTENVK_SHA"
           git -C MoltenVK checkout --detach FETCH_HEAD
           test "$(git -C MoltenVK rev-parse HEAD)" = "$MOLTENVK_SHA"
+          git -C MoltenVK submodule update --init --recursive
           ./MoltenVK/fetchDependencies --ios
 
       - name: Build static MoltenVK iOS package
