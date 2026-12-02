@@ -59,6 +59,7 @@ static void unpublish_layer(CAMetalLayer *layer)
 @property (nonatomic, strong) UITouch *primaryTouch;
 @property (nonatomic, strong) UITouch *secondaryTouch;
 @property (nonatomic, assign) CGPoint lastPrimaryPoint;
+@property (nonatomic, assign) BOOL primaryMouseDown;
 @end
 
 static BOOL s2_game_dimensions(int *width, int *height)
@@ -144,6 +145,7 @@ static uint32_t s2_vk_from_hid(uint16_t usage)
                 if (s2_game_point(self, point, width, height, &game)) {
                     void_input_mouse_warp((int)game.x, (int)game.y);
                     if (void_input_mouse_button) void_input_mouse_button(0, 1);
+                    self.primaryMouseDown = YES;
                 }
             }
         } else if (!self.secondaryTouch) {
@@ -179,12 +181,9 @@ static uint32_t s2_vk_from_hid(uint16_t usage)
     (void)event;
     for (UITouch *touch in touches) {
         if (touch == self.primaryTouch) {
-            int width = 0, height = 0;
-            CGPoint game;
-            CGPoint point = [touch locationInView:self];
-            if (s2_game_dimensions(&width, &height) &&
-                s2_game_point(self, point, width, height, &game) &&
-                void_input_mouse_button) void_input_mouse_button(0, 0);
+            if (self.primaryMouseDown && void_input_mouse_button)
+                void_input_mouse_button(0, 0);
+            self.primaryMouseDown = NO;
             self.primaryTouch = nil;
         }
         if (touch == self.secondaryTouch) self.secondaryTouch = nil;
@@ -194,7 +193,8 @@ static uint32_t s2_vk_from_hid(uint16_t usage)
 - (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
 {
     (void)touches; (void)event;
-    if (self.primaryTouch && void_input_mouse_button) void_input_mouse_button(0, 0);
+    if (self.primaryMouseDown && void_input_mouse_button) void_input_mouse_button(0, 0);
+    self.primaryMouseDown = NO;
     self.primaryTouch = nil;
     self.secondaryTouch = nil;
 }
