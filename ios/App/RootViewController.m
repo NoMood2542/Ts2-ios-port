@@ -163,7 +163,51 @@ static NSURL *S2ApplicationSupportDirectory(void)
 
 - (void)loadPreviouslyImportedGame
 {
-    NSURL *root = [S2ApplicationSupportDirectory() URLByAppendingPathComponent:@"Game" isDirectory:YES];
+    NSURL *parent = S2ApplicationSupportDirectory();
+    NSURL *root = [parent URLByAppendingPathComponent:@"Game" isDirectory:YES];
+    NSURL *previous = [parent URLByAppendingPathComponent:@"Game.previous" isDirectory:YES];
+    NSURL *staging = [parent URLByAppendingPathComponent:@"Game.importing" isDirectory:YES];
+    NSURL *normalized = [parent URLByAppendingPathComponent:@"Game.normalized" isDirectory:YES];
+    NSFileManager *fm = NSFileManager.defaultManager;
+    BOOL gameValid = [self verifyGameAtRoot:root showErrors:NO];
+    BOOL previousValid = [self verifyGameAtRoot:previous showErrors:NO];
+
+    /* Recover only complete, marker-verified trees. A valid installed Game always wins. */
+    if (gameValid) {
+        [fm removeItemAtURL:staging error:nil];
+        [fm removeItemAtURL:normalized error:nil];
+        [fm removeItemAtURL:previous error:nil];
+    } else if (previousValid) {
+        [fm removeItemAtURL:root error:nil];
+        NSError *recoveryError = nil;
+        if ([fm moveItemAtURL:previous toURL:root error:&recoveryError]) {
+            gameValid = YES;
+            [fm removeItemAtURL:staging error:nil];
+            [fm removeItemAtURL:normalized error:nil];
+            self.statusLabel.text = @"Recovered the previous verified game import after an interrupted update.";
+        } else {
+            self.statusLabel.text = [NSString stringWithFormat:@"Previous game data found but could not be restored: %@", recoveryError.localizedDescription ?: @"unknown file error"];
+        }
+    } else {
+        [fm removeItemAtURL:root error:nil];
+        NSURL *candidate = [self verifyGameAtRoot:staging showErrors:NO] ? staging :
+                           ([self verifyGameAtRoot:normalized showErrors:NO] ? normalized : nil);
+        if (candidate) {
+            NSError *recoveryError = nil;
+            if ([fm moveItemAtURL:candidate toURL:root error:&recoveryError]) {
+                gameValid = YES;
+                [fm removeItemAtURL:staging error:nil];
+                [fm removeItemAtURL:normalized error:nil];
+                self.statusLabel.text = @"Recovered a complete, verified game import after an interrupted installation.";
+            } else {
+                self.statusLabel.text = [NSString stringWithFormat:@"A complete import was found but could not be restored: %@", recoveryError.localizedDescription ?: @"unknown file error"];
+            }
+        } else {
+            [fm removeItemAtURL:staging error:nil];
+            [fm removeItemAtURL:normalized error:nil];
+        }
+    }
+
     if ([self verifyGameAtRoot:root showErrors:NO]) {
         self.gameRootURL = root;
         self.launchButton.enabled = YES;
@@ -223,6 +267,45 @@ static NSURL *S2ApplicationSupportDirectory(void)
     [self presentViewController:picker animated:YES completion:nil];
 }
 
+- (unsigned long long)directoryBytesAtURL:(NSURL *)url
+{
+    NSFileManager *fm = NSFileManager.defaultManager;
+    NSDirectoryEnumerator<NSURL *> *enumerator = [fm enumeratorAtURL:url
+        includingPropertiesForKeys:@[NSURLIsDirectoryKey, NSURLIsSymbolicLinkKey, NSURLFileSizeKey]
+        options:0 errorHandler:^BOOL(NSURL *item, NSError *error) { return NO; }];
+    unsigned long long total = 0;
+    for (NSURL *item in enumerator) {
+        NSNumber *directory = nil, *symlink = nil, *size = nil;
+        [item getResourceValue:&directory forKey:NSURLIsDirectoryKey error:nil];
+        [item getResourceValue:&symlink forKey:NSURLIsSymbolicLinkKey error:nil];
+        if (symlink.boolValue) { [enumerator skipDescendants]; continue; }
+        if (!directory.boolValue) {
+            [item getResourceValue:&size forKey:NSURLFileSizeKey error:nil];
+            unsigned long long bytes = size.unsignedLongLongValue;
+            if (ULLONG_MAX - total < bytes) return ULLONG_MAX;
+            total += bytes;
+        }
+    }
+    return total;
+}
+
+- (BOOL)hasImportCapacityForBytes:(unsigned long long)required errorMessage:(NSString **)message
+{
+    NSURL *parent = S2ApplicationSupportDirectory();
+    NSNumber *available = nil;
+    NSError *capacityError = nil;
+    [parent getResourceValue:&available forKey:NSURLVolumeAvailableCapacityKey error:&capacityError];
+    /* Providers/filesystems may not expose capacity. Unknown is not a reason to reject an import. */
+    if (!available || capacityError) return YES;
+    const unsigned long long reserve = 512ULL * 1024ULL * 1024ULL;
+    unsigned long long needed = required > ULLONG_MAX - reserve ? ULLONG_MAX : required + reserve;
+    if (available.unsignedLongLongValue >= needed) return YES;
+    if (message) *message = [NSString stringWithFormat:@"Not enough free storage. This import needs about %.1f GB plus a 0.5 GB safety margin; only %.1f GB is available. Free storage and try again.",
+        (double)required / (1024.0 * 1024.0 * 1024.0),
+        (double)available.unsignedLongLongValue / (1024.0 * 1024.0 * 1024.0)];
+    return NO;
+}
+
 - (NSString *)performImportFromURL:(NSURL *)source
 {
     NSURL *parent = S2ApplicationSupportDirectory();
@@ -233,6 +316,22 @@ static NSURL *S2ApplicationSupportDirectory(void)
     NSError *error = nil;
     BOOL isDirectory = NO;
     [fm fileExistsAtPath:source.path isDirectory:&isDirectory];
+
+    unsigned long long importBytes = 0;
+    if (isDirectory) {
+        importBytes = [self directoryBytesAtURL:source];
+    } else if ([source.pathExtension.lowercaseString isEqualToString:@"zip"]) {
+        NSError *sizeError = nil;
+        NSNumber *expanded = [S2ZipImporter expandedSizeOfArchiveAtURL:source error:&sizeError];
+        if (!expanded) return sizeError.localizedDescription ?: @"Could not estimate the ZIP's expanded size.";
+        importBytes = expanded.unsignedLongLongValue;
+    } else {
+        return @"Choose a game data folder or a .zip archive.";
+    }
+    NSString *capacityMessage = nil;
+    if (![self hasImportCapacityForBytes:importBytes errorMessage:&capacityMessage]) return capacityMessage;
+
+    [fm removeItemAtURL:staging error:nil];
 
     if (isDirectory) {
         /* Folder providers often expose a wrapper directory rather than the
@@ -287,7 +386,14 @@ static NSURL *S2ApplicationSupportDirectory(void)
         [fm removeItemAtURL:staging error:nil];
         return error.localizedDescription ?: @"The verified game folder could not be installed.";
     }
+    if (![self verifyGameAtRoot:destination showErrors:NO]) {
+        [fm removeItemAtURL:destination error:nil];
+        if (hadPrevious) [fm moveItemAtURL:backup toURL:destination error:nil];
+        return @"The installed game data failed its final verification. The previous import has been restored when available.";
+    }
+    /* Do not destroy the rollback copy until the installed tree passes verification. */
     [fm removeItemAtURL:backup error:nil];
+    [fm removeItemAtURL:[parent URLByAppendingPathComponent:@"Game.normalized" isDirectory:YES] error:nil];
     return nil;
 }
 
