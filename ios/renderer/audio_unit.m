@@ -4,6 +4,7 @@
 #import <AudioToolbox/AudioToolbox.h>
 #include <stdatomic.h>
 #include <stdint.h>
+#include <time.h>
 
 extern void void_ios_audio_render(int16_t *samples, uint32_t frames);
 
@@ -12,6 +13,7 @@ static _Atomic uint64_t g_pause_state;
 static _Atomic int g_reopen_requested;
 static int g_audio_running;
 static int g_session_active;
+static _Atomic uint64_t g_last_callback_ns;
 static dispatch_once_t g_observers_once;
 
 static void set_paused(int paused)
@@ -51,6 +53,13 @@ static void install_audio_observers(void)
     });
 }
 
+static uint64_t monotonic_ns(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+}
+
 static OSStatus render_callback(void *refCon, AudioUnitRenderActionFlags *flags,
     const AudioTimeStamp *time, UInt32 bus, UInt32 frames, AudioBufferList *buffers)
 {
@@ -59,6 +68,7 @@ static OSStatus render_callback(void *refCon, AudioUnitRenderActionFlags *flags,
         return noErr;
     AudioBuffer *buffer = &buffers->mBuffers[0];
     buffer->mDataByteSize = frames * 2u * sizeof(int16_t);
+    atomic_store_explicit(&g_last_callback_ns, monotonic_ns(), memory_order_relaxed);
     void_ios_audio_render((int16_t *)buffer->mData, frames);
     return noErr;
 }
@@ -79,6 +89,7 @@ static void dispose_audio_unit(void)
     }
     if (g_audio_running) AudioOutputUnitStop(g_audio_unit);
     g_audio_running = 0;
+    atomic_store_explicit(&g_last_callback_ns, 0, memory_order_relaxed);
     AudioUnitUninitialize(g_audio_unit);
     AudioComponentInstanceDispose(g_audio_unit);
     g_audio_unit = NULL;
@@ -97,12 +108,9 @@ int void_ios_audio_take_reopen_request(void)
 int void_ios_audio_is_running(void)
 {
     if (!g_audio_unit || !g_audio_running) return 0;
-    UInt32 running = 0;
-    UInt32 size = sizeof running;
-    if (AudioUnitGetProperty(g_audio_unit, kAudioUnitProperty_IsRunning,
-            kAudioUnitScope_Global, 0, &running, &size) != noErr)
-        return g_audio_running;
-    return running != 0;
+    uint64_t last = atomic_load_explicit(&g_last_callback_ns, memory_order_relaxed);
+    uint64_t now = monotonic_ns();
+    return last && now >= last && now - last < 500000000ull;
 }
 
 int void_ios_audio_start(uint32_t sample_rate)
@@ -168,6 +176,7 @@ int void_ios_audio_start(uint32_t sample_rate)
 
     g_audio_unit = unit;
     g_audio_running = 1;
+    atomic_store_explicit(&g_last_callback_ns, monotonic_ns(), memory_order_relaxed);
     return 0;
 }
 
