@@ -470,3 +470,11 @@ Next: compile the target, test crash/rotation cases, then implement manifest-bac
 - **Still not done:** GitHub audit steps for private game-source generation and final native engine link were skipped. No full Sims 2 engine link, final game-enabled IPA, or iPhone runtime test is verified yet. Codemagic full-engine pipeline must complete those gates.
 - Key commits: `a01d893` iOS vm_map API path; `c554c52` scope mmap result to non-Apple; `5050bbf` iOS 32 GiB guest base; `a26a7ee` fixed-window probe base; `11f3e55` report policy clarification.
 - Draft integration PR: #4, “WIP: Sims 2 iOS renderer, checked guest memory and engine integration”.
+
+
+
+## Phase 19 — guest-window range guard verified
+
+- Added a compile-time guard in patched `recomp_types.h`: for `VOID_IOS_APP`, guest base + 4 GiB span must remain at or below the iOS ARM64 user VM ceiling. The standalone iOS SDK probe also asserts the 32 GiB base + 4 GiB span is within that limit.
+- **GitHub Actions run #218 PASS** (head `c4f9c852`): launcher-only unsigned IPA build PASS; renderer/glslang build PASS; iOS vm_map API probe PASS; selected host source compile PASS including patched `memory.c` and guest-base range guard; combined symbol audit PASS; exact 4 GiB fixed reservation probe at 32 GiB on a 16 KiB Darwin host PASS.
+- Full generated Sims 2 guest source generation, engine archive link, app link with real engine bridge, final game-enabled IPA and iPhone runtime are still not verified. The audit workflow deliberately skips private game-source generation and final link. The Codemagic full-engine push workflow is configured for this branch; its completed build result remains the next required evidence.
