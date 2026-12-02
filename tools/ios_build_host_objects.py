@@ -31,7 +31,7 @@ def main():
     command = [
         "xcrun", "--sdk", "iphoneos", "clang",
         "-target", "arm64-apple-ios16.0", "-isysroot", sdk,
-        "-ffixed-x18", "-DVOID_GUEST_SEGMENTED=0", "-DRECOMP_TRACE",
+        "-ffixed-x18", "-DVOID_IOS_APP=1", "-DVOID_GUEST_SEGMENTED=0", "-DRECOMP_TRACE", "-DGLES_SILENCE_DEPRECATION=1",
         "-std=gnu11", "-O2", "-fPIC", "-fvisibility=hidden",
         "-fno-strict-aliasing", "-fwrapv", "-ffp-contract=off",
         "-fno-math-errno", "-ffunction-sections", "-fdata-sections",
@@ -62,6 +62,14 @@ def main():
             text=True, capture_output=True
         )
         success = proc.returncode == 0 and object_path.is_file()
+        symbol_check = None
+        if success and row["path"] == "android/host/main.c":
+            nm = subprocess.run(["xcrun", "nm", "-gU", str(object_path)],
+                text=True, capture_output=True)
+            symbols = {line.split()[-1] for line in nm.stdout.splitlines() if line.split()}
+            symbol_check = {"void_game_main": "_void_game_main" in symbols,
+                            "no_cli_main": "_main" not in symbols}
+            success = nm.returncode == 0 and all(symbol_check.values())
         result = {
             "source": row["path"],
             "manifest_classification": row["classification"],
@@ -70,6 +78,7 @@ def main():
             "object": object_path.as_posix() if success else None,
             "object_bytes": object_path.stat().st_size if success else None,
             "object_sha256": sha256(object_path) if success else None,
+            "symbol_check": symbol_check,
             "diagnostic": (proc.stderr or proc.stdout)[-12000:],
         }
         results.append(result)
@@ -81,7 +90,7 @@ def main():
     failed = len(results) - passed
     report = {
         "target": "arm64-apple-ios16.0",
-        "scope": "Darwin-patched upstream host object compilation only; no link or runtime validation",
+        "scope": "iOS ARM64 upstream host object compilation with VOID_IOS_APP; no link or runtime validation",
         "candidate_count": len(results),
         "passed": passed,
         "failed": failed,

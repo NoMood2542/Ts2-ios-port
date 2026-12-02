@@ -24,7 +24,6 @@ def main() -> None:
 #if defined(VOID_IOS_APP)
 static __thread jmp_buf ios_game_exit_env;
 static __thread int ios_game_exit_env_active;
-static __thread int ios_game_machine_entered;
 static __thread uint32_t ios_game_exit_code;
 #endif""", "add thread-local iOS guest-exit state")
 
@@ -56,10 +55,8 @@ static __thread uint32_t ios_game_exit_code;
     if (!s2_is_castaway()) s2_extender_guest_init();""",
         """    void_machine_enter();
 #if defined(VOID_IOS_APP)
-    ios_game_machine_entered = 1;
     if (setjmp(ios_game_exit_env)) {
         ios_game_exit_env_active = 0;
-        ios_game_machine_entered = 0;
         void_machine_leave();
         void_log_flush();
         return (int)ios_game_exit_code;
@@ -75,7 +72,6 @@ static __thread uint32_t ios_game_exit_code;
     return code;""",
         """    void_machine_leave();
 #if defined(VOID_IOS_APP)
-    ios_game_machine_entered = 0;
     ios_game_exit_env_active = 0;
 #endif
     void_log_flush();

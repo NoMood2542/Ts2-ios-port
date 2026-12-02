@@ -92,7 +92,7 @@ def main() -> int:
     common = [
         "xcrun", "--sdk", "iphoneos", "clang",
         "-target", "arm64-apple-ios16.0", "-isysroot", sdk,
-        "-ffixed-x18", "-DVOID_IOS_APP=1", "-DVOID_GUEST_SEGMENTED=0",
+        "-ffixed-x18", "-DVOID_IOS_APP=1", "-DVOID_GUEST_SEGMENTED=0", "-DGLES_SILENCE_DEPRECATION=1",
         "-DRECOMP_TRACE", "-std=gnu11", "-O2", "-fPIC",
         "-fvisibility=hidden", "-fno-strict-aliasing", "-fwrapv",
         "-ffp-contract=off", "-fno-math-errno", "-ffunction-sections",

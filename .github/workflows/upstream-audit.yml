@@ -13,6 +13,7 @@ on:
       - 'tools/ios_build_glslang.py'
       - 'tools/ios_build_renderer_objects.py'
       - 'tools/ios_patch_audio.py'
+      - 'tools/ios_patch_main.py'
       - 'tools/ios_patch_renderer.py'
       - 'tools/ios_patch_upstream.py'
       - 'ios/**'
@@ -89,6 +90,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 tools/ios_patch_upstream.py upstream
+          python3 tools/ios_patch_main.py
           python3 tools/ios_patch_renderer.py
           python3 tools/ios_patch_audio.py
           SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
@@ -428,6 +430,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 tools/ios_patch_upstream.py upstream
+          python3 tools/ios_patch_main.py
 
       - name: Probe reusable host candidates with iOS ARM64 clang
         run: |
