@@ -447,7 +447,7 @@ new_testing = """if (s2_touch_context() & (S2_TOUCH_TOWN | S2_TOUCH_LIVE | S2_TO
         s2_cheats_sample_testing();"""
 if old_testing in touch:
     touch = touch.replace(old_testing, new_testing, 1)
-    touch_path.write_text(touch, encoding="utf-8", newline="\\n")
+    touch_path.write_text(touch, encoding="utf-8", newline="\n")
     changes.append("Run the original testingCheats guest boolProp sampler on iOS gameplay contexts as well as Android")
 elif "s2_cheats_sample_testing();" not in touch:
     raise SystemExit("sims2_touch.c: expected testing-cheats sampler call not found")
