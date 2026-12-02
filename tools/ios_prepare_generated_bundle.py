@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""Create the private iOS generated-C source bundle from a completed upstream lift.
+
+This script deliberately excludes original PE images and every non-source
+binary. The resulting ZIP is game-derived source and must only be pushed to
+the configured private generated-source repository.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+PINNED_UPSTREAM = "3bebe11e1067af564a3e43e3b943a6a8ed82413b"
+EXPECTED = {
+    "sims2": ("Sims2EP9.exe", "7b65c2e8cb3100368d3e10db422768d99ef07169a7cee3aa30e6908aefd0ea88"),
+    "ijl15": ("ijl15.dll", "41d37bfb0a39017497e0aa373dc01f71ac9c5046c75f7cd269bee52112a5f3a1"),
+}
+SOURCE_SUFFIXES = {".c", ".h", ".inc", ".json", ".txt"}
+FORBIDDEN_SUFFIXES = {".exe", ".dll", ".so", ".dylib", ".apk", ".ipa", ".a", ".o"}
+
+
+def sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def git_head(root: Path) -> str:
+    return subprocess.check_output(
+        ["git", "-C", str(root), "rev-parse", "HEAD"], text=True
+    ).strip()
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--upstream", type=Path, default=Path("upstream"))
+    parser.add_argument("--output", type=Path, default=Path("build/sims2-ios-generated-source.zip"))
+    args = parser.parse_args()
+
+    upstream = args.upstream.resolve()
+    output = args.output.resolve()
+    if git_head(upstream) != PINNED_UPSTREAM:
+        raise SystemExit("upstream checkout is not the pinned source commit")
+    if not (upstream / "port.json").is_file():
+        raise SystemExit("upstream/port.json is missing; prepare the pinned image manifest first")
+
+    config = json.loads((upstream / "port.json").read_text(encoding="utf-8"))
+    modules = {row.get("prefix"): row for row in config.get("modules", [])}
+    for key, (filename, expected_hash) in EXPECTED.items():
+        row = modules.get(key)
+        if not row or row.get("file") != f"original/{filename}" or row.get("sha256") != expected_hash:
+            raise SystemExit(f"port.json does not pin the expected {filename} image")
+        image = upstream / row["file"]
+        if not image.is_file() or sha256(image) != expected_hash:
+            raise SystemExit(f"the private build input {filename} is missing or has the wrong hash")
+
+    tools_dir = upstream / "tools"
+    sys.path.insert(0, str(tools_dir))
+    import build_android as android_builder  # noqa: E402
+
+    android_builder.OUT = upstream / "build/ios-generated"
+    android_builder.GENERATED = upstream / "generated"
+    android_builder.RELEASE = None
+    android_builder.MODULES = ("sims2", "ijl15")
+    android_builder.MODULE_IMAGES = {
+        "sims2": "generated/input/Sims2EP9.exe",
+        "ijl15": "generated/input/ijl15.dll",
+    }
+    android_builder._images = {}
+
+    module_reports = {}
+    for module, (filename, expected_hash) in EXPECTED.items():
+        report_path = android_builder.GENERATED / f"{module}-x86/report.json"
+        if not report_path.is_file():
+            raise SystemExit(f"lift report is missing: {report_path}")
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        if report.get("status") != "GENERATED" or report.get("module") != filename or report.get("sha256") != expected_hash:
+            raise SystemExit(f"{module}: lift report does not match the pinned {filename} image")
+        module_reports[module] = {"module": filename, "sha256": expected_hash}
+
+    sources = android_builder.generated_sources()
+    if not sources:
+        raise SystemExit("the completed lift contains no generated C sources")
+
+    records = []
+    for source in sources:
+        if not source.is_file():
+            raise SystemExit(f"generated source is missing: {source}")
+        compiled, extra_flags = android_builder.override_source(source, local_xmm=True)
+        records.append({
+            "source": source.relative_to(upstream).as_posix(),
+            "source_sha256": sha256(source),
+            "compiled_source": compiled.relative_to(upstream).as_posix(),
+            "sha256": sha256(compiled),
+            "extra_flags": list(extra_flags),
+        })
+
+    manifest_path = android_builder.OUT / "manifest.json"
+    manifest_path.parent.mkdir(parents=True, exist_ok=True)
+    manifest = {
+        "format": "sims2-ios-generated-source-bundle-v1",
+        "upstream_commit": PINNED_UPSTREAM,
+        "contains_original_game_binaries": False,
+        "generated_modules": ["sims2", "ijl15"],
+        "module_reports": module_reports,
+        "sources": records,
+    }
+    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+
+    roots = [
+        android_builder.GENERATED / "sims2-x86",
+        android_builder.GENERATED / "ijl15-x86",
+        android_builder.GENERATED / "dispatch",
+        android_builder.OUT / "patched",
+    ]
+    files = {manifest_path}
+    for root in roots:
+        if not root.exists():
+            continue
+        for path in root.rglob("*"):
+            if not path.is_file():
+                continue
+            if path.suffix.lower() in FORBIDDEN_SUFFIXES:
+                raise SystemExit(f"refusing to bundle a binary file: {path.relative_to(upstream)}")
+            if path.suffix.lower() in SOURCE_SUFFIXES or path == manifest_path:
+                files.add(path)
+
+    for record in records:
+        for key in ("source", "compiled_source"):
+            path = upstream / record[key]
+            if not path.is_file() or path not in files:
+                raise SystemExit(f"manifest references a file not included in the bundle: {record[key]}")
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
+        for path in sorted(files):
+            archive.write(path, path.relative_to(upstream).as_posix())
+
+    with zipfile.ZipFile(output) as archive:
+        names = set(archive.namelist())
+        if "build/ios-generated/manifest.json" not in names:
+            raise SystemExit("generated source manifest is missing from the bundle")
+        if any("/input/" in name or Path(name).suffix.lower() in FORBIDDEN_SUFFIXES for name in names):
+            raise SystemExit("bundle unexpectedly contains original inputs or compiled binaries")
+
+    print(f"UPSTREAM_COMMIT={PINNED_UPSTREAM}")
+    print("GENERATED_MODULES=sims2,ijl15")
+    print(f"GENERATED_SOURCE_COUNT={len(records)}")
+    print(f"BUNDLE_FILE_COUNT={len(files)}")
+    print(f"BUNDLE_BYTES={output.stat().st_size}")
+    print(f"BUNDLE_SHA256={sha256(output)}")
+    print(f"BUNDLE_PATH={output}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
