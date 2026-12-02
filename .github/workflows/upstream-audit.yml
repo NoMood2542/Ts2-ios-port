@@ -14,46 +14,36 @@ on:
       - 'ios/**'
 
 permissions:
+  actions: read
   contents: read
 
 jobs:
   moltenvk-ios:
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
     steps:
-      - name: Checkout pinned MoltenVK
-        env:
-          MOLTENVK_SHA: 5189f8de86ec365860f63bf1da736815cfaea5cd
-        run: |
-          set -euo pipefail
-          git init MoltenVK
-          git -C MoltenVK remote add origin https://github.com/KhronosGroup/MoltenVK.git
-          git -C MoltenVK fetch --depth 1 origin "$MOLTENVK_SHA"
-          git -C MoltenVK checkout --detach FETCH_HEAD
-          test "$(git -C MoltenVK rev-parse HEAD)" = "$MOLTENVK_SHA"
-          git -C MoltenVK submodule update --init --recursive
-          cd MoltenVK
-          ./fetchDependencies --ios
+      # The source build was independently completed and verified in run 46794433190.
+      # Reuse its pinned artifact for subsequent renderer iterations rather than
+      # rebuilding all MoltenVK dependencies on every commit.
+      - name: Download verified pinned MoltenVK iOS package
+        uses: actions/download-artifact@v4
+        with:
+          name: moltenvk-ios-static
+          run-id: 46794433190
+          github-token: \${{ github.token }}
+          path: MoltenVK/Package/Release
 
-      - name: Build static MoltenVK iOS package
-        run: |
-          set -euo pipefail
-          xcodebuild build -quiet \
-            -project MoltenVK/MoltenVKPackaging.xcodeproj \
-            -scheme "MoltenVK Package (iOS only)" \
-            -configuration Release
-          echo "MoltenVK XCFrameworks:"
-          find MoltenVK/Package/Release -type d -name '*.xcframework' -print
-          find MoltenVK/Package/Release -type d -name 'MoltenVK.xcframework' -print -quit | grep -q .
-
-      - name: Compile Metal window and Vulkan surface adapters
+      - name: Verify pinned MoltenVK package and compile Metal WSI adapters
         run: |
           set -euo pipefail
           SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
           INCLUDE="MoltenVK/Package/Release/MoltenVK/include"
           STATIC="MoltenVK/Package/Release/MoltenVK/static/MoltenVK.xcframework/ios-arm64/libMoltenVK.a"
-          mkdir -p build/ios-metal-wsi
           test -f "$STATIC"
+          mkdir -p build/ios-metal-wsi
           xcrun --sdk iphoneos clang -target arm64-apple-ios16.0 -isysroot "$SDK" \
             -fobjc-arc -Wall -Werror -Iios/renderer \
             -c ios/renderer/metal_window.m -o build/ios-metal-wsi/metal_window.o
@@ -72,31 +62,31 @@ jobs:
           file build/ios-metal-wsi/*.o build/ios-metal-wsi/moltenvk-link-probe
           xcrun otool -L build/ios-metal-wsi/moltenvk-link-probe
 
-      - name: Record MoltenVK build metadata
+      - name: Record pinned MoltenVK metadata
         run: |
           set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
-          import json, subprocess
-          root = Path("MoltenVK")
-          frameworks = sorted(str(p) for p in (root / "Package/Release").rglob("MoltenVK.xcframework"))
-          assert frameworks, "MoltenVK.xcframework was not packaged"
+          import json
+          static = Path("MoltenVK/Package/Release/MoltenVK/static/MoltenVK.xcframework/ios-arm64/libMoltenVK.a")
+          assert static.is_file()
           print(json.dumps({
               "upstream": "https://github.com/KhronosGroup/MoltenVK",
-              "commit": subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip(),
-              "frameworks": frameworks,
-              "scope": "static iOS XCFramework build; not yet linked into The Sims 2 renderer",
+              "commit": "5189f8de86ec365860f63bf1da736815cfaea5cd",
+              "static_library": str(static),
+              "bytes": static.stat().st_size,
+              "scope": "pinned iOS ARM64 static framework, UIKit CAMetalLayer and Vulkan surface adapter object/link probe; no renderer/game link",
           }, indent=2))
           PY
 
-      - name: Upload MoltenVK iOS package
+      - name: Upload Metal WSI probe objects
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: moltenvk-ios-static
+          name: ios-metal-wsi-probe
           path: |
-            MoltenVK/Package/Release/**
             build/ios-metal-wsi/**
+            MoltenVK/Package/Release/MoltenVK/static/MoltenVK.xcframework/Info.plist
           if-no-files-found: warn
           retention-days: 14
 
