@@ -404,3 +404,14 @@ Next: compile the target, test crash/rotation cases, then implement manifest-bac
 - Still not covered: indirect CALL/JMP direct MEM32 paths, vendor REP STOS/LODS/CMPS/SCAS, SSE, x87 and raw SSE extension memory copies. No generator execution, compile, tests, link or device run has been performed.
 - Commit: `a7bc09b` — route guest stack macros through checked transfers.
 - Next: indirect control-flow reads and remaining string emitters, then vector/x87 accessors and a generated-C raw-access audit.
+
+
+
+## Phase 11 — indirect control-flow checked reads
+
+- Darwin patch generator now patches the pinned pcrecomp `tools/lift/lift32.py` indirect memory CALL and computed JMP emitters to use `CheckedLifter._fmt_mem_read()`.
+- These control-flow target reads now carry the active instruction PC and use checked page-metadata validation.
+- Exact-match guards fail the source preparation step if the pinned emitter source has drifted.
+- No source generation, compile, test, link or device validation has run. REP STOS/LODS/CMPS/SCAS, SSE, x87 and SSE-extension raw accesses remain outstanding.
+- Commit: `6fc8240` — route indirect CALL and computed JMP memory targets through checked reads.
+- Next: string emitters (including bulk REP paths) with x86 direction/partial-progress semantics; then SSE/x87 helpers and automated generated-source audit.
