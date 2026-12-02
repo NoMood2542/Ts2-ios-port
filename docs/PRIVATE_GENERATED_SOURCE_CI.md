@@ -11,7 +11,18 @@ The public iOS port repository intentionally does not contain the generated Sims
 ## Keep the bundle private
 
 1. Create a new private GitHub repository, for example `NoMood2542/ts2-generated-private`.
-2. Upload only `sims2-ios-generated-source.zip` to its repository root. Do not change its filename.
+2. Upload only `sims2-ios-generated-source.zip` to its repository root. Do not change its filename. The bundle may exceed GitHub's 100 MB regular-file limit, so use Git LFS if needed:
+   ```powershell
+   git lfs install
+   git clone https://github.com/NoMood2542/ts2-generated-private.git
+   cd ts2-generated-private
+   git lfs track "*.zip"
+   Copy-Item "$env:USERPROFILE\Desktop\sims2-ios-generated-source.zip" .
+   git add .gitattributes sims2-ios-generated-source.zip
+   git commit -m "Add private generated Sims 2 source bundle"
+   git push
+   ```
+   If the private repository has a different name, adjust the clone URL.
 3. In the public `Ts2-ios-port` repository, add an Actions repository variable:
    - Name: `S2_GENERATED_SOURCE_REPO`
    - Value: `NoMood2542/ts2-generated-private`
