@@ -435,6 +435,6 @@ Next: compile the target, test crash/rotation cases, then implement manifest-bac
 
 - The Codemagic full-engine build now runs `py_compile` on the Darwin patch generator before applying it, then syntax-checks the patched pinned lifter modules immediately afterward.
 - `ios_prepare_generated_bundle.py` now scans all generated guest C sources and rejects any remaining raw `MEM8/16/32/64(...)` or `ADDR(...)` access. It prints file/line diagnostics and blocks bundling when any unchecked path remains.
-- This is an intentional fail-closed gate; it has not run yet. It may expose additional direct emitters that need conversion. The scanner removes comments but not string literals, so any false positive must be narrowly addressed.
+- This is an intentional fail-closed gate; it has not run yet. It may expose additional direct emitters that need conversion. The scanner removes C comments and string literals while preserving line numbers.
 - Commits: `b592da4` build syntax checks; `fcfb810` initial scanner; `abf1b44` scanner regex correction.
 - Current state remains UNVERIFIED until Codemagic executes the patch generator, Python syntax checks, generated-C audit, native compile and full link. No IPA/playability claim.
