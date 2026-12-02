@@ -68,6 +68,17 @@ workflows:
           PY
           python3 tools/ios_source_inventory.py
 
+      - name: Compile UIKit native touch bridge against pinned upstream APIs
+        script: |
+          set -euo pipefail
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          xcrun --sdk iphoneos clang \
+            -target arm64-apple-ios16.0 -isysroot "$SDK" \
+            -fobjc-arc -Wall -Wextra -Werror \
+            -Iios/renderer -Iupstream/android/host \
+            -fsyntax-only ios/renderer/S2NativeTouchBridge.m
+          echo "PASS: UIKit bridge matches pinned upstream native touch/input declarations"
+
       - name: Compile iOS 16 ARM64 platform API probes
         script: python3 tools/ios_sdk_probe.py
 
