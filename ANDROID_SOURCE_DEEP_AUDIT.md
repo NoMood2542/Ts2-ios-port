@@ -216,3 +216,8 @@ Current iOS:
 - `ios/App/RootViewController.m`, `S2ZipImporter.swift`, `S2RuntimeAssets.m`, `project.yml`
 - `ios/renderer/metal_window.m`, `audio_unit.m`, `ios_bridge.m`, `S2NativeTouchBridge.h/.m`, `S2TouchOverlay.m`, `S2WorldTargetMenu.m`
 - `tools/ios_patch_main.py`, `ios_patch_audio.py`, `ios_patch_renderer.py`, `ios_patch_upstream.py`, `ios_build_host_objects.py`, `ios_build_renderer_objects.py`, `ios_build_generated_engine.py`, `codemagic_full_engine_build.sh`
+
+
+### Follow-up: exact BC/DXT fallback confirmed in Vulkan source
+
+A deeper read of pinned `android/render/s2r_vulkan.c` confirms the renderer only marks BC1/BC2/BC3 as native-supported when the selected Vulkan device advertises `textureCompressionBC` and the individual format passes sampled + linear-filter format checks. Its own source comment states that a missing DXT format is expected to go through the launcher's selective ETC2/ASTC cache. The current iOS renderer object list includes the texture-cache readers (`s2r_texcache.c`, `d3d9_texcache.c`) but the iOS app has no equivalent texture scan/conversion workflow or cache-generation UI. Therefore this is not merely a generic GPU compatibility question: the original renderer has a defined fallback dependency that is absent from the current iOS launcher. Before build/playability claims, either port the DXT→ETC2/ASTC conversion path and populate the cache, or implement and verify a complete direct decode fallback for all three formats.
