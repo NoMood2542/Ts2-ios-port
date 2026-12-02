@@ -41,6 +41,12 @@ fi
 test "$(git -C upstream rev-parse HEAD)" = "$UPSTREAM_SHA"
 git -C upstream submodule update --init --recursive
 
+echo "== Prepare an isolated Python environment =="
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r upstream/requirements.txt
+
 echo "== Download and verify the APK-owned runtime archive =="
 if [ ! -s build/upstream-runtime/runtime.zip ] || [ ! -s build/upstream-runtime/runtime.version ]; then
   curl -fsSL --retry 3 "$APK_URL" -o build/upstream-runtime/sims2-0.4-dev.apk
@@ -73,9 +79,8 @@ if [ ! -s "private-generated-source/$PRIVATE_BUNDLE" ]; then
   echo "$S2_EXE_SHA  upstream/original/Sims2EP9.exe" | shasum -a 256 -c -
   echo "$IJL15_SHA  upstream/original/ijl15.dll" | shasum -a 256 -c -
   cp upstream/port.example.json upstream/port.json
-  python3 -m pip install -r upstream/requirements.txt
-  python3 upstream/tools/lift_sims2.py --jobs 4
-  python3 tools/ios_prepare_generated_bundle.py --upstream upstream --output "build/$PRIVATE_BUNDLE"
+  python upstream/tools/lift_sims2.py --jobs 4
+  python tools/ios_prepare_generated_bundle.py --upstream upstream --output "build/$PRIVATE_BUNDLE"
 
   git -C private-generated-source lfs track "$PRIVATE_BUNDLE"
   cp "build/$PRIVATE_BUNDLE" "private-generated-source/$PRIVATE_BUNDLE"
@@ -92,7 +97,7 @@ else
   cp "private-generated-source/$PRIVATE_BUNDLE" "build/$PRIVATE_BUNDLE"
 fi
 test -s "build/$PRIVATE_BUNDLE"
-python3 - <<'PY'
+python - <<'PY'
 import hashlib, json
 from pathlib import Path
 p = Path("build/sims2-ios-generated-source.zip")
@@ -125,20 +130,20 @@ fi
 test -s "$MOLTENVK_STATIC"
 
 echo "== Apply pinned Darwin, renderer and audio patches =="
-python3 tools/ios_patch_upstream.py upstream
-python3 tools/ios_patch_main.py
-python3 tools/ios_patch_renderer.py
-python3 tools/ios_patch_audio.py
+python tools/ios_patch_upstream.py upstream
+python tools/ios_patch_main.py
+python tools/ios_patch_renderer.py
+python tools/ios_patch_audio.py
 
 echo "== Build the native host and renderer objects =="
-python3 tools/ios_source_inventory.py
-python3 tools/ios_source_manifest.py
-python3 tools/ios_sdk_probe.py
-python3 -m py_compile tools/ios_prepare_generated_bundle.py
+python tools/ios_source_inventory.py
+python tools/ios_source_manifest.py
+python tools/ios_sdk_probe.py
+python -m py_compile tools/ios_prepare_generated_bundle.py
 clang -std=c11 -O2 -Wall -Wextra -Werror \
   ios/probes/darwin_guest_window_probe.c -o build/darwin_guest_window_probe
 ./build/darwin_guest_window_probe
-python3 tools/ios_build_host_objects.py
+python tools/ios_build_host_objects.py
 
 python3 - <<'PY'
 import sys
@@ -147,14 +152,14 @@ import build_android
 generated = build_android.render_builtins()
 print(f"Generated upstream builtin renderer shader include: {generated}")
 PY
-python3 tools/ios_build_renderer_objects.py
+python tools/ios_build_renderer_objects.py
 
 echo "== Build pinned glslang 11.11 for iOS ARM64 =="
 if [ ! -s build/ios-glslang/libS2Glslang.a ]; then
   mkdir -p "$(dirname "$GLSLANG_ROOT")"
   git clone https://android.googlesource.com/platform/external/shaderc/glslang "$GLSLANG_ROOT"
   git -C "$GLSLANG_ROOT" checkout --detach "$GLSLANG_SHA"
-  python3 tools/ios_build_glslang.py \
+  python tools/ios_build_glslang.py \
     --upstream-root upstream \
     --glslang-root "$GLSLANG_ROOT" \
     --sdk "$(xcrun --sdk iphoneos --show-sdk-path)" \
@@ -163,7 +168,7 @@ fi
 test -s build/ios-glslang/libS2Glslang.a
 
 echo "== Compile generated engine and perform the final iOS app link =="
-python3 tools/ios_build_generated_engine.py \
+python tools/ios_build_generated_engine.py \
   --bundle "build/$PRIVATE_BUNDLE" \
   --renderer-report ios-renderer-object-report.json \
   --glslang build/ios-glslang/libS2Glslang.a \
