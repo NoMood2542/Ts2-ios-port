@@ -14,6 +14,7 @@ GLSLANG_ROOT="build/ndk/sources/third_party/shaderc/third_party/glslang"
 
 : "${S2_GENERATED_SOURCE_REPO:?Set S2_GENERATED_SOURCE_REPO in Codemagic environment group sims2_ios_private}"
 : "${S2_GENERATED_SOURCE_TOKEN:?Set S2_GENERATED_SOURCE_TOKEN as a Secret in Codemagic environment group sims2_ios_private}"
+export GIT_TERMINAL_PROMPT=0
 
 cleanup() {
   rm -f upstream/original/Sims2EP9.exe upstream/original/ijl15.dll 2>/dev/null || true
