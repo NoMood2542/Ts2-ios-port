@@ -152,10 +152,239 @@ changes.extend([
     "Disable optional Linux CPU-affinity tuning on Apple while preserving main guest-thread identification and no-op affinity APIs",
 ])
 
+
+# Additional Darwin ABI gaps identified by the iOS ARM64 compile probes.
+def replace_once(path, old, new, label):
+    data = path.read_text(encoding="utf-8")
+    if data.count(old) != 1:
+        raise SystemExit(f"{path.name}: expected exactly one {label}")
+    path.write_text(data.replace(old, new, 1), encoding="utf-8", newline="\n")
+    changes.append(label)
+
+registry_path = root / "android/host/registry.c"
+replace_once(registry_path,
+    '    pthread_setname_np(pthread_self(), "registry writer");',
+    '#if defined(__APPLE__)\n    pthread_setname_np("registry writer");\n#else\n    pthread_setname_np(pthread_self(), "registry writer");\n#endif',
+    "Use Darwin's one-argument pthread_setname_np ABI")
+
+iostat_path = root / "android/host/iostat.c"
+iostat = iostat_path.read_text(encoding="utf-8")
+if iostat.count("#include <malloc.h>") != 1 or iostat.count("    struct mallinfo host = mallinfo();") != 1 or iostat.count("(double)host.uordblks / mb,") != 1:
+    raise SystemExit("iostat.c: expected pinned glibc mallinfo block")
+iostat = iostat.replace("#include <malloc.h>", "#if !defined(__APPLE__)\n#include <malloc.h>\n#endif", 1)
+iostat = iostat.replace("    struct mallinfo host = mallinfo();", "    double host_malloc_mb = 0.0;\n#if !defined(__APPLE__)\n    struct mallinfo host = mallinfo();\n    host_malloc_mb = (double)host.uordblks / 1048576.0;\n#endif", 1)
+iostat = iostat.replace("(double)host.uordblks / mb,", "host_malloc_mb,", 1)
+iostat_path.write_text(iostat, encoding="utf-8", newline="\n")
+changes.append("Disable glibc mallinfo on Apple while preserving guest/GPU memory diagnostics")
+
+replace_once(root / "android/host/sims2_fast.c",
+    'void sub_A0039752(void) __attribute__((alias("sims2_rgbx_row")));\nvoid sub_A003AA9F(void) __attribute__((alias("sims2_alpha_row")));',
+    "void sub_A0039752(void) { sims2_rgbx_row(); }\nvoid sub_A003AA9F(void) { sims2_alpha_row(); }",
+    "Replace two ELF function aliases with Darwin-compatible forwarding entry points")
+replace_once(root / "android/host/sims2_rgb24.c",
+    'void sub_A00390A6(void) __attribute__((alias("sims2_rgb24_row")));',
+    "void sub_A00390A6(void) { sims2_rgb24_row(); }",
+    "Replace RGB24 ELF alias with a Darwin-compatible forwarding entry point")
+
+shims_path = root / "android/host/sims2_shims.c"
+shims = shims_path.read_text(encoding="utf-8")
+for old, new in [
+    ("#include <sys/syscall.h>\n", "#if !defined(__APPLE__)\n#include <sys/syscall.h>\n#endif\n"),
+    ("#include <sys/random.h>\n", "#if !defined(__APPLE__)\n#include <sys/random.h>\n#else\n#include <stdlib.h>\n#endif\n"),
+]:
+    if shims.count(old) != 1:
+        raise SystemExit(f"sims2_shims.c: expected exactly one {old.strip()} include")
+    shims = shims.replace(old, new, 1)
+old = "        if (syscall(SYS_getrandom, chunk, (size_t)n, 0u) != (long)n)   /* the libc wrapper is API 28 */ for (uint32_t i = 0; i < n; ++i) chunk[i] = (uint8_t)rand();"
+new = "#if defined(__APPLE__)\n        arc4random_buf(chunk, (size_t)n);\n#else\n" + old + "\n#endif"
+if shims.count(old) != 1:
+    raise SystemExit("sims2_shims.c: expected exactly one getrandom syscall")
+shims_path.write_text(shims.replace(old, new, 1), encoding="utf-8", newline="\n")
+changes.append("Use arc4random_buf for the Windows cryptographic-random shim on Apple")
+
+replace_once(root / "android/host/system.c",
+    "        while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, NULL) == EINTR) {}",
+    """#if defined(__APPLE__)
+        for (;;) {
+            struct timespec now, remaining;
+            clock_gettime(CLOCK_MONOTONIC, &now);
+            remaining.tv_sec = next.tv_sec - now.tv_sec;
+            remaining.tv_nsec = next.tv_nsec - now.tv_nsec;
+            if (remaining.tv_nsec < 0) { remaining.tv_nsec += 1000000000L; remaining.tv_sec--; }
+            if (remaining.tv_sec < 0 || (remaining.tv_sec == 0 && remaining.tv_nsec == 0)) break;
+            if (!nanosleep(&remaining, NULL) || errno != EINTR) break;
+        }
+#else
+        while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, NULL) == EINTR) {}
+#endif""",
+    "Replace clock_nanosleep(TIMER_ABSTIME) with an EINTR-safe monotonic sleep loop")
+
+zip_path = root / "android/host/zip_files.c"
+zip_source = zip_path.read_text(encoding="utf-8")
+for old, new in [
+    ("#include <sys/syscall.h>\n", "#if !defined(__APPLE__)\n#include <sys/syscall.h>\n#endif\n"),
+    ("#include <string.h>\n", "#include <string.h>\n#include <stdio.h>\n"),
+]:
+    if zip_source.count(old) != 1:
+        raise SystemExit(f"zip_files.c: expected exactly one {old.strip()} include")
+    zip_source = zip_source.replace(old, new, 1)
+old = """        st->st_mtim.tv_sec = (time_t)(e->time / 1000u);
+        st->st_mtim.tv_nsec = (long)(e->time % 1000u) * 1000000L;
+        st->st_atim = st->st_ctim = st->st_mtim;"""
+new = """#if defined(__APPLE__)
+        st->st_mtimespec.tv_sec = (time_t)(e->time / 1000u);
+        st->st_mtimespec.tv_nsec = (long)(e->time % 1000u) * 1000000L;
+        st->st_atimespec = st->st_ctimespec = st->st_mtimespec;
+#else
+        st->st_mtim.tv_sec = (time_t)(e->time / 1000u);
+        st->st_mtim.tv_nsec = (long)(e->time % 1000u) * 1000000L;
+        st->st_atim = st->st_ctim = st->st_mtim;
+#endif"""
+if zip_source.count(old) != 1:
+    raise SystemExit("zip_files.c: expected exactly one Linux stat timestamp block")
+zip_source = zip_source.replace(old, new, 1)
+old = '    int fd = (int)syscall(__NR_memfd_create, "sims2-zip-view", MFD_CLOEXEC);'
+new = """#if defined(__APPLE__)
+    FILE *temporary = tmpfile();
+    if (!temporary) return -1;
+    int fd = dup(fileno(temporary));
+    fclose(temporary);
+#else
+    int fd = (int)syscall(__NR_memfd_create, "sims2-zip-view", MFD_CLOEXEC);
+#endif"""
+if zip_source.count(old) != 1:
+    raise SystemExit("zip_files.c: expected exactly one memfd_create call")
+zip_path.write_text(zip_source.replace(old, new, 1), encoding="utf-8", newline="\n")
+changes.append("Use Darwin stat timestamps and an unlinked tmpfile descriptor instead of Linux memfd_create")
+
+
+# Thread naming, stat timestamps and optional CPU-affinity diagnostics.
+replace_once(root / "android/host/audio.c",
+    '        pthread_setname_np(pthread_self(), "snd producer");',
+    '#if defined(__APPLE__)\n        pthread_setname_np("snd producer");\n#else\n        pthread_setname_np(pthread_self(), "snd producer");\n#endif',
+    "Use Darwin pthread_setname_np signature for audio producer")
+
+files_host = host_path.read_text(encoding="utf-8")
+apple_stat = """#if defined(__APPLE__)
+/* Darwin uses the *_timespec spelling; keep the upstream Win32 timestamp
+ * conversion code shared without changing its Linux/Android field names. */
+#define st_mtim st_mtimespec
+#define st_atim st_atimespec
+#define st_ctim st_ctimespec
+#endif
+"""
+if files_host.count("#define st_mtim st_mtimespec") != 0:
+    raise SystemExit("host.h: Darwin stat aliases already present; refusing duplicate patch")
+files_host = files_host.replace("#include <pthread.h>\n", "#include <pthread.h>\n" + apple_stat, 1)
+host_path.write_text(files_host, encoding="utf-8", newline="\n")
+changes.append("Map Linux stat timestamp member spellings to Darwin struct stat fields")
+
+iostat_path = root / "android/host/iostat.c"
+iostat = iostat_path.read_text(encoding="utf-8")
+old = """static double thread_cpu(pthread_t t)
+{
+    clockid_t id;
+    struct timespec ts;
+    if (pthread_getcpuclockid(t, &id) || clock_gettime(id, &ts)) return 0;
+    return (double)ts.tv_sec + (double)ts.tv_nsec / 1e9;
+}"""
+new = """static double thread_cpu(pthread_t t)
+{
+#if defined(__APPLE__)
+    (void)t; /* Darwin does not expose pthread_getcpuclockid for another thread. */
+    return 0.0;
+#else
+    clockid_t id;
+    struct timespec ts;
+    if (pthread_getcpuclockid(t, &id) || clock_gettime(id, &ts)) return 0;
+    return (double)ts.tv_sec + (double)ts.tv_nsec / 1e9;
+#endif
+}"""
+if iostat.count(old) != 1:
+    raise SystemExit("iostat.c: expected exactly one thread_cpu implementation")
+iostat = iostat.replace(old, new, 1)
+old = "static void *reporter(void *arg)\n{\n    (void)arg;"
+new = "static void *reporter(void *arg)\n{\n#if defined(__APPLE__)\n    pthread_setname_np(\"s2-iostat\");\n#endif\n    (void)arg;"
+if iostat.count(old) != 1:
+    raise SystemExit("iostat.c: expected exactly one reporter entry")
+iostat = iostat.replace(old, new, 1)
+old = '    if (!pthread_create(&t, &attr, reporter, NULL)) pthread_setname_np(t, "s2-iostat");'
+new = "    pthread_create(&t, &attr, reporter, NULL);"
+if iostat.count(old) != 1:
+    raise SystemExit("iostat.c: expected exactly one remote reporter naming call")
+iostat = iostat.replace(old, new, 1)
+iostat_path.write_text(iostat, encoding="utf-8", newline="\n")
+changes.append("Disable unsupported cross-thread CPU-time query on Apple and name the reporter from its own thread")
+
+readcache_path = root / "android/host/readcache.c"
+readcache = readcache_path.read_text(encoding="utf-8")
+old = """    cpu_set_t all;                               /* not the guest's big core */
+    CPU_ZERO(&all);
+    long cores = sysconf(_SC_NPROCESSORS_CONF);
+    for (long i = 0; i < cores && i < CPU_SETSIZE; ++i) CPU_SET(i, &all);
+    if (cores > 0) sched_setaffinity(0, sizeof all, &all);"""
+new = """#if !defined(__APPLE__)
+    cpu_set_t all;                               /* not the guest's big core */
+    CPU_ZERO(&all);
+    long cores = sysconf(_SC_NPROCESSORS_CONF);
+    for (long i = 0; i < cores && i < CPU_SETSIZE; ++i) CPU_SET(i, &all);
+    if (cores > 0) sched_setaffinity(0, sizeof all, &all);
+#endif"""
+if readcache.count(old) != 1:
+    raise SystemExit("readcache.c: expected exactly one optional flusher affinity block")
+readcache_path.write_text(readcache.replace(old, new, 1), encoding="utf-8", newline="\n")
+changes.append("Disable optional Linux CPU-affinity tuning for the read-cache flusher on Apple")
+
+extender_path = root / "android/host/sims2_extender.c"
+extender = extender_path.read_text(encoding="utf-8")
+old = """static void limit_to_one_cpu(void)
+{
+    cpu_set_t cpus;
+    if (!sched_getaffinity(0, sizeof cpus, &cpus)) {
+        for (int cpu = 0; cpu < CPU_SETSIZE; ++cpu) {
+            if (!CPU_ISSET(cpu, &cpus)) continue;
+            CPU_ZERO(&cpus);
+            CPU_SET(cpu, &cpus);
+            if (!sched_setaffinity(0, sizeof cpus, &cpus)) {
+                void_log("[ts2extender] guest threads use CPU %d", cpu);
+                return;
+            }
+            break;
+        }
+    }
+    void_log("[ts2extender] could not set the guest CPU affinity");
+}"""
+new = """static void limit_to_one_cpu(void)
+{
+#if defined(__APPLE__)
+    /* iOS owns thread placement; do not request Linux CPU affinity. */
+    void_log("[ts2extender] CPU affinity is managed by iOS");
+#else
+    cpu_set_t cpus;
+    if (!sched_getaffinity(0, sizeof cpus, &cpus)) {
+        for (int cpu = 0; cpu < CPU_SETSIZE; ++cpu) {
+            if (!CPU_ISSET(cpu, &cpus)) continue;
+            CPU_ZERO(&cpus);
+            CPU_SET(cpu, &cpus);
+            if (!sched_setaffinity(0, sizeof cpus, &cpus)) {
+                void_log("[ts2extender] guest threads use CPU %d", cpu);
+                return;
+            }
+            break;
+        }
+    }
+    void_log("[ts2extender] could not set the guest CPU affinity");
+#endif
+}"""
+if extender.count(old) != 1:
+    raise SystemExit("sims2_extender.c: expected exactly one CPU affinity helper")
+extender_path.write_text(extender.replace(old, new, 1), encoding="utf-8", newline="\n")
+changes.append("Disable TS2 Extender's optional Linux CPU-affinity pinning on Apple")
+
 path.write_text(source, encoding="utf-8", newline="\n")
 report = {
     "scope": "ephemeral patch to pinned upstream checkout; not yet a complete Darwin memory port",
-    "upstream_files": ["android/host/memory.c", "android/host/host.h", "android/host/pe.c", "android/host/threads.c"],
+    "upstream_files": ["android/host/memory.c", "android/host/host.h", "android/host/pe.c", "android/host/threads.c", "android/host/registry.c", "android/host/iostat.c", "android/host/sims2_fast.c", "android/host/sims2_rgb24.c", "android/host/sims2_shims.c", "android/host/system.c", "android/host/zip_files.c", "android/host/audio.c", "android/host/files.c", "android/host/readcache.c", "android/host/sims2_extender.c"],
     "changes": changes,
     "host_page_size_policy": "preserve upstream host_page grouping; 16 KiB subpage protection semantics remain a separate correctness gate",
 }
