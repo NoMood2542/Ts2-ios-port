@@ -71,6 +71,14 @@ workflows:
       - name: Compile iOS 16 ARM64 platform API probes
         script: python3 tools/ios_sdk_probe.py
 
+      - name: Verify Android-compatible game viewport coordinates
+        script: |
+          set -euo pipefail
+          clang -std=c11 -O2 -Wall -Wextra -Werror \
+            ios/probes/game_coordinates_probe.c -lm \
+            -o game-coordinates-probe
+          ./game-coordinates-probe
+
       - name: Link-test Mach-O shim section boundaries
         script: |
           set -euo pipefail
