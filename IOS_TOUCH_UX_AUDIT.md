@@ -140,3 +140,13 @@ Before calling the iOS port playable, test at minimum:
 10. Sustained touch input while rendering at the target frame rate.
 
 Do not substitute the PC mouse/keyboard UX for this APK-derived touch behavior. Reuse the original game logic and native input APIs wherever possible; adapt only the Android view/gesture layer to UIKit.
+
+## Native UIKit-to-engine bridge checkpoint — 2 December 2026
+
+- Added `ios/renderer/S2NativeTouchBridge.h/.m` as a UIKit-facing C ABI over the pinned upstream `sims2_settings.h` and `input.h` APIs.
+- Exposed native context/tool/layout/game-size snapshots, native hit-kind picking, mouse cursor/button/wheel input, camera contact/camera/pan, scroll/fling ownership, and native UI picking.
+- The bridge applies the same uniform-scale centered-letterbox transform before passing view-normalized coordinates to native APIs, and rejects stale layout epochs for scroll/fling.
+- Added the bridge to the iOS XcodeGen target and the pinned upstream host include path.
+- Added a Codemagic audit compile gate against the exact pinned upstream declarations.
+
+**Status:** source committed, but not yet compiled by Codemagic or linked into a full engine app. This is the native bridge foundation only; no UIKit overlay/state machine or APK-equivalent gesture behavior is claimed yet. The existing single-pointer `S2MetalView` adapter remains active pending the overlay/controller migration.
