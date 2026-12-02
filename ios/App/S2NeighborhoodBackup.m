@@ -57,12 +57,13 @@ static BOOL S2NBWriteMarker(NSURL *backups, NSString *state, NSError **error)
 static NSString *S2NBSessionState(NSURL *backups)
 {
     NSURL *marker = [backups URLByAppendingPathComponent:@"Neighborhoods.session.properties"];
+    if (!S2NBExists(marker)) return nil;
     NSString *text = [NSString stringWithContentsOfURL:marker encoding:NSUTF8StringEncoding error:nil];
-    if (!text || text.length > 1024) return nil;
+    if (!text || text.length > 1024) return @"invalid";
     for (NSString *line in [text componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet]) {
         if ([line hasPrefix:@"state="]) return [line substringFromIndex:6];
     }
-    return nil;
+    return @"invalid";
 }
 
 /* A deterministic inventory prevents promoting a partial copy. Symlinks and special files
@@ -70,8 +71,10 @@ static NSString *S2NBSessionState(NSURL *backups)
 static NSArray<NSString *> *S2NBInventory(NSURL *root, NSError **error)
 {
     NSFileManager *fm = NSFileManager.defaultManager;
-    NSNumber *isDirectory = nil, *isSymlink = nil;
-    if (![root getResourceValue:&isDirectory forKey:NSURLIsDirectoryKey error:error] || !isDirectory.boolValue) {
+    NSNumber *isDirectory = nil, *rootSymlink = nil;
+    if (![root getResourceValue:&isDirectory forKey:NSURLIsDirectoryKey error:error] ||
+        ![root getResourceValue:&rootSymlink forKey:NSURLIsSymbolicLinkKey error:error] ||
+        !isDirectory.boolValue || rootSymlink.boolValue) {
         if (error && !*error) *error = S2NBError(2, @"Neighborhood save folder is not a directory.");
         return nil;
     }
