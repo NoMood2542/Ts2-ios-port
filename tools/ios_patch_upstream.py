@@ -880,6 +880,97 @@ for old, new in sse_replacements:
 sse_ext_path.write_text(sse_ext, encoding="utf-8", newline="\n")
 changes.append("Replace project SSE extension raw guest copies/fills with checked byte operations")
 
+
+# Replace every vendor string instruction lowering with element-at-a-time
+# checked transfers. This preserves REP partial progress and DF semantics;
+# bulk memcpy/memset cannot report an x86 mid-string access fault correctly.
+string_lift_anchor = """    def lift_instruction(self, instruction):
+        self._guest_access_pc = instruction.address & 0xFFFFFFFF
+        mnemonic = instruction.mnemonic.split()[-1]"""
+string_lift_replacement = """    def _lift_checked_string(self, instruction, mnemonic):
+        base = mnemonic.split()[-1]
+        prefixes = []
+        ignored = (0x26, 0x2E, 0x36, 0x3E, 0x64, 0x65, 0x66, 0x67, 0xF0, 0xF2, 0xF3)
+        opcode = 0
+        for byte in instruction.bytes:
+            if byte in ignored:
+                prefixes.append(byte)
+                continue
+            opcode = byte
+            break
+        pc = instruction.address & 0xFFFFFFFF
+        if base in ("movsb", "movsw", "movsd", "stosb", "stosw", "stosd", "lodsb", "lodsw", "lodsd"):
+            expected = {"movsb": 0xA4, "movsw": 0xA5, "movsd": 0xA5,
+                        "stosb": 0xAA, "stosw": 0xAB, "stosd": 0xAB,
+                        "lodsb": 0xAC, "lodsw": 0xAD, "lodsd": 0xAD}[base]
+            if opcode != expected:
+                return None
+            if any(p in (0x67, 0x64, 0x65) for p in prefixes):
+                return [f'void_lift_trap(0x{pc:08X}u, "unsupported string address/segment override");']
+            width = {"b": 1, "w": 2, "d": 4}[base[-1]]
+            rep = any(p in (0xF2, 0xF3) for p in prefixes)
+            if base.startswith("movs"):
+                body = (f"uint64_t _v = void_guest_load(esi, {width}u, 0x{pc:08X}u); "
+                        f"void_guest_store(edi, _v, {width}u, 0x{pc:08X}u); "
+                        f"esi += _df * {width}; edi += _df * {width};")
+            elif base.startswith("stos"):
+                body = (f"void_guest_store(edi, (uint64_t)eax, {width}u, 0x{pc:08X}u); "
+                        f"edi += _df * {width};")
+            else:
+                if width == 1:
+                    load = f"SET_LO8(eax, (uint8_t)void_guest_load(esi, 1u, 0x{pc:08X}u));"
+                elif width == 2:
+                    load = f"SET_LO16(eax, (uint16_t)void_guest_load(esi, 2u, 0x{pc:08X}u));"
+                else:
+                    load = f"eax = (uint32_t)void_guest_load(esi, 4u, 0x{pc:08X}u);"
+                body = load + f" esi += _df * {width};"
+            if rep:
+                return [f"while (ecx) {{ {body} --ecx; }} /* 0x{pc:08X}: {instruction.mnemonic} {instruction.op_str} */"]
+            return [f"{{ {body} }} /* 0x{pc:08X}: {instruction.mnemonic} {instruction.op_str} */"]
+
+        cmp_base = Lifter._string_cmp_base(instruction, mnemonic)
+        if cmp_base:
+            if any(p in (0x67, 0x64, 0x65) for p in prefixes):
+                return [f'void_lift_trap(0x{pc:08X}u, "unsupported string compare address/segment override");']
+            width = {"b": 1, "w": 2, "d": 4}[cmp_base[-1]]
+            is_cmps = cmp_base.startswith("cmps")
+            rep_equal = 0xF3 in prefixes or (len(mnemonic.split()) > 1 and mnemonic.split()[0] in ("rep", "repe", "repz"))
+            rep_not_equal = 0xF2 in prefixes or (len(mnemonic.split()) > 1 and mnemonic.split()[0] in ("repne", "repnz"))
+            rep = rep_equal or rep_not_equal
+            if is_cmps:
+                load = (f"uint32_t _a = (uint32_t)void_guest_load(esi, {width}u, 0x{pc:08X}u); "
+                        f"uint32_t _b = (uint32_t)void_guest_load(edi, {width}u, 0x{pc:08X}u); "
+                        f"esi += _df * {width}; edi += _df * {width};")
+            else:
+                acc = {1: "LO8(eax)", 2: "LO16(eax)", 4: "eax"}[width]
+                load = (f"uint32_t _a = {acc}; "
+                        f"uint32_t _b = (uint32_t)void_guest_load(edi, {width}u, 0x{pc:08X}u); "
+                        f"edi += _df * {width};")
+            compare = "_flag_a = _a; _flag_b = _b; _cf = (uint32_t)CMP_B(_a, _b); _flag_k = FK_CMP;"
+            if rep:
+                stop = "_a != _b" if rep_equal else "_a == _b"
+                code = (f"if (ecx) {{ uint32_t _a = 0, _b = 0; "
+                        f"while (ecx) {{ {load} {compare} --ecx; if ({stop}) break; }} }}")
+                self._flag_state = None
+            else:
+                code = f"{{ {load} {compare} }}"
+                self._flag_state = ("cmp", "_flag_a, _flag_b")
+            self._flag_seq += 1
+            return [code + f" /* 0x{pc:08X}: {instruction.mnemonic} {instruction.op_str} */"]
+        return None
+
+    def lift_instruction(self, instruction):
+        self._guest_access_pc = instruction.address & 0xFFFFFFFF
+        mnemonic = instruction.mnemonic.split()[-1]
+        _checked_string = self._lift_checked_string(instruction, mnemonic)
+        if _checked_string is not None:
+            return _checked_string"""
+if lift.count(string_lift_anchor) != 1:
+    raise SystemExit("liftlib.py: CheckedLifter instruction anchor changed")
+lift = lift.replace(string_lift_anchor, string_lift_replacement, 1)
+lift_path.write_text(lift, encoding="utf-8", newline="\\n")
+changes.append("Route MOVS/STOS/LODS/CMPS/SCAS through checked per-element transfers preserving REP partial progress and DF")
+
 path.write_text(source, encoding="utf-8", newline="\n")
 report = {
     "scope": "ephemeral Darwin compatibility patch to the pinned upstream checkout; guest-window reservation and 16 KiB mapping behavior still require runtime validation",
