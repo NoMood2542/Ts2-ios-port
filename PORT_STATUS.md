@@ -211,3 +211,5 @@ The following guarded transformations are now committed to the port workspace. T
 - Routed Android-equivalent 450 ms long-press on a Build/Buy catalog thumbnail (native pick kind includes UI + catalog bit) to `s2_touch_catalog_info` instead of the generic right-click path.
 - Source-level change only. No Apple SDK compile, Codemagic build, or device verification has been completed for this checkpoint.
 - Still not implemented in iOS overlay: full catalog drag-to-world preview lifecycle, explicit place/cancel/rotate/height controls, fill-arm gesture, and testing-cheats action. Do not mark Build/Buy parity complete.
+
+- Follow-up correction: rotate/height/fill coordinates now use the logical input dimensions for the shared letterbox transform, and pending command receipts preserve Android's serial-in-high-word fallback while the native operation is still pending.
