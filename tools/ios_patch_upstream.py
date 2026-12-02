@@ -492,7 +492,7 @@ int s2_cheats_row_native(unsigned serial, unsigned index, char *out, size_t capa
 }
 """
 cheat_path.write_text(cheat, encoding="utf-8", newline="\n")
-    changes.append("Expose copied-row, serial-checked platform-neutral C ABI for UIKit cheat catalog without changing Android JNI")
+changes.append("Expose copied-row, serial-checked platform-neutral C ABI for UIKit cheat catalog without changing Android JNI")
 
 cheat_header = root / "android/host/sims2_cheats.h"
 header = cheat_header.read_text(encoding="utf-8")
@@ -770,7 +770,7 @@ iat_replacement = """return [f"{{ uint32_t _rt = (uint32_t)void_guest_load(esp, 
 if lift.count(iat_anchor) != 1:
     raise SystemExit("liftlib.py: custom IAT-tail memory emitter anchor changed")
 lift = lift.replace(iat_anchor, iat_replacement, 1)
-lift_path.write_text(lift, encoding="utf-8", newline="\\n")
+lift_path.write_text(lift, encoding="utf-8", newline="\n")
 changes.append("Route project-specific IAT tail-jump stack and slot reads through checked helpers")
 
 
@@ -836,7 +836,7 @@ for old, new in special_replacements:
     if vendor_lift.count(old) != 1:
         raise SystemExit("pcrecomp lift32.py: special memory emitter anchor changed: " + old)
     vendor_lift = vendor_lift.replace(old, new, 1)
-vendor_lift_path.write_text(vendor_lift, encoding="utf-8", newline="\\n")
+vendor_lift_path.write_text(vendor_lift, encoding="utf-8", newline="\n")
 changes.append("Route bit-test, patch-site, RET, XLAT and far-pointer memory accesses through checked helpers")
 
 
@@ -1139,7 +1139,7 @@ fisttp_new = """return one(f"void_guest_store({addr(d)}, (uint64_t)sx_fisttp(fp_
 if sse_ext.count(fisttp_old) != 1:
     raise SystemExit("sse_ext.py: FISTTP store anchor changed")
 sse_ext = sse_ext.replace(fisttp_old, fisttp_new, 1)
-sse_ext_path.write_text(sse_ext, encoding="utf-8", newline="\\n")
+sse_ext_path.write_text(sse_ext, encoding="utf-8", newline="\n")
 changes.append("Route FISTTP memory stores through checked guest writes")
 
 # MMX is an 8-byte guest access and has its own vendor formatter.
@@ -1180,7 +1180,7 @@ fpu_replacement = """    def _fmt_fpu_src(self, ops) -> str:
 if lift.count(fpu_anchor) != 1:
     raise SystemExit("liftlib.py: x87 source formatter insertion anchor changed")
 lift = lift.replace(fpu_anchor, fpu_replacement, 1)
-lift_path.write_text(lift, encoding="utf-8", newline="\\n")
+lift_path.write_text(lift, encoding="utf-8", newline="\n")
 changes.append("Route x87 arithmetic source operands through checked scalar reads")
 
 path.write_text(source, encoding="utf-8", newline="\n")
