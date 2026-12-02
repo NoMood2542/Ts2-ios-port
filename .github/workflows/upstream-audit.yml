@@ -23,6 +23,47 @@ permissions:
   contents: read
 
 jobs:
+  ios-app:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - name: Checkout port workspace
+        uses: actions/checkout@v4
+
+      - name: Build unsigned UIKit launcher
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project ios/App/Sims2iOS.xcodeproj \
+            -target Sims2iOS \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/ios-app \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+          APP="build/ios-app/Build/Products/Release-iphoneos/Sims2iOS.app"
+          test -d "$APP"
+          test -f "$APP/Info.plist"
+          file "$APP/Sims2iOS"
+          mkdir -p build/ios-ipa/Payload
+          ditto "$APP" build/ios-ipa/Payload/Sims2iOS.app
+          ditto -c -k --sequesterRsrc --keepParent build/ios-ipa/Payload build/Sims2iOS-unsigned.ipa
+          test -s build/Sims2iOS-unsigned.ipa
+
+      - name: Upload unsigned iOS launcher package
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sims2-ios-unsigned-launcher
+          path: |
+            build/ios-app/Build/Products/Release-iphoneos/Sims2iOS.app/**
+            build/Sims2iOS-unsigned.ipa
+          if-no-files-found: warn
+          retention-days: 14
+
+  moltenvk-ios:
   moltenvk-ios:
     runs-on: macos-15
     timeout-minutes: 20
@@ -123,28 +164,6 @@ jobs:
           assert "VK_EXT_metal_surface" in Path("upstream/android/render/s2r_vulkan.c").read_text()
           print("PASS: Android Vulkan WSI adapted to Metal and portability extensions")
           PY
-
-      - name: Build unsigned UIKit launcher application
-        run: |
-          set -euo pipefail
-          xcodebuild \
-            -project ios/App/Sims2iOS.xcodeproj \
-            -target Sims2iOS \
-            -configuration Release \
-            -sdk iphoneos \
-            -derivedDataPath build/ios-app \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            build
-          APP="build/ios-app/Build/Products/Release-iphoneos/Sims2iOS.app"
-          test -d "$APP"
-          test -f "$APP/Info.plist"
-          file "$APP/Sims2iOS"
-          mkdir -p build/ios-ipa/Payload
-          ditto "$APP" build/ios-ipa/Payload/Sims2iOS.app
-          ditto -c -k --sequesterRsrc --keepParent build/ios-ipa/Payload build/Sims2iOS-unsigned.ipa
-          test -s build/Sims2iOS-unsigned.ipa
 
       - name: Record pinned MoltenVK metadata
         run: |
