@@ -10,6 +10,7 @@ on:
       - 'tools/ios_source_inventory.py'
       - 'tools/ios_compile_candidates.py'
       - 'tools/ios_build_host_objects.py'
+      - 'tools/ios_patch_renderer.py'
       - 'tools/ios_patch_upstream.py'
       - 'ios/**'
 
@@ -35,6 +36,18 @@ jobs:
       # The source build was independently completed and verified in run 46794433190.
       # Reuse its pinned artifact for subsequent renderer iterations rather than
       # rebuilding all MoltenVK dependencies on every commit.
+      - name: Checkout pinned upstream renderer sources
+        env:
+          UPSTREAM_SHA: 3bebe11e1067af564a3e43e3b943a6a8ed82413b
+        run: |
+          set -euo pipefail
+          git init upstream
+          git -C upstream remote add origin https://github.com/phys-winner/pc_decomp_ts2.git
+          git -C upstream fetch --depth 1 origin "$UPSTREAM_SHA"
+          git -C upstream checkout --detach FETCH_HEAD
+          test "$(git -C upstream rev-parse HEAD)" = "$UPSTREAM_SHA"
+          git -C upstream submodule update --init --recursive
+
       - name: Download verified pinned MoltenVK iOS package
         uses: actions/download-artifact@v4
         with:
@@ -69,6 +82,47 @@ jobs:
           file build/ios-metal-wsi/*.o build/ios-metal-wsi/moltenvk-link-probe
           xcrun otool -L build/ios-metal-wsi/moltenvk-link-probe
 
+      - name: Patch and compile upstream Vulkan renderer for MoltenVK
+        run: |
+          set -euo pipefail
+          python3 tools/ios_patch_renderer.py
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          INCLUDE="MoltenVK/Package/Release/MoltenVK/include"
+          mkdir -p build/ios-metal-wsi
+          INCLUDES=(
+            -Iupstream/android/host
+            -Iupstream/android/runtime
+            -Iupstream/android/render
+            -Iupstream/android/launcher/native
+            -Iupstream/reference/mojoshader
+            -Iupstream/reference/dlmalloc
+            -Iupstream/reference/astcenc/Source
+            -Iupstream/reference/etcpak
+            -Iios/renderer
+            -I"$INCLUDE"
+          )
+          for source in \
+            upstream/android/render/s2r_vulkan.c \
+            upstream/android/render/s2r_vkdriver.c
+          do
+            echo "::group::iOS Vulkan renderer compile: $source"
+            xcrun --sdk iphoneos clang \
+              -target arm64-apple-ios16.0 -isysroot "$SDK" -ffixed-x18 \
+              -DVOID_IOS_APP=1 -DVOID_GUEST_SEGMENTED=0 -DRECOMP_TRACE \
+              -std=gnu11 -Wall -Wno-unused-function -Wno-unused-variable \
+              "\${INCLUDES[@]}" -fsyntax-only "$source"
+            echo "PASS: $source"
+            echo "::endgroup::"
+          done
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("ios-renderer-patch-report.json").read_text())
+          assert report["renderer_files"] == ["android/render/s2r_vulkan.c", "android/render/s2r_vkdriver.c"]
+          assert "VK_EXT_metal_surface" in Path("upstream/android/render/s2r_vulkan.c").read_text()
+          print("PASS: Android Vulkan WSI adapted to Metal and portability extensions")
+          PY
+
       - name: Record pinned MoltenVK metadata
         run: |
           set -euo pipefail
@@ -93,6 +147,7 @@ jobs:
           name: ios-metal-wsi-probe
           path: |
             build/ios-metal-wsi/**
+          ios-renderer-patch-report.json
             MoltenVK/Package/Release/MoltenVK/static/MoltenVK.xcframework/Info.plist
           if-no-files-found: warn
           retention-days: 14
