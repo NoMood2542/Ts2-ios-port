@@ -35,17 +35,19 @@ def main():
         "    X(vkCreateInstance) X(vkEnumerateInstanceVersion) X(vkEnumerateInstanceExtensionProperties)",
         "load instance extension enumeration")
 
-    if vulkan.count("void_android_window_current(") != 3:
-        raise SystemExit("Expected three Android current-window call sites in pinned Vulkan backend")
-    vulkan = vulkan.replace("void_android_window_current(", "void_ios_metal_window_current(")
-    changes.append("redirect all current window calls to iOS Metal layer")
+    for android_name, ios_name, expected in (
+        ("void_android_window_current(", "void_ios_metal_window_current(", 4),
+        ("void_android_window_ack(", "void_ios_metal_window_ack(", 2),
+        ("void_android_window_acquire(", "void_ios_metal_window_acquire(", 2),
+    ):
+        if vulkan.count(android_name) != expected:
+            raise SystemExit(f"Expected {expected} occurrences of {android_name} in pinned Vulkan backend")
+        vulkan = vulkan.replace(android_name, ios_name)
+        changes.append(f"redirect {expected} {android_name} references to iOS Metal layer")
 
     for old, new, label in [
-        ("void *void_android_window_current(uint32_t *serial, int wait);",
          "void *void_ios_metal_window_current(uint32_t *serial, int wait);", "use iOS layer current accessor"),
-        ("void void_android_window_ack(uint32_t serial);",
          "void void_ios_metal_window_ack(uint32_t serial);", "use iOS layer acknowledgement"),
-        ("void *void_android_window_acquire(uint32_t *serial);",
          "void *void_ios_metal_window_acquire(uint32_t *serial);", "use iOS layer acquire accessor"),
         ("void void_android_gpu_strings(const char *renderer, const char *version) __attribute__((weak));",
          "/* GPU information is available from Vulkan physical-device properties on iOS. */", "remove Android-only GPU callback"),
