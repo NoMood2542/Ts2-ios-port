@@ -328,7 +328,7 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
     NSArray *items=[self.cheatRows filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"group == %u",self.cheatGroup]];
     [self cheatAddButton:@"‹ All groups" action:@selector(showCheatGroups)];
     for(NSDictionary *row in items){[self cheatAddButton:row[@"name"] action:@selector(selectCheatCommand:)];((UIButton *)self.cheatStack.arrangedSubviews.lastObject).tag=[self.cheatRows indexOfObject:row];}
-    [self.cheatAddButton:@"Console" action:@selector(showCheatConsole)];
+    [self cheatAddButton:@"Console" action:@selector(showCheatConsole)];
     [self.cheatScroll setContentOffset:CGPointZero animated:NO];
 }
 - (void)selectCheatCommand:(UIButton *)sender {
