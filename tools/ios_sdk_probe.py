@@ -14,5 +14,6 @@ clangxx = ["xcrun", "--sdk", "iphoneos", "clang++", "-target", "arm64-apple-ios1
            "-isysroot", sdk, "-ffixed-x18", "-std=c++17", "-Wall", "-Werror",
            "-fsyntax-only", "-fobjc-arc"]
 run(clang + ["ios/probes/darwin_memory_probe.c"])
+run(clang + ["ios/probes/ios_vm_map_compat_probe.c"])
 run(clangxx + ["ios/probes/ios_framework_probe.mm"])
 print("PASS: iOS 16 arm64 SDK API compile probes. This is not an engine build.")
