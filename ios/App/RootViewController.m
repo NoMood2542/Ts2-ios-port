@@ -162,6 +162,26 @@ static NSURL *S2ApplicationSupportDirectory(void)
     [NSNotificationCenter.defaultCenter removeObserver:self];
 }
 
+- (NSURL *)quarantineUnverifiedGameAtURL:(NSURL *)game parent:(NSURL *)parent error:(NSError **)error
+{
+    NSFileManager *fm = NSFileManager.defaultManager;
+    if (![fm fileExistsAtPath:game.path]) return nil;
+    NSString *baseName = @"Game.unverified";
+    NSURL *target = [parent URLByAppendingPathComponent:baseName isDirectory:YES];
+    NSUInteger suffix = 1;
+    while ([fm fileExistsAtPath:target.path]) {
+        target = [parent URLByAppendingPathComponent:[NSString stringWithFormat:@"%@.%lu", baseName, (unsigned long)suffix]
+                                         isDirectory:YES];
+        if (++suffix == NSUIntegerMax) {
+            if (error) *error = [NSError errorWithDomain:@"Sims2ImportRecovery" code:1
+                userInfo:@{NSLocalizedDescriptionKey: @"Could not allocate a safe quarantine name."}];
+            return nil;
+        }
+    }
+    if (![fm moveItemAtURL:game toURL:target error:error]) return nil;
+    return target;
+}
+
 - (void)loadPreviouslyImportedGame
 {
     NSURL *parent = S2ApplicationSupportDirectory();
@@ -179,19 +199,27 @@ static NSURL *S2ApplicationSupportDirectory(void)
         [fm removeItemAtURL:normalized error:nil];
         [fm removeItemAtURL:previous error:nil];
     } else if (previousValid) {
-        [fm removeItemAtURL:root error:nil];
         NSError *recoveryError = nil;
-        if ([fm moveItemAtURL:previous toURL:root error:&recoveryError]) {
-            [fm removeItemAtURL:staging error:nil];
-            [fm removeItemAtURL:normalized error:nil];
-            self.statusLabel.text = @"Recovered the previous verified game import after an interrupted update.";
+        NSURL *quarantined = [self quarantineUnverifiedGameAtURL:root parent:parent error:&recoveryError];
+        if (![fm fileExistsAtPath:root.path] || quarantined) {
+            if ([fm moveItemAtURL:previous toURL:root error:&recoveryError]) {
+                [fm removeItemAtURL:staging error:nil];
+                [fm removeItemAtURL:normalized error:nil];
+                self.statusLabel.text = quarantined
+                    ? @"Recovered the previous verified import. The unverified folder was preserved separately."
+                    : @"Recovered the previous verified game import after an interrupted update.";
+            } else {
+                if (quarantined) [fm moveItemAtURL:quarantined toURL:root error:nil];
+                self.statusLabel.text = [NSString stringWithFormat:@"Previous game data found but could not be restored: %@", recoveryError.localizedDescription ?: @"unknown file error"];
+            }
         } else {
-            self.statusLabel.text = [NSString stringWithFormat:@"Previous game data found but could not be restored: %@", recoveryError.localizedDescription ?: @"unknown file error"];
+            self.statusLabel.text = [NSString stringWithFormat:@"Could not preserve the unverified game folder: %@", recoveryError.localizedDescription ?: @"unknown file error"];
         }
     } else {
-        [fm removeItemAtURL:root error:nil];
-        NSURL *candidate = [self verifyGameAtRoot:staging showErrors:NO] ? staging :
-                           ([self verifyGameAtRoot:normalized showErrors:NO] ? normalized : nil);
+        /* Never delete an existing unverified Game tree: it may contain user data worth recovering. */
+        NSURL *candidate = [fm fileExistsAtPath:root.path] ? nil :
+            ([self verifyGameAtRoot:staging showErrors:NO] ? staging :
+             ([self verifyGameAtRoot:normalized showErrors:NO] ? normalized : nil));
         if (candidate) {
             NSError *recoveryError = nil;
             if ([fm moveItemAtURL:candidate toURL:root error:&recoveryError]) {
