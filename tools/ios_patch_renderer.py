@@ -310,14 +310,21 @@ static int buffer_storage_upload(d3d_buffer *b, int whole, int unsynchronized,
 #else
 """ + original_storage + "#endif\n\n"
     resource = resource[:a0] + ios_storage + resource[a1:]
-    resource = replace_once(resource,
-        "    if (s2r_on()) { s2r_buffer_create(b); return; }\\n    buffer_storage_init();",
-        "    if (s2r_on()) { s2r_buffer_create(b); return; }\n#if defined(VOID_IOS_APP)\n    return; /* No GLES resource fallback exists on the Vulkan-only iOS target. */\n#else\n    buffer_storage_init();",
-        "prevent iOS from compiling/running the unused GLES buffer-creation fallback")
-    resource = replace_once(resource,
-        "    glBufferData(GL_COPY_WRITE_BUFFER, b->size, NULL, (b->usage & D3DUSAGE_DYNAMIC) ? GL_DYNAMIC_DRAW : GL_STATIC_DRAW);\n}",
-        "    glBufferData(GL_COPY_WRITE_BUFFER, b->size, NULL, (b->usage & D3DUSAGE_DYNAMIC) ? GL_DYNAMIC_DRAW : GL_STATIC_DRAW);\n#endif\n}",
-        "close the GLES-only buffer-creation branch on iOS")
+    create_start = "static void run_buffer_create(void *args)"
+    create_end = "static void run_buffer_destroy(void *args)"
+    if resource.count(create_start) != 1 or resource.count(create_end) != 1:
+        raise SystemExit("d3d9_resource.c: pinned run_buffer_create boundaries changed")
+    create_a, create_b = resource.index(create_start), resource.index(create_end)
+    original_create = resource[create_a:create_b]
+    ios_create = """#if defined(VOID_IOS_APP)
+static void run_buffer_create(void *args)
+{
+    d3d_buffer *b = args;
+    s2r_buffer_create(b);
+}
+#else
+""" + original_create + "#endif\n\n"
+    resource = resource[:create_a] + ios_create + resource[create_b:]
     resource_path.write_text(resource, encoding="utf-8")
     changes.append("Disable GLES-only EGL persistent-buffer storage on the Vulkan-only iOS target")
 
