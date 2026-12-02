@@ -16,14 +16,16 @@ int void_ios_process_context_begin(void)
 {
     if ([EAGLContext currentContext]) return 1;
 
+    /* Serialize use: an EAGLContext may be current on only one thread at a time. */
     pthread_mutex_lock(&g_process_context_lock);
     if (!g_process_context) {
         g_process_context = [[EAGLContext alloc] initWithAPI:kEAGLRenderingAPIOpenGLES3];
     }
     EAGLContext *context = g_process_context;
-    pthread_mutex_unlock(&g_process_context_lock);
-
-    if (!context || ![EAGLContext setCurrentContext:context]) return 0;
+    if (!context || ![EAGLContext setCurrentContext:context]) {
+        pthread_mutex_unlock(&g_process_context_lock);
+        return 0;
+    }
     g_process_context_owned = 1;
     return 1;
 }
@@ -33,4 +35,5 @@ void void_ios_process_context_end(void)
     if (!g_process_context_owned) return;
     g_process_context_owned = 0;
     [EAGLContext setCurrentContext:nil];
+    pthread_mutex_unlock(&g_process_context_lock);
 }
