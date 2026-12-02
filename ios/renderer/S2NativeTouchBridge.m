@@ -6,6 +6,7 @@
 #include "sims2_settings.h"
 #include "input.h"
 #include "game_coordinates.h"
+#include <string.h>
 
 
 static int s2i_point(float x, float y, float vw, float vh, int *gx, int *gy)
@@ -103,6 +104,49 @@ int s2i_touch_fling(float x, float y, float vw, float vh, int amount,
     if (!s2i_point(x, y, vw, vh, &gx, &gy) || epoch != s2_touch_layout_epoch()) return 0;
     return s2_touch_fling(gx, gy, amount, context, size, epoch, owner);
 }
+
+int s2i_touch_world_targets(float x, float y, int radius, float vw, float vh,
+                            S2ITouchWorldTarget *out, unsigned capacity)
+{
+    int gx, gy;
+    if (!out || capacity == 0 || capacity > S2I_WORLD_TARGET_LIMIT ||
+        radius < 0 || radius > S2_WORLD_PICK_RADIUS ||
+        !s2i_point(x, y, vw, vh, &gx, &gy)) return -1;
+    s2_world_targets *native = calloc(1, sizeof(*native));
+    if (!native) return -1;
+    unsigned epoch = s2_touch_layout_epoch();
+    int ok = s2_touch_world_targets(gx, gy, radius, native);
+    if (!ok || epoch != s2_touch_layout_epoch()) {
+        free(native);
+        return -1;
+    }
+    if (native->count > capacity || native->count > S2I_WORLD_TARGET_LIMIT) {
+        free(native);
+        return -1;
+    }
+    for (unsigned i = 0; i < native->count; ++i) {
+        const s2_world_target *src = &native->items[i];
+        out[i].x = src->x;
+        out[i].y = src->y;
+        out[i].anchor_x = src->anchor_x;
+        out[i].anchor_y = src->anchor_y;
+        out[i].key = src->key;
+        memcpy(out[i].name, src->name, sizeof(out[i].name));
+        out[i].name[sizeof(out[i].name) - 1] = '\\0';
+    }
+    int count = (int)native->count;
+    free(native);
+    return count;
+}
+
+int s2i_touch_world_confirm(int x, int y, uint64_t key)
+{
+    int w = 0, h = 0;
+    void_input_screen_size(&w, &h);
+    if (w <= 0 || h <= 0 || x < 0 || x >= w || y < 0 || y >= h) return 0;
+    return s2_touch_world_confirm(x, y, key);
+}
+
 int s2i_touch_ui_pick(float x, float y, float diameter, float vw, float vh,
                       int *kind, float *picked_x, float *picked_y)
 {
