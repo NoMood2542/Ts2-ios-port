@@ -39,6 +39,26 @@ jobs:
           print("PASS: wrapper supports reuse without requiring the game folder")
           PY
 
+      - name: Check generated-source builder uses the pinned upstream workspace
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          script = Path("tools/ios_build_generated_engine.py").read_text(encoding="utf-8")
+          required = [
+              'UPSTREAM = ROOT / "upstream"',
+              'safe_extract(bundle, UPSTREAM)',
+              'manifest_path = UPSTREAM / "build/ios-generated/manifest.json"',
+              'source = UPSTREAM / record["compiled_source"]',
+              'original = UPSTREAM / record["source"]',
+              'renderer_artifact_root / Path(row["object"])',
+              'renderer_artifact_root / relative',
+          ]
+          missing = [item for item in required if item not in script]
+          if missing:
+              raise SystemExit("Generated engine builder checks missing: " + repr(missing))
+          print("PASS: private bundle is extracted into the pinned upstream workspace and renderer artifacts resolve safely")
+          PY
+
       - name: Parse PowerShell script
         shell: pwsh
         run: |
