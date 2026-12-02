@@ -148,8 +148,8 @@ def main() -> int:
     frontend_defined = run(["xcrun", "nm", "-gU", str(frontend_archive)])
     frontend_undefined = run(["xcrun", "nm", "-u", str(frontend_archive)])
     undefined_symbols = sorted({
-        line.split()[-1] for line in frontend_undefined.splitlines()
-        if line.split() and line.split()[-1] not in ("U",)
+        parts[-1] for line in frontend_undefined.splitlines()
+        if len(parts := line.split()) >= 2 and parts[-2] == "U"
     })
     defined_symbol_count = sum(
         1 for line in frontend_defined.splitlines() if line.split()
