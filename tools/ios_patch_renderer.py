@@ -149,6 +149,9 @@ def main():
     vulkan_path.write_text(vulkan, encoding="utf-8", newline="\n")
 
     driver = driver_path.read_text(encoding="utf-8")
+    driver = replace_once(driver, '#include "../launcher/native/panvk_identity.h"',
+        '#if !defined(VOID_IOS_APP)\n#include "../launcher/native/panvk_identity.h"\n#endif',
+        "exclude Android PanVK identity headers from iOS")
     driver = replace_once(driver, '#include <vulkan/vulkan.h>',
         '#include <vulkan/vulkan.h>\n#if defined(VOID_IOS_APP)\nextern PFN_vkVoidFunction VKAPI_CALL vkGetInstanceProcAddr(VkInstance instance, const char *name);\n#endif',
         "declare linked MoltenVK entry point")
@@ -162,6 +165,29 @@ def main():
     driver = replace_once(driver, signature, signature + body, "add direct static MoltenVK loader")
     tail = "    return get;\n}\n\n/* PanVK:"
     driver = replace_once(driver, tail, "    return get;\n#endif\n}\n\n/* PanVK:", "close iOS static loader branch")
+    panvk_old = """/* PanVK: the driver the renderer talks to is the app's (its file is mapped), not a stand-in. */
+int s2r_vk_panvk_mapped(void)
+{
+    const char *custom = custom_driver(S2R_VK_PANVK);
+    char path[900];
+    if (custom) snprintf(path, sizeof path, "%s", custom);
+    else snprintf(path, sizeof path, "%s/%s", library_dir, PORT_PANVK_DRIVER);
+    return port_panvk_mapped(path);
+}"""
+    panvk_new = """#if defined(VOID_IOS_APP)
+int s2r_vk_panvk_mapped(void) { return 0; }
+#else
+/* PanVK: the driver the renderer talks to is the app's (its file is mapped), not a stand-in. */
+int s2r_vk_panvk_mapped(void)
+{
+    const char *custom = custom_driver(S2R_VK_PANVK);
+    char path[900];
+    if (custom) snprintf(path, sizeof path, "%s", custom);
+    else snprintf(path, sizeof path, "%s/%s", library_dir, PORT_PANVK_DRIVER);
+    return port_panvk_mapped(path);
+}
+#endif"""
+    driver = replace_once(driver, panvk_old, panvk_new, "replace Android-only PanVK identity helper on iOS")
     driver_path.write_text(driver, encoding="utf-8", newline="\n")
     changes.append("Resolve vkGetInstanceProcAddr directly from statically linked MoltenVK on iOS")
 
