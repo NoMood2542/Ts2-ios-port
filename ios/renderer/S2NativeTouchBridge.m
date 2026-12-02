@@ -114,6 +114,7 @@ int s2i_touch_ui_pick(float x, float y, float diameter, float vw, float vh,
         !s2i_point(x, y, vw, vh, &gx, &gy)) return 0;
     float edge_x = x < .5f ? x + diameter : x - diameter;
     if (!s2i_point(edge_x, y, vw, vh, &ex, &ey)) return 0;
+    (void)ey;
     uint64_t point = ((uint64_t)(uint32_t)gy << 32) | (uint32_t)gx;
     unsigned epoch = s2_touch_layout_epoch();
     *kind = s2_touch_ui_pick(gx, gy, abs(ex - gx), &point);
