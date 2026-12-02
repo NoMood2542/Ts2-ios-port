@@ -265,7 +265,15 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
     }else [self cancelActiveTouches];
 }
 - (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
-    (void)event;if(![self originStillValid]){[self cancelActiveTouches];return;}
+    (void)event;
+    BOOL originOK=[self originStillValid];
+    if(!originOK&&self.catalogDrag){
+        originOK=self.bounds.size.width>0&&self.bounds.size.height>0&&
+          s2i_touch_context()==self.originContext&&s2i_touch_game_size()==self.originSize&&
+          s2i_touch_layout_epoch()==self.originEpoch;
+        if(originOK&&s2i_touch_tool_token()==2)self.originTool=2;
+    }
+    if(!originOK){[self cancelActiveTouches];return;}
     if(self.secondary){
         if(!self.pairGestureActive)return;
         CGPoint a=[self.primary locationInView:self],b=[self.secondary locationInView:self];
@@ -287,17 +295,15 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
     CGPoint p=[self.primary locationInView:self];CGFloat dx=p.x-self.lastPoint.x,dy=p.y-self.lastPoint.y;
     if(hypot(p.x-self.downPoint.x,p.y-self.downPoint.y)>8.0){self.moved=YES;[self cancelLongPress];}
     if(!self.moved){self.lastPoint=p;return;}
+    int nextKind=0;float nx=0,ny=0;
+    BOOL nextPicked=s2i_touch_ui_pick((float)(p.x/self.bounds.size.width),(float)(p.y/self.bounds.size.height),
+        (float)(48.0/MAX(self.bounds.size.width,1.0)),(float)self.bounds.size.width,(float)self.bounds.size.height,
+        &nextKind,&nx,&ny);
     if((self.hitKind&65)==65&&[self buildBuyContext:self.originContext]&&
-       (self.catalogDrag||p.y<self.downPoint.y-8.0||((s2i_touch_ui_pick((float)(p.x/self.bounds.size.width),(float)(p.y/self.bounds.size.height),
-          (float)(48.0/MAX(self.bounds.size.width,1.0)),(float)self.bounds.size.width,(float)self.bounds.size.height,
-          &(int){0},&(float){0},&(float){0}))))) {
-        int nextKind=0;float nx=0,ny=0;
-        BOOL picked=s2i_touch_ui_pick((float)(p.x/self.bounds.size.width),(float)(p.y/self.bounds.size.height),
-            (float)(48.0/MAX(self.bounds.size.width,1.0)),(float)self.bounds.size.width,(float)self.bounds.size.height,
-            &nextKind,&nx,&ny);
+       (self.catalogDrag||p.y<self.downPoint.y-8.0||(nextPicked&&(nextKind&3)==2))) {
         if(!self.catalogDrag){[self startCatalogClickAt:self.downPoint];self.catalogDrag=YES;}
         uint64_t currentTool=s2i_touch_tool_token();
-        if(picked&&(nextKind&3)==2&&[self buildBuyContext:s2i_touch_context()]&&currentTool==2){
+        if(nextPicked&&(nextKind&3)==2&&[self buildBuyContext:s2i_touch_context()]&&currentTool==2){
             self.originContext=s2i_touch_context();self.originTool=currentTool;
             self.originSize=s2i_touch_game_size();self.originEpoch=s2i_touch_layout_epoch();
             self.validOrigin=self.originSize!=0;self.hitKind=2;
