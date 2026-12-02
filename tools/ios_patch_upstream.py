@@ -677,7 +677,7 @@ insn_replacement = """    def lift_instruction(self, instruction):
 if lift.count(insn_anchor) != 1:
     raise SystemExit("liftlib.py: CheckedLifter instruction anchor changed")
 lift = lift.replace(insn_anchor, insn_replacement, 1)
-lift_path.write_text(lift, encoding="utf-8", newline="\\n")
+lift_path.write_text(lift, encoding="utf-8", newline="\n")
 changes.append("Route generic lifted scalar memory operands through checked guest load/store helpers; unsupported stores trap")
 
 
@@ -709,7 +709,7 @@ rep_replacement = """                return [f"while (ecx) {{ uint64_t _v = void
 if lift.count(rep_anchor) != 1:
     raise SystemExit("liftlib.py: custom REP MOVS emitter anchor changed")
 lift = lift.replace(rep_anchor, rep_replacement, 1)
-lift_path.write_text(lift, encoding="utf-8", newline="\\n")
+lift_path.write_text(lift, encoding="utf-8", newline="\n")
 changes.append("Route custom computed-RET stack reads and sequential REP-MOVS elements through checked guest transfers")
 
 
@@ -738,7 +738,7 @@ for old, new in replacements:
     if runtime_types.count(old) != 1:
         raise SystemExit("recomp_types.h: expected exactly one stack macro fragment: " + old)
     runtime_types = runtime_types.replace(old, new, 1)
-runtime_types_path.write_text(runtime_types, encoding="utf-8", newline="\\n")
+runtime_types_path.write_text(runtime_types, encoding="utf-8", newline="\n")
 changes.append("Route PUSH32/POP32_VAL/PUSH16/POP16_VAL and derived PUSHAD/POPAD stack transfers through checked guest accessors")
 
 
@@ -758,7 +758,7 @@ for old, new in vendor_replacements:
     if vendor_lift.count(old) != 1:
         raise SystemExit("pcrecomp lift32.py: indirect control-flow emitter anchor changed: " + old)
     vendor_lift = vendor_lift.replace(old, new, 1)
-vendor_lift_path.write_text(vendor_lift, encoding="utf-8", newline="\\n")
+vendor_lift_path.write_text(vendor_lift, encoding="utf-8", newline="\n")
 changes.append("Route indirect CALL and computed JMP memory operands through CheckedLifter scalar accessors")
 
 
@@ -795,7 +795,7 @@ for old, new in x87_replacements:
     if vendor_lift.count(old) != 1:
         raise SystemExit("pcrecomp lift32.py: x87 emitter anchor changed: " + old)
     vendor_lift = vendor_lift.replace(old, new, 1)
-vendor_lift_path.write_text(vendor_lift, encoding="utf-8", newline="\\n")
+vendor_lift_path.write_text(vendor_lift, encoding="utf-8", newline="\n")
 changes.append("Route x87 scalar and 80-bit guest loads/stores through checked accessors")
 
 
@@ -817,7 +817,7 @@ for old, new in x87_extra:
     if vendor_lift.count(old) != 1:
         raise SystemExit("pcrecomp lift32.py: additional x87 emitter anchor changed: " + old)
     vendor_lift = vendor_lift.replace(old, new, 1)
-vendor_lift_path.write_text(vendor_lift, encoding="utf-8", newline="\\n")
+vendor_lift_path.write_text(vendor_lift, encoding="utf-8", newline="\n")
 changes.append("Route x87 qword integer, integer arithmetic, status/control word guest memory through checked accessors")
 
 
@@ -880,7 +880,7 @@ int void_vm_find"""
 if host.count(host_fill_anchor) != 1:
     raise SystemExit("host.h: checked byte fill declaration anchor changed")
 host = host.replace(host_fill_anchor, host_fill_addition, 1)
-host_path.write_text(host, encoding="utf-8", newline="\\n")
+host_path.write_text(host, encoding="utf-8", newline="\n")
 changes.append("Add checked arbitrary-width guest fill helper for x87 environment stores")
 
 # SIMD's central 128-bit memory accessors use checked copies, not raw ADDR memcpy.
@@ -922,7 +922,7 @@ void void_guest_fill_bytes(uint32_t address, int value, uint32_t size, uint32_t 
 if runtime_types.count(types_proto_anchor) != 1:
     raise SystemExit("recomp_types.h: checked scalar prototypes changed")
 runtime_types = runtime_types.replace(types_proto_anchor, types_proto_addition, 1)
-runtime_types_path.write_text(runtime_types, encoding="utf-8", newline="\\n")
+runtime_types_path.write_text(runtime_types, encoding="utf-8", newline="\n")
 changes.append("Expose checked byte helper prototypes to generated C")
 
 # Patch the project's SSE extension raw copies/fills.
@@ -1027,7 +1027,7 @@ string_lift_replacement = """    def _lift_checked_string(self, instruction, mne
 if lift.count(string_lift_anchor) != 1:
     raise SystemExit("liftlib.py: CheckedLifter instruction anchor changed")
 lift = lift.replace(string_lift_anchor, string_lift_replacement, 1)
-lift_path.write_text(lift, encoding="utf-8", newline="\\n")
+lift_path.write_text(lift, encoding="utf-8", newline="\n")
 changes.append("Route MOVS/STOS/LODS/CMPS/SCAS through checked per-element transfers preserving REP partial progress and DF")
 
 
@@ -1059,7 +1059,7 @@ for old, new in sse_replacements:
     if sse_lift.count(old) != 1:
         raise SystemExit("lift32_sse.py: memory emitter anchor changed: " + old)
     sse_lift = sse_lift.replace(old, new, 1)
-sse_lift_path.write_text(sse_lift, encoding="utf-8", newline="\\n")
+sse_lift_path.write_text(sse_lift, encoding="utf-8", newline="\n")
 changes.append("Route SSE/SSE2 lane, MXCSR and 64-bit move memory operands through checked guest accessors")
 
 # Close remaining x87 integer arithmetic and qword-store paths.
@@ -1089,7 +1089,7 @@ for old, new in sse_ext_replacements:
     if sse_ext.count(old) != 1:
         raise SystemExit("sse_ext.py: memory emitter anchor changed: " + old)
     sse_ext = sse_ext.replace(old, new, 1)
-sse_ext_path.write_text(sse_ext, encoding="utf-8", newline="\\n")
+sse_ext_path.write_text(sse_ext, encoding="utf-8", newline="\n")
 changes.append("Route SSE extension, x87 environment, and packed-lane memory operands through checked transfers")
 
 # MMX is an 8-byte guest access and has its own vendor formatter.
@@ -1108,7 +1108,7 @@ mmx_replacement = """    def _mm_read(self, op) -> str:
 if lift.count(mmx_anchor) != 1:
     raise SystemExit("liftlib.py: CheckedLifter formatter insertion point changed")
 lift = lift.replace(mmx_anchor, mmx_replacement, 1)
-lift_path.write_text(lift, encoding="utf-8", newline="\\n")
+lift_path.write_text(lift, encoding="utf-8", newline="\n")
 changes.append("Route MMX memory operands through checked 64-bit accessors")
 
 path.write_text(source, encoding="utf-8", newline="\n")
