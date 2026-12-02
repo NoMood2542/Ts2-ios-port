@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import subprocess
 import sys
 import zipfile
@@ -88,6 +89,33 @@ def main() -> int:
     sources = android_builder.generated_sources()
     if not sources:
         raise SystemExit("the completed lift contains no generated C sources")
+
+    # Fail closed if any generated guest code still dereferences the guest
+    # window through legacy MEM* or ADDR macros. Checked helper calls are the
+    # only permitted path for iOS lifted guest-memory accesses.
+    raw_access = re.compile(r"\\b(?:MEM(?:8|16|32|64)|ADDR)\\s*\\(")
+    comments_or_strings = re.compile(
+        r'"(?:\\\\.|[^"\\\\])*"|\\'(?:\\\\.|[^'\\\\])*\\'|/\\*.*?\\*/|//[^\\n]*',
+        re.DOTALL,
+    )
+    violations = []
+    for source in sources:
+        source_text = source.read_text(encoding="utf-8", errors="replace")
+        clean_text = comments_or_strings.sub(
+            lambda match: "\\n" * match.group(0).count("\\n"), source_text
+        )
+        for match in raw_access.finditer(clean_text):
+            line = clean_text.count("\\n", 0, match.start()) + 1
+            violations.append(f"{source.relative_to(upstream)}:{line}: {match.group(0).strip()}")
+    if violations:
+        print("UNSAFE_RAW_GUEST_ACCESS:")
+        print("\\n".join(violations[:200]))
+        if len(violations) > 200:
+            print(f"... and {len(violations) - 200} more")
+        raise SystemExit(
+            "generated iOS guest code still contains unchecked MEM*/ADDR accesses"
+        )
+    print(f"CHECKED_GUEST_MEMORY_AUDIT=PASS sources={len(sources)} raw_accesses=0")
 
     records = []
     for source in sources:
