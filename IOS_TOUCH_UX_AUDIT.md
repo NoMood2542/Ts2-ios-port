@@ -203,3 +203,12 @@ The pinned Android behavior is explicit: TouchLayer consumes a stable long press
 The current iOS S2TouchOverlay.fireLongPress returns immediately for S2TouchMoreButton; this avoids the incorrect generic mouse action but does not yet reproduce Android behavior. The iOS bridge has no cheat catalog API and there is no UIKit cheat catalog/console. The next work must expose a platform-neutral API from the native cheat module, wrap it with guarded iOS C ABI functions, port the asynchronous catalog/console UI and stale-context cancellation, and only then connect the long-press callback. Do not ship a fake/placeholder menu or send a mouse click for this gesture.
 
 Status: audited against pinned upstream source; implementation and device verification remain outstanding.
+
+
+## Native testing-cheats bridge foundation — 2 December 2026
+
+The iOS patch now exposes the existing native cheat registry through a platform-neutral C ABI, wrapped by S2NativeTouchBridge. The API supports catalog/command request, serial status polling, queued cancellation, testing-cheats state, row count and safe copied-row retrieval. Row copies occur under the native cheat mutex and are rejected for stale serials or non-completed catalog requests. Android JNI methods are preserved.
+
+The patch also removes the Android-only guard around the existing testingCheats boolProp sampler for iOS gameplay contexts. Without this, the original native state query would not refresh on iOS.
+
+This does not yet implement the UIKit cheat catalog/console or connect the MORE_BUTTON long press. It is a source-level backend/bridge change only; Apple SDK compilation and device behavior remain unverified.
