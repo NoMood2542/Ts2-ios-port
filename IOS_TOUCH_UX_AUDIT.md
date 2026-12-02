@@ -221,3 +221,8 @@ Ported the Android touch gesture contract: a stable 450 ms MORE_BUTTON long pres
 The panel owns the overlay touch surface while open, exposes its controls to accessibility, cancels queued native requests when dismissed, and discards stale UI work if the game context changes. This is a UIKit adaptation rather than pixel-identical Android dialogs. English UI only; Russian localization and gamepad routing are not ported. The native testing-cheats accessor is not yet surfaced as a live checkbox.
 
 Static source checks found balanced braces/parentheses and confirmed the expected long-press, panel, serial polling, copied-row, cancellation and epoch-guard paths. No Xcode/iOS SDK build, generated patch run, native link, real catalog/command execution or device test has been performed. This feature remains unverified on iPhone 12.
+
+
+### Cheat backend owner-thread dispatch verification
+
+Audited the pinned upstream owner pump: S2_UI_CHEAT dispatches to s2_cheats_owner() with the active window manager under the existing owner-thread/register-save fence. UIKit queues the request through s2_touch_ui_command; it does not invoke guest VM calls directly. The iOS host-object builder selects host sources classified reuse/adapt and does not explicitly exclude sims2_cheats.c; the Darwin patch is applied before object compilation. This is source/build-pipeline verification only, not proof of generated patch execution, compilation, or final engine link.
