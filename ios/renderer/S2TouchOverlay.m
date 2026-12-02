@@ -143,7 +143,7 @@ static const unsigned S2TouchBlockers=1u|S2TouchOptions|8u|S2TouchLoading|S2Touc
     S2ITouchWorldTarget *targets=calloc(S2I_WORLD_TARGET_LIMIT,sizeof(*targets));
     if(!targets)return YES;
     int count=s2i_touch_world_targets((float)(self.downPoint.x/self.bounds.size.width),
-        (float)(self.downPoint.y/self.bounds.size.height),S2I_WORLD_PICK_RADIUS,
+        (float)(self.downPoint.y/self.bounds.size.height),S2I_WORLD_TARGET_DEFAULT_RADIUS,
         (float)self.bounds.size.width,(float)self.bounds.size.height,
         targets,S2I_WORLD_TARGET_LIMIT);
     if(count<=0||![self originStillValid]){free(targets);return YES;}
