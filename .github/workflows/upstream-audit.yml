@@ -29,6 +29,9 @@ jobs:
       actions: read
       contents: read
     steps:
+      - name: Checkout port workspace
+        uses: actions/checkout@v4
+
       # The source build was independently completed and verified in run 46794433190.
       # Reuse its pinned artifact for subsequent renderer iterations rather than
       # rebuilding all MoltenVK dependencies on every commit.
