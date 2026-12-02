@@ -13,6 +13,13 @@ _Static_assert(sizeof(ios_mach_vm_address_t) == 8,
 _Static_assert(sizeof(ios_mach_vm_size_t) == 8,
                "iOS arm64 vm_size_t must retain the 4 GiB span");
 
+#define IOS_GUEST_BASE ((uint64_t)0x0000000800000000ULL)
+#define IOS_GUEST_SPAN ((uint64_t)0x100000000ULL)
+#define IOS_ARM64_USER_VM_LIMIT ((uint64_t)0x0000000FC0000000ULL)
+_Static_assert(IOS_GUEST_BASE + IOS_GUEST_SPAN <= IOS_ARM64_USER_VM_LIMIT,
+               "iOS guest window must fit below the arm64 user VM ceiling");
+
+
 kern_return_t ios_vm_map_compat_compile_probe(void)
 {
     ios_mach_vm_address_t address = (ios_mach_vm_address_t)0x2000000000ULL;
