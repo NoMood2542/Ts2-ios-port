@@ -311,7 +311,7 @@ static int buffer_storage_upload(d3d_buffer *b, int whole, int unsynchronized,
 """ + original_storage + "#endif\n\n"
     resource = resource[:a0] + ios_storage + resource[a1:]
     create_start = "static void run_buffer_create(void *args)"
-    create_end = "static void run_buffer_destroy(void *args)"
+    create_end = "uint32_t d3d_buffer_create("
     if resource.count(create_start) != 1 or resource.count(create_end) != 1:
         raise SystemExit("d3d9_resource.c: pinned run_buffer_create boundaries changed")
     create_a, create_b = resource.index(create_start), resource.index(create_end)
