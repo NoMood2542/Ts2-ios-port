@@ -277,3 +277,12 @@ The following guarded transformations are now committed to the port workspace. T
 - `audio_unit.m` does observe app resign/active and audio interruptions/routes, but those observers only pause/reopen RemoteIO. No iOS game-session safe-point pause/save/resume protocol is present in `RootViewController.m` / `AppDelegate.m`. Audio pausing must not be mistaken for simulation or save safety.
 - Startup call order and the game/runtime/data directory contract are now documented in `ANDROID_SOURCE_DEEP_AUDIT.md`. The engine runs on a utility thread; normal return and guest ExitProcess containment are source-wired but runtime behavior and renderer-failure teardown remain unverified.
 - No implementation code changed. Full engine build remains held pending the P0 gates, including the separate 16 KiB host / 4 KiB guest memory-protection blocker and DXT cache compatibility.
+
+
+### Phase 3 audit — save safety, import recovery, texture fallback (2 December 2026)
+
+- Android `NeighborhoodBackup.java` is a generation-based, manifest/lock/session-marker backup with interrupted-copy handling and reverse-delta rotation. `NeighborhoodRecovery.java` records the failed profile/neighborhood and offers targeted package or neighborhood recovery. No equivalent backup/recovery implementation is present in the inspected iOS app target. Classify as P1 before sustained/public play; P0 before asking users to trust valuable saves.
+- iOS `performImportFromURL` uses staging and a previous folder, but startup does not reconcile interrupted `Game.importing` / `Game.previous` swaps. No free-space preflight or visible progress/cancel is present in the inspected import flow. Upgrade this to P0 import reliability before first integrated build.
+- **Correction to the Phase 1 DXT note:** Android's converted ETC2/ASTC cache is an acceleration/memory optimization, not the only rendering path. `s2r_core.c` / `s2r_texcache.c` provide RGBA8 decode fallback when a cache entry/storage is unavailable. P0 is proving a working native-BC, cache, or decode path for DXT1/3/5 on iPhone 12; the selective converter/cache is P1 performance/memory work and should reuse upstream `s2texconv` / `s2tc.h` rather than be rewritten.
+- Android `SessionLog.java` rotates logs and records prior native crashes, low-memory exits and ANR traces. iOS has no matching session manager/UI in the inspected target; classify as P1 QA support.
+- No implementation code changed. Full engine build remains held, especially by the separate 16 KiB host / 4 KiB guest memory-protection blocker.
