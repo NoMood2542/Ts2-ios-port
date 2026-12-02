@@ -3,7 +3,9 @@ import ZIPFoundation
 
 @objcMembers
 public final class S2ZipImporter: NSObject {
-    public static func extractArchive(at sourceURL: URL, to destinationURL: URL) throws {
+    @objc(extractArchiveAtURL:toURL:error:)
+    public static func extractArchive(at sourceURL: URL, to destinationURL: URL, error outError: NSErrorPointer) -> Bool {
+        do {
         guard let archive = Archive(url: sourceURL, accessMode: .read) else {
             throw NSError(domain: "S2ZipImporter", code: 1,
                           userInfo: [NSLocalizedDescriptionKey: "The ZIP archive could not be opened."])
@@ -66,6 +68,11 @@ public final class S2ZipImporter: NSObject {
             let parent = output.deletingLastPathComponent()
             try fileManager.createDirectory(at: parent, withIntermediateDirectories: true)
             try archive.extract(entry, to: output, skipCRC32: false)
+        }
+        return true
+        } catch {
+            outError?.pointee = error as NSError
+            return false
         }
     }
 }
