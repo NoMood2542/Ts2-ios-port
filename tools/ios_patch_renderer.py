@@ -46,15 +46,11 @@ def main():
         changes.append(f"redirect {expected} {android_name} references to iOS Metal layer")
 
     for old, new, label in [
-         "void *void_ios_metal_window_current(uint32_t *serial, int wait);", "use iOS layer current accessor"),
-         "void void_ios_metal_window_ack(uint32_t serial);", "use iOS layer acknowledgement"),
-         "void *void_ios_metal_window_acquire(uint32_t *serial);", "use iOS layer acquire accessor"),
         ("void void_android_gpu_strings(const char *renderer, const char *version) __attribute__((weak));",
          "/* GPU information is available from Vulkan physical-device properties on iOS. */", "remove Android-only GPU callback"),
         ("ANativeWindow *window;", "void *window;", "store retained CAMetalLayer as opaque pointer"),
-        ("void_android_window_ack(", "void_ios_metal_window_ack(", "redirect window acknowledgement calls"),
         ("ANativeWindow_release(V.window);", "void_ios_metal_window_release(V.window);", "release current layer"),
-        ("ANativeWindow *window = (ANativeWindow *)void_android_window_acquire(&serial);",
+        ("ANativeWindow *window = (ANativeWindow *)void_ios_metal_window_acquire(&serial);",
          "void *window = void_ios_metal_window_acquire(&serial);", "acquire retained CAMetalLayer"),
         ("V.win_w = (uint32_t)ANativeWindow_getWidth(window);\n        V.win_h = (uint32_t)ANativeWindow_getHeight(window);",
          "void_ios_metal_window_size(window, &V.win_w, &V.win_h);", "read Metal drawable dimensions"),
