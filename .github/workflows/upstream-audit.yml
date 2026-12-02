@@ -75,8 +75,9 @@ jobs:
           test -d "$APP"
           test -f "$APP/Info.plist"
           file "$APP/Sims2iOS"
-          nm "$APP/Sims2iOS" | grep -q 'vkGetInstanceProcAddr'
-          nm "$APP/Sims2iOS" | grep -q 's2r_glslang_compile'
+          nm "$APP/Sims2iOS" > build/ios-app-symbols.txt
+          grep -q 'vkGetInstanceProcAddr' build/ios-app-symbols.txt
+          grep -q 's2r_glslang_compile' build/ios-app-symbols.txt
           mkdir -p build/ios-ipa/Payload
           ditto "$APP" build/ios-ipa/Payload/Sims2iOS.app
           ditto -c -k --sequesterRsrc --keepParent build/ios-ipa/Payload build/Sims2iOS-unsigned.ipa
