@@ -171,12 +171,11 @@ int s2i_touch_object_height_capable(uint64_t tool)
 {
     return tool != 0 && s2_touch_object_height_capable(tool);
 }
-uint64_t s2i_touch_rotate_object(float x, float y, uint64_t tool, unsigned context,
+uint64_t s2i_touch_rotate_object(float x, float y, float vw, float vh, uint64_t tool, unsigned context,
                                 uint64_t size, unsigned epoch, int direction)
 {
-    int gx, gy, w = 0, h = 0;
-    void_input_screen_size(&w, &h);
-    if (w <= 0 || h <= 0 || !s2i_point(x, y, (float)w, (float)h, &gx, &gy) ||
+    int gx, gy;
+    if (!s2i_point(x, y, vw, vh, &gx, &gy) ||
         epoch != s2_touch_layout_epoch() || size != s2i_touch_game_size() ||
         context != s2_touch_context()) return 0;
     return s2_touch_rotate_object(gx, gy, tool, context, size, epoch, direction);
@@ -186,7 +185,7 @@ uint64_t s2i_touch_rotate_object_status(unsigned serial)
     uint64_t result = s2_touch_slider_status(serial);
     return result ? result : ((uint64_t)serial << 32);
 }
-uint64_t s2i_touch_height_object(float x, float y, uint64_t tool, unsigned context,
+uint64_t s2i_touch_height_object(float x, float y, float vw, float vh, uint64_t tool, unsigned context,
                                  uint64_t size, unsigned epoch, int direction)
 {
     int gx, gy, w = 0, h = 0;
@@ -196,7 +195,7 @@ uint64_t s2i_touch_height_object(float x, float y, uint64_t tool, unsigned conte
         context != s2_touch_context()) return 0;
     return s2_touch_height_object(gx, gy, tool, context, size, epoch, direction);
 }
-uint64_t s2i_touch_fill_room(float x, float y, uint64_t tool, unsigned context,
+uint64_t s2i_touch_fill_room(float x, float y, float vw, float vh, uint64_t tool, unsigned context,
                              uint64_t size, unsigned epoch)
 {
     int gx, gy, w = 0, h = 0;
