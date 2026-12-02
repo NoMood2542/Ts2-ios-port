@@ -330,3 +330,12 @@ Next: validate DXT1/3/5 on the actual iOS GPU with deterministic edge/alpha test
 - **Verification: UNVERIFIED.** No Apple SDK compile, Codemagic execution, interruption tests, or device save test. Native `files.c` marker inclusion and path agreement with iOS data root still require full-engine runtime verification.
 
 Next: compile the target, test crash/rotation cases, then implement manifest-backed restore/recovery. The 4 KiB guest-page / 16 KiB host-page memory-protection issue remains a separate critical runtime blocker.
+
+
+## Save marker authority correction — 2 December 2026
+
+- **Critical correction committed:** iOS no longer writes `state=clean` just because the game process returns exit code 0. Upstream `android/host/files.c` owns this state and only publishes clean after a successful whole-save transaction with no pending writes or writable mappings.
+- The iOS wrapper now preserves the native marker; if it is not already clean at exit, the session remains unclean. This avoids falsely certifying an incomplete save.
+- Source audit confirms the marker path and exact `state=running|clean` format match. The host manifest generator selects upstream host C files via the pinned `host_sources()` glob; `files.c` is not explicitly excluded. Final compile/link and runtime proof remain outstanding.
+- Commit: `bc63f9a` — preserve native save tracker clean-state authority.
+- **Still unverified:** native `files.c` inclusion in the final engine, path agreement at runtime, successful save-state transitions, and recovery after actual process termination.
