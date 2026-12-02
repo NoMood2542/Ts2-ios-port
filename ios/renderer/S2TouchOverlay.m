@@ -91,7 +91,7 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
       !self.targetMenu&&self.bounds.size.width>0&&self.bounds.size.height>0;
     self.objectCostLabel.hidden=!visible;
     for(UIView *v in @[self.rotateButton,self.placeButton,self.cancelButton,self.raiseButton,self.lowerButton])v.hidden=!visible;
-    if(!visible){self.previewActive=NO;self.pendingCommandSerial=0;return;}
+    if(!visible){[self stopHeightRepeat];self.previewActive=NO;self.pendingCommandSerial=0;return;}
     int cost=s2i_touch_object_cost();
     self.objectCostLabel.text=cost>=0?[NSString stringWithFormat:@"§ %d",cost]:@"";
     self.rotateButton.enabled=self.previewActive&&[self previewStillValid]&&self.pendingCommandSerial==0;
