@@ -69,6 +69,9 @@ static NSURL *S2ApplicationSupportDirectory(void)
     if (!void_ios_moltenvk_linked()) {
         NSLog(@"[Sims2iOS] MoltenVK static loader is unavailable.");
     }
+    if (!void_ios_glslang_linked()) {
+        NSLog(@"[Sims2iOS] glslang static compiler is unavailable.");
+    }
 
     self.metalView = [[S2MetalView alloc] initWithFrame:self.view.bounds];
     self.metalView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;

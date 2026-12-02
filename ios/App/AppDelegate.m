@@ -47,3 +47,13 @@ int void_ios_moltenvk_linked(void)
 {
     return s2r_moltenvk_loader != NULL;
 }
+
+typedef int (*S2GlslangCompile)(int, const char *, uint32_t **, uint32_t *, char *, size_t);
+extern int s2r_glslang_compile(int pixel, const char *source, uint32_t **words,
+    uint32_t *count, char *log, size_t log_cap);
+static S2GlslangCompile volatile s2r_glslang_compiler = s2r_glslang_compile;
+
+int void_ios_glslang_linked(void)
+{
+    return s2r_glslang_compiler != NULL;
+}

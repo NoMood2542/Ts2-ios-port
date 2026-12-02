@@ -9,6 +9,7 @@ void s2r_ios_renderer_init(const char *cache_directory);
 
 /* True when the statically linked MoltenVK loader symbol is present. */
 int void_ios_moltenvk_linked(void);
+int void_ios_glslang_linked(void);
 
 /* Weak callbacks consumed by the shared renderer core. */
 void void_ios_frame_presented(void);

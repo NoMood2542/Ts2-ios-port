@@ -25,6 +25,7 @@ permissions:
 
 jobs:
   ios-app:
+    needs: moltenvk-ios
     runs-on: macos-15
     timeout-minutes: 20
     steps:
@@ -38,6 +39,12 @@ jobs:
           run-id: 46794433190
           github-token: ${{ github.token }}
           path: MoltenVK/Package/Release
+
+      - name: Download iOS glslang static archive
+        uses: actions/download-artifact@v4
+        with:
+          name: sims2-ios-glslang-static
+          path: build/ios-glslang
 
       - name: Generate native Xcode project
         run: |
@@ -62,13 +69,14 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            OTHER_LDFLAGS='$(inherited) $(SRCROOT)/../../MoltenVK/Package/Release/MoltenVK/static/MoltenVK.xcframework/ios-arm64/libMoltenVK.a -framework Metal -framework Foundation -framework QuartzCore -framework CoreGraphics -framework IOSurface -framework UIKit -lc++' \
+            OTHER_LDFLAGS='$(inherited) $(SRCROOT)/../../MoltenVK/Package/Release/MoltenVK/static/MoltenVK.xcframework/ios-arm64/libMoltenVK.a $(SRCROOT)/../../build/ios-glslang/libS2Glslang.a -framework Metal -framework Foundation -framework QuartzCore -framework CoreGraphics -framework IOSurface -framework UIKit -framework OpenGLES -lc++' \
             build
           APP="build/ios-app/Build/Products/Release-iphoneos/Sims2iOS.app"
           test -d "$APP"
           test -f "$APP/Info.plist"
           file "$APP/Sims2iOS"
           nm "$APP/Sims2iOS" | grep -q 'vkGetInstanceProcAddr'
+          nm "$APP/Sims2iOS" | grep -q 's2r_glslang_compile'
           mkdir -p build/ios-ipa/Payload
           ditto "$APP" build/ios-ipa/Payload/Sims2iOS.app
           ditto -c -k --sequesterRsrc --keepParent build/ios-ipa/Payload build/Sims2iOS-unsigned.ipa
@@ -261,6 +269,14 @@ jobs:
             --glslang-root "$GLSLANG" \
             --sdk "$(xcrun --sdk iphoneos --show-sdk-path)" \
             --output build/ios-glslang
+
+      - name: Upload iOS glslang static archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: sims2-ios-glslang-static
+          path: build/ios-glslang/libS2Glslang.a
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Record pinned MoltenVK metadata
         run: |
