@@ -33,6 +33,7 @@ git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $
 
 echo "== Checkout pinned upstream =="
 if [ ! -d upstream/.git ]; then
+  rm -rf upstream
   git init upstream
   git -C upstream remote add origin https://github.com/phys-winner/pc_decomp_ts2.git
   git -C upstream fetch --depth 1 origin "$UPSTREAM_SHA"
@@ -66,6 +67,7 @@ rm -f build/upstream-runtime/sims2-0.4-dev.apk
 echo "== Open private generated-source repository =="
 git lfs install
 if [ ! -d private-generated-source/.git ]; then
+  rm -rf private-generated-source
   git clone "https://github.com/$S2_GENERATED_SOURCE_REPO.git" private-generated-source
 fi
 git -C private-generated-source lfs install --local
@@ -156,6 +158,7 @@ python tools/ios_build_renderer_objects.py
 
 echo "== Build pinned glslang 11.11 for iOS ARM64 =="
 if [ ! -s build/ios-glslang/libS2Glslang.a ]; then
+  rm -rf "$GLSLANG_ROOT"
   mkdir -p "$(dirname "$GLSLANG_ROOT")"
   git clone https://android.googlesource.com/platform/external/shaderc/glslang "$GLSLANG_ROOT"
   git -C "$GLSLANG_ROOT" checkout --detach "$GLSLANG_SHA"
