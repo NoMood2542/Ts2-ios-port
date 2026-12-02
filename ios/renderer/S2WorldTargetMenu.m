@@ -91,7 +91,7 @@ static int S2CompareTargets(const void *lhs,const void *rhs) {
     for(UIButton *button in buttons)[_list addSubview:button];
     return self;
 }
-- (void)dismissTapped {[self removeFromSuperview];}
+- (void)dismissTapped { [self removeFromSuperview]; if(self.cancelled)self.cancelled(); }
 - (void)selectRow:(UIButton *)sender {
     NSUInteger i=(NSUInteger)sender.tag;if(i>=self.count)return;
     S2ITouchWorldTarget target=((const S2ITouchWorldTarget *)self.targetData.bytes)[i];
