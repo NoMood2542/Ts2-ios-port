@@ -8,6 +8,7 @@
 {
     (void)application;
     (void)launchOptions;
+    void_ios_force_link_dependencies();
     self.window = [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
     self.window.rootViewController = [[RootViewController alloc] init];
     [self.window makeKeyAndVisible];
