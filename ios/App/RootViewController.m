@@ -6,9 +6,6 @@
 #import "metal_window.h"
 #import "s2r_ios_bridge.h"
 
-extern NSString * const S2RendererFramePresentedNotification;
-extern NSString * const S2RendererFailureNotification;
-extern NSString * const S2GameExitedNotification;
 
 /* Match the Original launcher's Install.child(): Windows game paths are case-insensitive. */
 static NSURL *S2ChildURL(NSURL *parent, NSString *component)
