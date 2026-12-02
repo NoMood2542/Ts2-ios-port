@@ -18,12 +18,14 @@ Set-ExecutionPolicy -Scope Process Bypass
 .\prepare_sims2_ios_lift.ps1 -GameRoot "D:\Games\The Sims 2 Legacy"
 ```
 
-The script checks out the pinned upstream source, copies the two binaries into a local ignored `original/` folder, installs Python requirements, runs the upstream lifter for Sims2EP9 and ijl15, applies the upstream generated-code transformations, and creates `sims2-ios-generated-source.zip`.
+The script checks out the pinned upstream source, creates an isolated Python virtual environment, copies the two binaries into a local ignored `original/` folder, installs Python requirements, runs the upstream lifter for Sims2EP9 and ijl15, applies the upstream generated-code transformations, and creates `sims2-ios-generated-source.zip` on the Windows Desktop by default.
 
 The ZIP excludes `original/` and `generated/input/`; it does not contain the original EXE or DLL. It does contain game-derived C source, so it is still proprietary and must remain private.
 
-## Transfer boundary
+## Private build workspace
 
-Do not upload this ZIP to the public `Ts2-ios-port` repository, a public release, or a public Actions artifact. The next build stage must consume it in a private build workspace. The ZIP's SHA-256 is printed at completion so its integrity can be checked before use.
+The public repository cannot safely store the generated source bundle or the resulting game-containing app binary. Create a separate **private** GitHub repository for the build workspace. Once it exists, provide its repository URL and the release tag (or asset location) used for the generated ZIP. The project source can then be mirrored into that private workspace and its Actions workflow can build the engine without exposing game-derived files publicly.
+
+Do not upload the ZIP to the public `Ts2-ios-port` repository, a public release, or a public Actions artifact. The ZIP's SHA-256 is printed at completion so its integrity can be checked before use.
 
 The script does not upload anything automatically.
