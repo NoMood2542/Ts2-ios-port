@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <math.h>
 #include "metal_window.h"
+#include "game_coordinates.h"
 
 #if defined(S2_ENGINE_LINKED)
 extern void void_input_screen_size(int *w, int *h);
@@ -69,27 +70,18 @@ static BOOL s2_game_dimensions(int *width, int *height)
     return *width > 0 && *height > 0;
 }
 
-/* Match Android view_to_game(): preserve the game's aspect ratio and centered
- * letterbox offsets. UIKit points and logical game pixels share the same
- * transform; the drawable's backing scale cancels out. Points in the bars
- * are rejected rather than clamped into a clickable edge pixel. */
+/* Keep all touch paths on the exact Android-compatible viewport transform. */
 static BOOL s2_game_point(S2MetalView *view, CGPoint point, int width, int height, CGPoint *game)
 {
-    if (!view || !game || width <= 0 || height <= 0 ||
-        !isfinite(point.x) || !isfinite(point.y)) return NO;
-    CGFloat sw = view.bounds.size.width;
-    CGFloat sh = view.bounds.size.height;
-    if (!(sw > 0) || !(sh > 0)) return NO;
-    CGFloat scale = MIN(sw / (CGFloat)width, sh / (CGFloat)height);
-    if (!(scale > 0) || !isfinite(scale)) return NO;
-    CGFloat dx = (sw - width * scale) * 0.5;
-    CGFloat dy = (sh - height * scale) * 0.5;
-    CGFloat fx = (point.x - dx) / scale;
-    CGFloat fy = (point.y - dy) / scale;
-    BOOL inside = fx >= 0 && fy >= 0 && fx < width && fy < height;
-    game->x = MIN(MAX(fx, 0), width - 1);
-    game->y = MIN(MAX(fy, 0), height - 1);
-    return inside;
+    if (!view || !game) return NO;
+    float gx = 0.0f, gy = 0.0f;
+    int inside = s2_game_view_to_logical(
+        (float)point.x, (float)point.y,
+        (float)view.bounds.size.width, (float)view.bounds.size.height,
+        width, height, &gx, &gy);
+    game->x = gx;
+    game->y = gy;
+    return inside ? YES : NO;
 }
 
 static uint32_t s2_vk_from_hid(uint16_t usage)
