@@ -2,6 +2,13 @@ name: Upstream source audit
 
 on:
   workflow_dispatch:
+  push:
+    branches: [work/ios-source-manifest]
+    paths:
+      - '.github/workflows/upstream-audit.yml'
+      - 'tools/ios_source_manifest.py'
+      - 'tools/ios_source_inventory.py'
+      - 'ios/**'
 
 permissions:
   contents: read
