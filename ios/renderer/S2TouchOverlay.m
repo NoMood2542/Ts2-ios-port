@@ -332,7 +332,7 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
     [self.cheatScroll setContentOffset:CGPointZero animated:NO];
 }
 - (void)selectCheatCommand:(UIButton *)sender {
-    if(sender.tag<self.cheatRows.count){NSDictionary *row=self.cheatRows[sender.tag];[self showCheatConsoleWithCommand:row[@"input"]?:row[@"name"] help:row[@"help"]];}
+    if(sender.tag<self.cheatRows.count){NSDictionary *row=self.cheatRows[sender.tag];NSString *initial=row[@"input"];if(!initial)initial=row[@"name"];[self showCheatConsoleWithCommand:initial help:row[@"help"]];}
 }
 - (void)showCheatConsole { [self showCheatConsoleWithCommand:@"" help:@"Enter a game command. Select a cheat to read its original syntax."]; }
 - (void)showCheatConsoleWithCommand:(NSString *)command help:(NSString *)help {
