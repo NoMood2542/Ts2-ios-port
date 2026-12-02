@@ -31,7 +31,7 @@ def main():
         '#include <vulkan/vulkan_metal.h>\n#include "metal_window.h"', "replace Android window header")
     vulkan = replace_once(vulkan, "X(vkCreateAndroidSurfaceKHR) \\",
         "X(vkCreateMetalSurfaceEXT) \\", "load Metal surface entry point")
-    vulkan = replace_once(vulkan, "    X(vkCreateInstance) X(vkEnumerateInstanceVersion)",
+    vulkan = replace_once(vulkan, "X(vkCreateInstance) X(vkEnumerateInstanceVersion)",
         "    X(vkCreateInstance) X(vkEnumerateInstanceVersion) X(vkEnumerateInstanceExtensionProperties)",
         "load instance extension enumeration")
 
