@@ -203,3 +203,11 @@ The following guarded transformations are now committed to the port workspace. T
 - **Source parity exclusions:** PIE_ITEM does not long-press. MORE_BUTTON is prevented from accidental click behavior, but testing-cheats action is not yet connected. Catalog-info and Build fill-arm callbacks remain missing.
 - **Verification:** not yet compiled by Apple SDK/Codemagic and not tested on device. The Codemagic syntax gate already includes `S2TouchOverlay.m`, but no successful run exists for this commit.
 - **Next:** port native catalog-info / cheats callbacks only after confirming their exact iOS bridge API; then Build/Buy preview, placement and object manipulation.
+
+
+## Build/Buy native bridge checkpoint — 2 December 2026
+
+- Added iOS bridge declarations/implementations for native object preview, catalog item info, catalog clear request, height-capability query, rotate, height, and room-fill commands/status. These call the existing native APIs from `sims2_settings.h`; command status uses the shared `s2_touch_slider_status` receipt.
+- Routed Android-equivalent 450 ms long-press on a Build/Buy catalog thumbnail (native pick kind includes UI + catalog bit) to `s2_touch_catalog_info` instead of the generic right-click path.
+- Source-level change only. No Apple SDK compile, Codemagic build, or device verification has been completed for this checkpoint.
+- Still not implemented in iOS overlay: full catalog drag-to-world preview lifecycle, explicit place/cancel/rotate/height controls, fill-arm gesture, and testing-cheats action. Do not mark Build/Buy parity complete.
