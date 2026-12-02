@@ -24,6 +24,16 @@ int void_ios_glslang_linked(void)
     return (uintptr_t)&s2r_glslang_compile != 0;
 }
 
+/* Called by AppDelegate so these external archive symbols remain reachable
+ * even in the launcher-only target, where the game engine is not linked yet. */
+void void_ios_force_link_dependencies(void)
+{
+    volatile uintptr_t moltenvk_symbol = (uintptr_t)&vkGetInstanceProcAddr;
+    volatile uintptr_t glslang_symbol = (uintptr_t)&s2r_glslang_compile;
+    (void)moltenvk_symbol;
+    (void)glslang_symbol;
+}
+
 void void_ios_frame_presented(void)
 {
     dispatch_async(dispatch_get_main_queue(), ^{
