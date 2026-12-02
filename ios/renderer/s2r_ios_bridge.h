@@ -1,5 +1,11 @@
 #pragma once
 
+#import <Foundation/Foundation.h>
+
+FOUNDATION_EXPORT NSString * const S2RendererFramePresentedNotification;
+FOUNDATION_EXPORT NSString * const S2RendererFailureNotification;
+FOUNDATION_EXPORT NSString * const S2GameExitedNotification;
+
 #ifdef __cplusplus
 extern "C" {
 #endif
