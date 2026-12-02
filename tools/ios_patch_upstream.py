@@ -1030,6 +1030,52 @@ lift = lift.replace(string_lift_anchor, string_lift_replacement, 1)
 lift_path.write_text(lift, encoding="utf-8", newline="\\n")
 changes.append("Route MOVS/STOS/LODS/CMPS/SCAS through checked per-element transfers preserving REP partial progress and DF")
 
+
+# SSE/SSE2 has a separate formatter; route its lane and MXCSR accesses too.
+sse_lift_path = root / "tools/lift/lift32_sse.py"
+sse_lift = sse_lift_path.read_text(encoding="utf-8")
+sse_anchor = """    if not is_sse(m, ops):
+        return None
+
+    def addr(op):"""
+sse_replacement = """    if not is_sse(m, ops):
+        return None
+    pc = getattr(L, "_guest_access_pc", 0)
+
+    def addr(op):"""
+if sse_lift.count(sse_anchor) != 1:
+    raise SystemExit("lift32_sse.py: lift_sse prologue anchor changed")
+sse_lift = sse_lift.replace(sse_anchor, sse_replacement, 1)
+sse_replacements = [
+    ('return f"sse_f32(MEM32({a}))"', 'return f"sse_f32((uint32_t)void_guest_load({a}, 4u, 0x{pc:08X}u))"'),
+    ('return f"sse_f64(MEM64({a}))"', 'return f"sse_f64(void_guest_load({a}, 8u, 0x{pc:08X}u))"'),
+    ('return f"MEM{size * 8}({a})"', 'return f"void_guest_load({a}, {size}u, 0x{pc:08X}u)"'),
+    ('return one(f"g_mxcsr = MEM32({addr(d)});")', 'return one(f"g_mxcsr = (uint32_t)void_guest_load({addr(d)}, 4u, 0x{pc:08X}u);")'),
+    ('return one(f"MEM32({addr(d)}) = g_mxcsr;")', 'return one(f"void_guest_store({addr(d)}, g_mxcsr, 4u, 0x{pc:08X}u);")'),
+    ('return one(f"_xmm[{di}].u64[{h}] = MEM64({addr(s)});")', 'return one(f"_xmm[{di}].u64[{h}] = void_guest_load({addr(s)}, 8u, 0x{pc:08X}u);")'),
+    ('return one(f"MEM64({addr(d)}) = _xmm[{_xi(s)}].u64[{h}];")', 'return one(f"void_guest_store({addr(d)}, _xmm[{_xi(s)}].u64[{h}], 8u, 0x{pc:08X}u);")'),
+]
+for old, new in sse_replacements:
+    if sse_lift.count(old) != 1:
+        raise SystemExit("lift32_sse.py: memory emitter anchor changed: " + old)
+    sse_lift = sse_lift.replace(old, new, 1)
+sse_lift_path.write_text(sse_lift, encoding="utf-8", newline="\\n")
+changes.append("Route SSE/SSE2 lane, MXCSR and 64-bit move memory operands through checked guest accessors")
+
+# Close remaining x87 integer arithmetic and qword-store paths.
+x87_tail_replacements = [
+    ('lines.append(f"{{ int64_t _q = fp_st0_to_i64(_st[0], g_st_i64[0], _fpu_cw);{pop} MEM64({addr}) = (uint64_t)_q; }} {comment}")',
+     'lines.append(f"{{ int64_t _q = fp_st0_to_i64(_st[0], g_st_i64[0], _fpu_cw);{pop} void_guest_store({addr}, (uint64_t)_q, 8u, 0x{insn.address:08X}u); }} {comment}")'),
+    ('src = (f"(double)(int16_t)MEM16({addr})" if ops[0].size == 2\n                       else f"(double)(int32_t)MEM32({addr})")',
+     'src = (f"(double)(int16_t)void_guest_load({addr}, 2u, 0x{insn.address:08X}u)" if ops[0].size == 2\n                       else f"(double)(int32_t)void_guest_load({addr}, 4u, 0x{insn.address:08X}u)")'),
+]
+for old, new in x87_tail_replacements:
+    if vendor_lift.count(old) != 1:
+        raise SystemExit("pcrecomp lift32.py: x87 tail emitter anchor changed")
+    vendor_lift = vendor_lift.replace(old, new, 1)
+vendor_lift_path.write_text(vendor_lift, encoding="utf-8", newline="\\n")
+changes.append("Route x87 qword stores and integer arithmetic operands through checked accessors")
+
 path.write_text(source, encoding="utf-8", newline="\n")
 report = {
     "scope": "ephemeral Darwin compatibility patch to the pinned upstream checkout; guest-window reservation and 16 KiB mapping behavior still require runtime validation",
