@@ -762,6 +762,43 @@ vendor_lift_path.write_text(vendor_lift, encoding="utf-8", newline="\\n")
 changes.append("Route indirect CALL and computed JMP memory operands through CheckedLifter scalar accessors")
 
 
+# Replace vendor x87 raw guest-pointer casts and direct MEM reads/writes.
+x87_replacements = [
+    ('lines.append(f"fp_push(*(float*)&{val}); {comment}")',
+     'addr = self._fmt_mem_addr(ops[0].mem)\n                        lines.append(f"{{ uint32_t _u = (uint32_t)void_guest_load({addr}, 4u, 0x{insn.address:08X}u); float _v; memcpy(&_v, &_u, 4); fp_push(_v); }} {comment}")'),
+    ('lines.append(f"fp_push(*(double*)ADDR({addr})); {comment}")',
+     'lines.append(f"{{ uint64_t _u = void_guest_load({addr}, 8u, 0x{insn.address:08X}u); double _v; memcpy(&_v, &_u, 8); fp_push(_v); }} {comment}")'),
+    ('lines.append(f"fp_push(fp_ld80((const uint8_t*)ADDR({addr}))); {comment}")',
+     'lines.append(f"fp_push(void_guest_fp_ld80({addr})); {comment}")'),
+    ('lines.append(f"fp_push((double)(int16_t)MEM16({addr})); {comment}")',
+     'lines.append(f"fp_push((double)(int16_t)void_guest_load({addr}, 2u, 0x{insn.address:08X}u)); {comment}")'),
+    ('lines.append(f"fp_push((double)(int32_t)MEM32({addr})); {comment}")',
+     'lines.append(f"fp_push((double)(int32_t)void_guest_load({addr}, 4u, 0x{insn.address:08X}u)); {comment}")'),
+    ('lines.append(f"fp_push_i64((int64_t)MEM64({addr})); {comment}")',
+     'lines.append(f"fp_push_i64((int64_t)void_guest_load({addr}, 8u, 0x{insn.address:08X}u)); {comment}")'),
+    ('lines.append(f"{{ float _v = (float)fp_pop(); *(float*)ADDR({addr}) = _v; }} {comment}")',
+     'lines.append(f"{{ float _v = (float)fp_pop(); uint32_t _u; memcpy(&_u, &_v, 4); void_guest_store({addr}, _u, 4u, 0x{insn.address:08X}u); }} {comment}")'),
+    ('lines.append(f"{{ double _v = fp_pop(); *(double*)ADDR({addr}) = _v; }} {comment}")',
+     'lines.append(f"{{ double _v = fp_pop(); uint64_t _u; memcpy(&_u, &_v, 8); void_guest_store({addr}, _u, 8u, 0x{insn.address:08X}u); }} {comment}")'),
+    ('lines.append(f"fp_st80((uint8_t*)ADDR({addr}), fp_pop()); {comment}")',
+     'lines.append(f"void_guest_fp_st80({addr}, fp_pop()); {comment}")'),
+    ('lines.append(f"{{ float _v = (float)_st[0]; *(float*)ADDR({addr}) = _v; }} {comment}")',
+     'lines.append(f"{{ float _v = (float)_st[0]; uint32_t _u; memcpy(&_u, &_v, 4); void_guest_store({addr}, _u, 4u, 0x{insn.address:08X}u); }} {comment}")'),
+    ('lines.append(f"*(double*)ADDR({addr}) = _st[0]; {comment}")',
+     'lines.append(f"{{ uint64_t _u; memcpy(&_u, &_st[0], 8); void_guest_store({addr}, _u, 8u, 0x{insn.address:08X}u); }} {comment}")'),
+    ('lines.append(f"MEM16({addr}) = (int16_t)fp_to_int({src}); {comment}")',
+     'lines.append(f"void_guest_store({addr}, (uint16_t)(int16_t)fp_to_int({src}), 2u, 0x{insn.address:08X}u); {comment}")'),
+    ('lines.append(f"MEM32({addr}) = (uint32_t)(int32_t)fp_to_int({src}); {comment}")',
+     'lines.append(f"void_guest_store({addr}, (uint32_t)(int32_t)fp_to_int({src}), 4u, 0x{insn.address:08X}u); {comment}")'),
+]
+for old, new in x87_replacements:
+    if vendor_lift.count(old) != 1:
+        raise SystemExit("pcrecomp lift32.py: x87 emitter anchor changed: " + old)
+    vendor_lift = vendor_lift.replace(old, new, 1)
+vendor_lift_path.write_text(vendor_lift, encoding="utf-8", newline="\\n")
+changes.append("Route x87 scalar and 80-bit guest loads/stores through checked accessors")
+
+
 # Arbitrary-width checked byte transfers for SIMD and x87 80-bit operands.
 byte_anchor = """void void_guest_store(uint32_t address, uint64_t value, uint32_t width, uint32_t pc)
 {
