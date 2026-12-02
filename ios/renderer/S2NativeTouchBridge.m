@@ -208,7 +208,8 @@ uint64_t s2i_touch_fill_room(float x, float y, uint64_t tool, unsigned context,
 }
 uint64_t s2i_touch_fill_room_status(unsigned serial)
 {
-    return s2_touch_slider_status(serial);
+    uint64_t result = s2_touch_slider_status(serial);
+    return result ? result : ((uint64_t)serial << 32);
 }
 
 int s2i_touch_ui_pick(float x, float y, float diameter, float vw, float vh,
