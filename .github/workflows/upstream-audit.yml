@@ -318,8 +318,9 @@ jobs:
           retention-days: 14
 
   audit:
-    # macos-15 is an Apple Silicon hosted runner. Private-repository Actions
-    # usage consumes the account's included minutes and may incur charges.
+    needs: moltenvk-ios
+    # Run after the renderer artifact exists so this audit uses the exact
+    # renderer archive produced by the same commit/workflow run.
     runs-on: macos-15
     timeout-minutes: 30
     steps:
@@ -444,12 +445,10 @@ jobs:
           python3 tools/ios_build_host_objects.py
 
 
-      - name: Download renderer archives from verified Run 131
+      - name: Download renderer archives from this workflow run
         uses: actions/download-artifact@v4
         with:
           name: sims2-ios-renderer-objects
-          run-id: 46822836548
-          github-token: ${{ github.token }}
           path: build/renderer-evidence
 
       - name: Audit combined host and renderer symbol boundary
