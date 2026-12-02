@@ -125,6 +125,28 @@ def main() -> int:
     if "s2r_glslang_compile" not in symbols:
         raise SystemExit("static glslang archive does not export s2r_glslang_compile")
 
+    probe_source = output / "glslang_link_probe.cpp"
+    probe_source.write_text(
+        """#include <cstddef>
+#include <cstdint>
+extern "C" int s2r_glslang_compile(int pixel, const char *source,
+    uint32_t **words, uint32_t *count, char *log, size_t log_cap);
+int main() {
+    const char *source = "#version 450\\nvoid main() { gl_Position = vec4(0.0); }\\n";
+    uint32_t *words = nullptr;
+    uint32_t count = 0;
+    char log[256] = {};
+    return s2r_glslang_compile(0, source, &words, &count, log, sizeof(log)) ? 0 : 1;
+}
+""",
+        encoding="utf-8",
+    )
+    probe_binary = output / "glslang-link-probe"
+    run(clang + [
+        "-target", IOS_TARGET, "-isysroot", str(args.sdk.resolve()),
+        "-std=c++17", str(probe_source), str(archive), "-o", str(probe_binary)
+    ])
+
     report = {
         "upstream_commit": "3bebe11e1067af564a3e43e3b943a6a8ed82413b",
         "glslang_commit": commit,
@@ -135,6 +157,9 @@ def main() -> int:
         "archive": str(archive),
         "archive_bytes": archive.stat().st_size,
         "archive_sha256": sha256(archive),
+        "link_probe": str(probe_binary),
+        "link_probe_bytes": probe_binary.stat().st_size,
+        "link_probe_sha256": sha256(probe_binary),
         "objects": sorted(reports, key=lambda item: str(item["source"])),
     }
     report_path = output / "ios-glslang-build-report.json"
