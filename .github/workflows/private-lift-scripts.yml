@@ -44,6 +44,7 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           script = Path("tools/ios_build_generated_engine.py").read_text(encoding="utf-8")
+          packager = Path("tools/prepare_ios_generated_sources.py").read_text(encoding="utf-8")
           required = [
               'UPSTREAM = ROOT / "upstream"',
               'safe_extract(bundle, UPSTREAM)',
@@ -54,10 +55,11 @@ jobs:
               'renderer_artifact_root / relative',
               'EXPECTED_IMAGES = {',
               'report.get("sha256") != expected_hash',
-              '"source_sha256": sha256(source)',
               'record.get("source_sha256")',
           ]
           missing = [item for item in required if item not in script]
+          if '"source_sha256": sha256(source)' not in packager:
+              missing.append('packager source_sha256 manifest field')
           if missing:
               raise SystemExit("Generated engine builder checks missing: " + repr(missing))
           print("PASS: private bundle is extracted into the pinned upstream workspace and renderer artifacts resolve safely")
