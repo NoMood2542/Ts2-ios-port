@@ -109,7 +109,7 @@ test -s "$MOLTENVK_STATIC"
 echo "== Validate and apply pinned Darwin, renderer and audio patches =="
 python3 -m py_compile tools/ios_patch_upstream.py
 python tools/ios_patch_upstream.py upstream
-python3 -m py_compile upstream/tools/liftlib.py upstream/tools/lift/lift32.py upstream/tools/lift/lift32_sse.py upstream/tools/sse_ext.py
+python3 -m py_compile upstream/tools/liftlib.py upstream/reference/pcrecomp/tools/lift/lift32.py upstream/reference/pcrecomp/tools/lift/lift32_sse.py upstream/tools/sse_ext.py
 python tools/ios_patch_main.py
 python tools/ios_patch_renderer.py
 python tools/ios_patch_audio.py
