@@ -6,43 +6,36 @@
 - Upstream: `phys-winner/pc_decomp_ts2`
 - Pinned upstream ref: `0.4-dev`
 - Pinned upstream commit: `3bebe11e1067af564a3e43e3b943a6a8ed82413b`
-- Intended deliverable: unsigned iOS ARM64 IPA, minimum iOS 16.
+- Intended deliverable: unsigned iOS ARM64 IPA, minimum iOS 16; first device target iPhone 12.
 
-## Latest verified update — 2 December 2026 (CI run #46808393603)
+## Latest verified update — 2 December 2026 (CI run #46874322168 / #181)
 
-- **CI run #46808393603: success** on macOS 15 / Apple Silicon / Xcode 16.4: [workflow run](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46808393603).
-- The native XcodeGen UIKit app builds for iOS ARM64 and packages an unsigned IPA. The recovered IPA is 1,457,856 bytes; SHA-256: `494d06e02b0827f4bdb6515cbf05d23e89a648ba8f4ac3918264c2e874994001`. The app executable is 4,931,824 bytes.
-- The app target now statically links the pinned MoltenVK iOS ARM64 library. CI checks that `vkGetInstanceProcAddr` is present in the final executable using `nm`. This proves loader linkage, **not** renderer initialization or gameplay.
-- The app shell contains UIKit lifecycle/UI, a `CAMetalLayer` view, a document-folder importer and SHA-256 verification for the pinned Legacy Collection executable and `ijl15.dll`. It does not bundle EA game files.
-- The separate Metal WSI job compiles the iOS `CAMetalLayer` window adapter and `VkMetalSurfaceCreateInfoEXT` adapter, then links a probe against the pinned static MoltenVK archive. The patched upstream Vulkan renderer, Vulkan driver and shared renderer core pass iOS ARM64 syntax compilation.
-- Additional iOS ARM64 syntax probes pass for these pinned upstream D3D9/renderer support sources: `d3d9_device.c`, `d3d9_format.c`, `d3d9_atc.c`, `d3d9_texel.c`, `d3d9_thread.c`, `d3d9_texcache.c`, `d3d9_ff.c`, `d3d9_filter.c`, `d3d9_shader.c`, `s2r_translate.c`, `s2r_shaderlib.c`, `s2r_draw.c`, `s2r_present.c`, `s2r_filter.c`, `s2r_format.c`, `s2r_texcache.c` and `s2r_uifilter.c`. The upstream builtin shader include is generated from the pinned builder before these probes.
-- The 47/47 selected non-GLES host translation-unit object build and Darwin compatibility probes also pass in the same run. The 47/47 result remains compile-only.
-- Darwin and Metal patches are applied to an ephemeral pinned upstream checkout in CI; upstream source is not modified.
+- **CI run #181: success** on macOS 15 / Xcode 16.4: [workflow run](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46874322168).
+- The generated XcodeGen UIKit app builds for iOS ARM64 and packages an unsigned **launcher-only IPA**. The app links the pinned static MoltenVK library and glslang compiler; CI confirms `vkGetInstanceProcAddr` and `s2r_glslang_compile` are retained in the executable.
+- The Swift ZIP importer and Objective-C runtime resource installer compile. The installer verifies the APK `runtime.version` SHA-256, extracts the APK-owned `runtime.zip` into `Application Support/TheSims2/Runtime` and passes that path to `void_game_main` in the engine-linked build path. The engine-linked branch and actual runtime extraction are **not yet executed**.
+- The player import remains separate: the user selects a Legacy game-data folder or ZIP containing `Base`, `EP9` and TSData. The app does not ask the player to supply the EXE/DLL.
+- The audit compiles **47/47 selected host translation units** for iOS ARM64, including `memory.c`, `sims2_settings.c` and `sims2_touch.c`. Darwin platform probes, the Mach-O shim boundary check, renderer/glslang symbol audit and private source-bundle tool syntax check pass.
+- The macOS 15 audit runner reports a **16,384-byte host page size**, matching the 16 KiB page-size requirement relevant to iPhone 12. This confirms the runner environment and compile compatibility, not yet the exact production guest-window reservation on a device.
+- CI run #183 adds a runtime smoke test for reserving the 4 GiB guest window at the upstream 128 GiB base and exercising 16 KiB `mprotect`, `mincore` and `madvise`; its audit job is still queued at the time of this update.
 
-**Still not complete:** the generated Sims2EP9 C corpus, complete host/renderer object graph, full engine link into the app, iOS audio backend, final input integration, Vulkan renderer initialization from the app, device installation and actual gameplay. The current IPA is an **unsigned launcher with MoltenVK linked**, not a playable Sims 2 port. The app deliberately reports that the native runtime is not linked.
+**Still not complete:** generated Sims2EP9 C corpus, full host + renderer + shader + game-corpus link, iOS audio backend, APK-derived touch/UI port, runtime extraction in an engine-linked app, installation on an iPhone, and actual gameplay. The current IPA is **not playable**; it is a launcher build with renderer dependencies linked, not the full game engine.
 
-**Next engineering gate:** build the private lifted C corpus and complete the full host + renderer + shader compiler + game-corpus link. Keep generated game-derived code, original PE images and the final game-bearing IPA out of this public repository.
+## Runtime data vs developer build inputs
 
-### Runtime game data vs developer build inputs
+- The pinned Android APK stores its exact `Sims2EP9.exe`, `ijl15.dll` and generated port resources in `assets/runtime.zip`. The iOS app is being wired to install these APK-owned runtime resources automatically.
+- The player's TSData/game-data import remains a separate in-app operation. No full 12 GB game folder needs to be uploaded for the developer-side lift.
+- The new private-source workflow downloads the pinned APK, verifies its hash, extracts only the two pinned PE build inputs, runs the upstream lifter, and packages generated C source without original PE images or compiled binaries.
+- The private source-generation workflow is prepared and its Python tool passes syntax validation. It did not run in #181 because `S2_GENERATED_SOURCE_REPO` and `S2_GENERATED_SOURCE_TOKEN` are not configured; the private checkout, source generation and full engine link were skipped.
+- One-time setup instructions: [PRIVATE_BUILD_SETUP.md](PRIVATE_BUILD_SETUP.md). The generated C corpus, original PE inputs, APK-derived runtime bundle in the final app, and final game-bearing IPA must remain private.
+- The Android APK touch/UI behavior is audited in [IOS_TOUCH_UX_AUDIT.md](IOS_TOUCH_UX_AUDIT.md). The original `TouchLayer.java` and `GameActivity.java` forward into existing native `s2_touch_*` APIs; iOS should port the Android gesture/state machine and overlay to UIKit while reusing those C APIs. This UI/control port is **not implemented yet**.
+- Additional APK runtime/import details: [IOS_ANDROID_REFERENCE_AUDIT.md](IOS_ANDROID_REFERENCE_AUDIT.md).
 
-- The player-facing iOS import is the game-data folder/ZIP (Legacy `Base`, `EP9` and the other data packages). This is selected inside the app at runtime; it is not a requirement to upload the full installation during development.
-- The pinned Android APK packages its exact `Sims2EP9.exe`, `ijl15.dll` and generated port resources in `assets/runtime.zip`. The upstream README documents the matching executable/DLL hashes and states that the APK still requires the player's separate game-data packages.
-- That APK runtime bundle can be used as a controlled developer-side source for the iOS static lift and embedded port resources, without asking the player to import the EXE/DLL into the iOS app. The lifted C corpus and final engine binary must remain private and must not be uploaded as public Actions artifacts.
-- The iOS import shell currently copies a selected folder or extracts a ZIP into app storage. It does not yet support the Android APK's direct play from a stored, uncompressed ZIP; that remains an archive-mount parity task.
+## Current truthful status
 
-- Repository visibility: **public** (verified via GitHub API). Main branch remains at `e8c6e7572b10f992973c571e2f5ded892165c667`; no experimental code has been merged.
-- Isolated branch `experiment/guest-memory-accessors` reached commit `b5255cf69fcdc26f1ad86226cd1d470ce0f8e1b2` and passed:
-  - [Guest memory accessor experiment](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46790923832)
-  - [Guest memory lifter audit](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46790923799)
-- The experiment's native macOS 15 runtime test measured 16,384-byte host pages and passed checked 4 KiB guest-page cross-boundary permission tests, denied-write atomicity, SIMD-sized and x87-sized accesses, bulk copy/fill, bit operations, and concurrent protect/access serialization.
-- The same experiment passed the actual pinned pcrecomp Lifter, SSE extension and production liftlib adapter integration tests, plus iOS ARM64 syntax compilation of the checked runtime and representative emitted access expressions.
-- Scope: this is still isolated experimental code, not merged into main. The native test uses a macOS-accepted guest-base override; production guest-window reservation at the intended address remains unresolved. Full game-corpus regeneration/scanning, performance benchmarking, full engine build/link, Metal/MoltenVK WSI, UIKit/audio/input integration, IPA packaging, device installation and gameplay remain unverified.
-- At the initial baseline inspection there was no `.xcodeproj`, `.xcworkspace`, iOS app `Info.plist`, UIKit app entry point or Metal/MoltenVK integration; the current branch now has a generated XcodeGen project and launcher shell.
-- Reviewed the complete pinned upstream repository and latest `0.4-dev` release. It already contains a substantial Android implementation (static lifter, Win32 host, custom GLES/Vulkan renderers, Java launcher, touch/gamepad, audio, asset/archive handling and packaging). This is useful source material, but Android Activity/SurfaceView/JNI/AAudio/Android WSI cannot be reused as iOS app glue. A detailed source-by-source reuse and adaptation plan is in [UPSTREAM_REUSE_AUDIT.md](UPSTREAM_REUSE_AUDIT.md). Existing `codemagic.yaml` runs a source audit only; it does not produce an IPA.
-- The repository also contains no `port.json`, `original/` game binaries or `generated/` C corpus. The pinned upstream lifter requires the user's legally owned Sims 2 executable/DLL inputs and a matching port configuration to generate the game code. Those copyrighted binaries must not be committed to this public repository; a private, controlled input channel is required before a full game build can be attempted.
-- Detailed experimental evidence and next gates: [RUN_2026-12-02.md](https://github.com/NoMood2542/Ts2-ios-port/blob/experiment/guest-memory-accessors/ios/experiments/guest-memory-accessors/RUN_2026-12-02.md).
-
-**Current truthful status:** checked-memory/lifter prototype gates are passing on the experiment branch. The complete Sims 2 iOS port is not yet built or playable.
+- Verified: iOS ARM64 launcher build, static MoltenVK/glslang linkage, 47 selected host object builds, Darwin compile probes, 16 KiB macOS host page size, and source-bundle generator syntax.
+- Unverified: exact 4 GiB guest-window runtime probe (run #183 pending), actual APK runtime ZIP installation, full engine link, touch/UI behavior, device installation, frame rate, thermal behavior and gameplay.
+- Main branch remains unchanged; experimental work is isolated on `work/ios-renderer-link-audit`.
+- The public repository contains no lifted C corpus or game-bearing binaries. The private-source workflow is the controlled route to the full engine build.
 
 ## Run #12 — 1 December 2026
 
