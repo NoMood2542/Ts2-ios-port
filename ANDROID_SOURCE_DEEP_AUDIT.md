@@ -381,3 +381,37 @@ Pinned upstream commit: `3bebe11e1067af564a3e43e3b943a6a8ed82413b`.
 1. Run the current Codemagic full-engine workflow and inspect its renderer report plus final link boundary.
 2. Add a small deterministic iOS texture probe using representative DXT1, DXT3 and DXT5 blocks (including non-multiple-of-four dimensions and alpha cases), comparing GPU readback or rendered output against the upstream CPU decoder.
 3. Only after correctness, benchmark cache-on/cache-off load time and memory on an iPhone 12. Do not block first playable on pre-generating the optional cache.
+
+
+
+## Phase 5 — iOS Neighborhood session safety and backup generations
+
+### Android source contract confirmed
+
+- The live Legacy neighborhood path is relative to the engine data root: `Documents/EA Games/The Sims 2 Legacy/Neighborhoods`. On iOS, `void_game_main` receives the app's `Application Support/TheSims2/Data` directory as its data root, so the equivalent save path is inside that directory; the game-data import tree is separate.
+- Android's `NeighborhoodBackup` acquires a process guard, inspects the previous session marker, mirrors the live save before starting the engine, and writes `running` before play. It only marks the session `clean` after a normal engine exit. A prior unclean session or neighborhood-load failure prevents refreshing the last known-good backup.
+- Upstream `android/host/files.c` also writes the same `Backups/Neighborhoods.session.properties` marker when it detects neighborhood mutations. It revokes a clean marker before allowing later writes; the native file layer is therefore part of the safety contract, not just a launcher convenience.
+- Android's full backup implementation is substantially more advanced than a folder copy: manifest validation, pending marker, changed-file copies, fsync, resume sidecars, timeout/low-space handling, reverse-delta previous generation, staged restore and recovery. iOS does not yet have this full parity.
+
+### iOS implementation committed
+
+- Added `ios/App/S2NeighborhoodBackup.h/.m` and included the implementation in `ios/App/project.yml`.
+- `RootViewController.startGame` calls `prepareSessionAtDataRoot:error:` after runtime installation and before entering `void_game_main`. If the durable session marker cannot be written, the game does not start.
+- Before a session, the helper inventories the existing Neighborhoods tree, rejects symlinks/non-regular files, copies it to a staging generation, compares sorted path/type/size/mtime inventories, then rotates the old current generation to `Neighborhoods.previous` and promotes the verified staging tree. Interrupted rotation recovery checks the rotating generation and then previous generation when current is absent.
+- A prior `running` or invalid marker holds the existing backup rather than overwriting it. A normal engine return (exit code 0) atomically writes `clean`; nonzero exit leaves `running` so the next launch will hold the backup.
+- Snapshot failures are logged and do not destroy the existing backup; inability to create the session marker is a hard launch stop.
+
+### Verification boundary and known gaps
+
+- **Source committed:** lifecycle wiring, atomic marker publication with fsync+rename, conservative unclean-session hold, staging copy and inventory verification, one previous generation, interrupted rotation recovery.
+- **Not implemented:** Android-equivalent lock/guard, resumable/incremental copying, manifest with content hashes, low-space preflight, progress/cancel UI, neighborhood-load failure recovery record, per-neighborhood recovery UI, manual restore UI, and background clean-save/quiescence integration.
+- The iOS marker integration does not yet prove that the native upstream marker code is included and correctly uses the same data-root path in the actual iOS generated engine. This must be verified in the full link and runtime log.
+- No Xcode/Apple SDK compile, Codemagic run, filesystem interruption test, simulated crash test, or device save/restore test has been executed. This is **source implementation only**, not verified save protection.
+- Do not advertise this as full Android backup parity or as a guarantee against all save corruption.
+
+### Next gates
+
+1. Run an iOS target compile and inspect the generated engine's native marker symbols/path.
+2. Add deterministic filesystem tests for clean snapshot, unclean hold, corrupt marker hold, interrupted staging, interrupted rotation, failed copy and rollback.
+3. Port the Android manifest/delta/resumable backup core and targeted neighborhood recovery only after the initial lifecycle integration is compiled and tested.
+4. Audit the separate 4 KiB guest-page versus 16 KiB host-page protection blocker before any playable/runtime claim.
