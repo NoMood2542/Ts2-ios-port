@@ -718,7 +718,7 @@ changes.append("Route custom computed-RET stack reads and sequential REP-MOVS el
 # PC parameter, so diagnostics use PC=0 until stack lowering is instruction-aware.
 runtime_types_path = root / "android/runtime/recomp_types.h"
 runtime_types = runtime_types_path.read_text(encoding="utf-8")
-proto_anchor = """#define MEM8(addr)"""
+proto_anchor = """#define MEM8(addr)   (*(RECOMP_MEM_QUAL uint8_t *)ADDR(addr))"""
 proto_addition = """/* iOS checked guest accessors; PC is zero for legacy stack macros. */
 uint64_t void_guest_load(uint32_t address, uint32_t width, uint32_t pc);
 void void_guest_store(uint32_t address, uint64_t value, uint32_t width, uint32_t pc);
