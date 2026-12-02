@@ -10,6 +10,7 @@ on:
       - 'tools/ios_source_inventory.py'
       - 'tools/ios_compile_candidates.py'
       - 'tools/ios_build_host_objects.py'
+      - 'tools/ios_build_glslang.py'
       - 'tools/ios_patch_renderer.py'
       - 'tools/ios_patch_upstream.py'
       - 'ios/**'
