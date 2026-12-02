@@ -415,3 +415,16 @@ Next: compile the target, test crash/rotation cases, then implement manifest-bac
 - No source generation, compile, test, link or device validation has run. REP STOS/LODS/CMPS/SCAS, SSE, x87 and SSE-extension raw accesses remain outstanding.
 - Commit: `6fc8240` — route indirect CALL and computed JMP memory targets through checked reads.
 - Next: string emitters (including bulk REP paths) with x86 direction/partial-progress semantics; then SSE/x87 helpers and automated generated-source audit.
+
+
+
+## Phase 12–14 — remaining guest-memory emitter coverage (source-only)
+
+- Added per-element checked MOVS/STOS/LODS and CMPS/SCAS lowering. REP updates ECX and ESI/EDI after each successful element, honors DF, preserves sequential overlap behavior, and avoids bulk copies that cannot represent partial progress. Unsupported address-size and FS/GS segment overrides trap explicitly.
+- Patched the separate SSE/SSE2 lifter for scalar lanes and MXCSR; central 128-bit XMM load/store helpers now use checked byte transfers.
+- Patched project SSE extensions and MMX memory operands, including PMOVZX raw copies, PEXTRB/PINSRB/PINSRW, MOVDDUP, x87 environment, and FISTTP paths.
+- Patched x87 scalar float/double/integer and 80-bit paths, FISTP qword, arithmetic sources, status/control words, plus bit-test, XLAT, patch-site, far-pointer, DOS RET and project IAT tail-jump bypasses.
+- Added arbitrary-width checked byte read/write/fill helpers and generated-runtime declarations. Report manifest now includes all patched lifter/runtime files.
+- **Not verified:** the patch generator has not been executed against the pinned upstream checkout; no generated-C scan, compiler build, test suite, link, or device run has been performed. This is not proof of complete coverage. Guest faults remain fail-closed termination rather than Win32 SEH; global VM-lock contention/performance remains unmeasured.
+- Commits: `faa2c84` REP/string lowering; `6ceb934` byte/SIMD/x87 helpers; `7949c04` x87 lowering; `7cec4b9` SSE and x87 tail lowering; `cfcaf9d` SSE extension/MMX; `4fd6639` scalar special cases; `dd97215` RET block correction; `47dbdd9` far-pointer anchor correction; `f2c04e2` newline handling; `39a06fe` SSE patch ordering; `974d390` x87 duplicate patch removal; `d18f52b` patch report manifest; `39afcc0` x87 qword anchor correction; `ccd616f` custom IAT tail-jump patch; `397becb` x87 arithmetic source reads; `593373d` FISTTP stores.
+- Next mandatory gate: run `tools/ios_patch_upstream.py` on the exact pinned source, fix any anchor/runtime-generation failures, inspect the resulting diff, then run a generated-C audit that rejects unchecked guest pointers before compiling. Only after that can memory coverage be marked verified.
