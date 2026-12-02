@@ -194,3 +194,12 @@ The iOS native touch bridge now exposes the existing engine-side object preview,
 - Ported Build fill-arm: 450 ms long-press in Build with tool token 3 arms fill only for native fill kinds 1/2 (FloorPattern/Wallpaper); release submits the fill command; second pointer cancels the armed fill.
 - Rotate/height/fill point conversion now uses the actual UIKit viewport dimensions with the shared letterbox transform. Command receipts are polled through the native shared status API; no command is retried while pending.
 - **Unverified:** no Apple SDK compile, Codemagic build, or iPhone 12 runtime test has verified this code. Catalog drag's tool-token transition and object placement behavior still require live gameplay validation. MORE_BUTTON testing-cheats callback is still not ported.
+
+
+## MORE_BUTTON and testing-cheats parity audit — 2 December 2026
+
+The pinned Android behavior is explicit: TouchLayer consumes a stable long press on MORE_BUTTON and calls GameActivity.touchCheatsRequested(). GameActivity.showCheats() snapshots context, game size and layout epoch, blocks gameplay input, requests the native cheat catalog asynchronously, and displays grouped command rows plus a console. The native backend is android/host/sims2_cheats.c, whose Android JNI surface includes request, status, rows, cancel and testing-cheats-state methods.
+
+The current iOS S2TouchOverlay.fireLongPress returns immediately for S2TouchMoreButton; this avoids the incorrect generic mouse action but does not yet reproduce Android behavior. The iOS bridge has no cheat catalog API and there is no UIKit cheat catalog/console. The next work must expose a platform-neutral API from the native cheat module, wrap it with guarded iOS C ABI functions, port the asynchronous catalog/console UI and stale-context cancellation, and only then connect the long-press callback. Do not ship a fake/placeholder menu or send a mouse click for this gesture.
+
+Status: audited against pinned upstream source; implementation and device verification remain outstanding.
