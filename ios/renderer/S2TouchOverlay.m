@@ -146,7 +146,7 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
     if(![self previewStillValid]||self.pendingCommandSerial)return;
     CGPoint p=self.previewPoint;
     uint64_t r=s2i_touch_rotate_object((float)(p.x/self.bounds.size.width),(float)(p.y/self.bounds.size.height),
-        self.previewTool,self.previewContext,self.previewSize,(unsigned)self.previewEpoch,-1);
+        (float)self.bounds.size.width,(float)self.bounds.size.height,self.previewTool,self.previewContext,self.previewSize,(unsigned)self.previewEpoch,-1);
     [self sendObjectCommand:r kind:1];
 }
 - (void)placeObject { [self sendPlacementClick]; }
@@ -160,7 +160,7 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
     if(![self previewStillValid]||self.pendingCommandSerial||!s2i_touch_object_height_capable(self.previewTool))return;
     CGPoint p=self.previewPoint;
     uint64_t r=s2i_touch_height_object((float)(p.x/self.bounds.size.width),(float)(p.y/self.bounds.size.height),
-        self.previewTool,self.previewContext,self.previewSize,(unsigned)self.previewEpoch,direction);
+        (float)self.bounds.size.width,(float)self.bounds.size.height,self.previewTool,self.previewContext,self.previewSize,(unsigned)self.previewEpoch,direction);
     [self sendObjectCommand:r kind:1];
 }
 - (void)raiseObject { [self changeObjectHeight:1]; }
@@ -404,7 +404,7 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
             self.fillArmed=NO;
             if(!self.multi&&[self originStillValid]){
                 uint64_t receipt=s2i_touch_fill_room((float)(self.downPoint.x/self.bounds.size.width),
-                    (float)(self.downPoint.y/self.bounds.size.height),self.originTool,self.originContext,
+                    (float)(self.downPoint.y/self.bounds.size.height),(float)self.bounds.size.width,(float)self.bounds.size.height,self.originTool,self.originContext,
                     self.originSize,(unsigned)self.originEpoch);
                 [self sendObjectCommand:receipt kind:2];
             }
