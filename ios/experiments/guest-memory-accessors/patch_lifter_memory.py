@@ -83,12 +83,12 @@ REPLACEMENTS = (
     (
         'lines.append(f"MEM16({addr}) = (int16_t)fp_to_int({src}); {comment}")',
         '''value = f"(int16_t)fp_to_int({src})"
-                lines.append(f"{self._fmt_mem_write(ops[0].mem, 2, value)}; {comment}")''',
+                    lines.append(f"{self._fmt_mem_write(ops[0].mem, 2, value)}; {comment}")''',
     ),
     (
         'lines.append(f"MEM32({addr}) = (uint32_t)(int32_t)fp_to_int({src}); {comment}")',
         '''value = f"(uint32_t)(int32_t)fp_to_int({src})"
-                lines.append(f"{self._fmt_mem_write(ops[0].mem, 4, value)}; {comment}")''',
+                    lines.append(f"{self._fmt_mem_write(ops[0].mem, 4, value)}; {comment}")''',
     ),
     (
         'f"MEM64({addr}) = (uint64_t)_q; }} {comment}")',
