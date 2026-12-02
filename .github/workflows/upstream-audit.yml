@@ -30,7 +30,7 @@ permissions:
 jobs:
   moltenvk-ios:
     needs: audit
-    runs-on: macos-15
+    runs-on: macos-14
     timeout-minutes: 20
     permissions:
       actions: read
