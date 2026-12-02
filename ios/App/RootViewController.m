@@ -1,6 +1,5 @@
 #import "RootViewController.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
-#import <CommonCrypto/CommonDigest.h>
 #import "metal_window.h"
 #import "s2r_ios_bridge.h"
 
@@ -8,33 +7,34 @@ extern NSString * const S2RendererFramePresentedNotification;
 extern NSString * const S2RendererFailureNotification;
 extern NSString * const S2GameExitedNotification;
 
-static NSString * const kExecutableSHA256 = @"7b65c2e8cb3100368d3e10db422768d99ef07169a7cee3aa30e6908aefd0ea88";
-static NSString * const kJpegLibrarySHA256 = @"41d37bfb0a39017497e0aa373dc01f71ac9c5046c75f7cd269bee52112a5f3a1";
-
-static NSString *S2SHA256ForFile(NSURL *url)
+/* Match the Original launcher's Install.child(): Windows game paths are case-insensitive. */
+static NSURL *S2ChildURL(NSURL *parent, NSString *component)
 {
-    NSInputStream *stream = [NSInputStream inputStreamWithURL:url];
-    if (!stream) return nil;
-    [stream open];
-
-    CC_SHA256_CTX context;
-    CC_SHA256_Init(&context);
-    uint8_t buffer[64 * 1024];
-    NSInteger count = 0;
-    while ((count = [stream read:buffer maxLength:sizeof buffer]) > 0) {
-        CC_SHA256_Update(&context, buffer, (CC_LONG)count);
+    NSFileManager *fm = NSFileManager.defaultManager;
+    NSArray<NSURL *> *children = [fm contentsOfDirectoryAtURL:parent
+        includingPropertiesForKeys:@[NSURLIsDirectoryKey] options:0 error:nil];
+    for (NSURL *child in children) {
+        if ([child.lastPathComponent caseInsensitiveCompare:component] == NSOrderedSame) return child;
     }
-    NSError *streamError = stream.streamError;
-    [stream close];
-    if (count < 0 || streamError) return nil;
+    return nil;
+}
 
-    unsigned char digest[CC_SHA256_DIGEST_LENGTH];
-    CC_SHA256_Final(digest, &context);
-    NSMutableString *hex = [NSMutableString stringWithCapacity:CC_SHA256_DIGEST_LENGTH * 2];
-    for (NSUInteger i = 0; i < CC_SHA256_DIGEST_LENGTH; ++i) {
-        [hex appendFormat:@"%02x", digest[i]];
+static NSURL *S2ResolveRelativePath(NSURL *root, NSString *relative)
+{
+    NSURL *current = root;
+    for (NSString *part in [relative componentsSeparatedByString:@"/"]) {
+        if (part.length == 0) continue;
+        current = S2ChildURL(current, part);
+        if (!current) return nil;
     }
-    return hex;
+    return current;
+}
+
+static BOOL S2IsDirectory(NSURL *url)
+{
+    NSNumber *isDirectory = nil;
+    return url && [url getResourceValue:&isDirectory forKey:NSURLIsDirectoryKey error:nil]
+        && isDirectory.boolValue;
 }
 
 static NSURL *S2ApplicationSupportDirectory(void)
@@ -95,7 +95,7 @@ static NSURL *S2ApplicationSupportDirectory(void)
 
     self.statusLabel = [[UILabel alloc] init];
     self.statusLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    self.statusLabel.text = @"Import a supported Sims 2 Legacy Collection folder to continue.";
+    self.statusLabel.text = @"Import your Sims 2 game data folder to continue.";
     self.statusLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightMedium];
     self.statusLabel.textColor = UIColor.whiteColor;
     self.statusLabel.numberOfLines = 0;
@@ -162,20 +162,25 @@ static NSURL *S2ApplicationSupportDirectory(void)
         self.statusLabel.text = @"Supported game files verified. The native game runtime is not linked into this build yet.";
 #endif
     } else {
-        self.statusLabel.text = @"Select the installation folder that contains EP9/TSBin/Sims2EP9.exe.";
+        self.statusLabel.text = @"Select the game data folder containing Base/TSData and EP9/TSData.";
     }
 }
 
 - (BOOL)verifyGameAtRoot:(NSURL *)root showErrors:(BOOL)show
 {
-    NSURL *bin = [[root URLByAppendingPathComponent:@"EP9" isDirectory:YES] URLByAppendingPathComponent:@"TSBin" isDirectory:YES];
-    NSURL *exe = [bin URLByAppendingPathComponent:@"Sims2EP9.exe"];
-    NSURL *dll = [bin URLByAppendingPathComponent:@"ijl15.dll"];
-    NSString *exeHash = S2SHA256ForFile(exe);
-    NSString *dllHash = S2SHA256ForFile(dll);
-    BOOL valid = [exeHash isEqualToString:kExecutableSHA256] && [dllHash isEqualToString:kJpegLibrarySHA256];
+    /* Mirrors android/port.json and Install.missing() in the Original:
+       required Base/TSData/, EP9/TSData/, plus the Legacy marker file. */
+    NSURL *baseData = S2ResolveRelativePath(root, @"Base/TSData");
+    NSURL *epData = S2ResolveRelativePath(root, @"EP9/TSData");
+    NSURL *marker = S2ResolveRelativePath(root, @"EP9/TSData/Res/Config/globalProps.xml");
+    NSNumber *markerSize = nil;
+    BOOL markerReadable = marker
+        && [marker getResourceValue:&markerSize forKey:NSURLFileSizeKey error:nil]
+        && markerSize.unsignedLongLongValue > 0;
+    BOOL valid = S2IsDirectory(baseData) && S2IsDirectory(epData) && markerReadable;
     if (!valid && show) {
-        [self showMessage:@"Unsupported game files" message:@"This port currently targets the hash-pinned Sims 2 Legacy Collection executable and ijl15.dll. Choose the correct game installation folder; other releases have not been verified."];
+        [self showMessage:@"Game data not recognized"
+            message:@"Choose the Sims 2 Legacy game data folder. It must contain Base/TSData/, EP9/TSData/, and EP9/TSData/Res/Config/globalProps.xml. Folder names are matched without regard to case, as in the Original launcher."];
     }
     return valid;
 }
@@ -210,11 +215,22 @@ static NSURL *S2ApplicationSupportDirectory(void)
             [fm removeItemAtURL:staging error:nil];
             return;
         }
-        [fm removeItemAtURL:destination error:nil];
+        /* Transactional swap: keep the previous import until the new staging copy is installed. */
+        NSURL *backup = [parent URLByAppendingPathComponent:@"Game.previous" isDirectory:YES];
+        [fm removeItemAtURL:backup error:nil];
+        BOOL hadPrevious = [fm fileExistsAtPath:destination.path];
+        if (hadPrevious && ![fm moveItemAtURL:destination toURL:backup error:&error]) {
+            [fm removeItemAtURL:staging error:nil];
+            [self showMessage:@"Import failed" message:error.localizedDescription ?: @"Could not preserve the previous game data."];
+            return;
+        }
         if (![fm moveItemAtURL:staging toURL:destination error:&error]) {
+            if (hadPrevious) [fm moveItemAtURL:backup toURL:destination error:nil];
+            [fm removeItemAtURL:staging error:nil];
             [self showMessage:@"Import failed" message:error.localizedDescription ?: @"The verified game folder could not be installed."];
             return;
         }
+        [fm removeItemAtURL:backup error:nil];
         self.gameRootURL = destination;
         self.launchButton.enabled = YES;
 #if defined(S2_ENGINE_LINKED)
