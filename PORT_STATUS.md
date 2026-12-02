@@ -10,6 +10,14 @@
 
 ## Latest verified update — 2 December 2026
 
+## Additional verified milestones — 2 December 2026
+
+- [PR #2](https://github.com/NoMood2542/Ts2-ios-port/pull/2) merged the iOS ARM64 host object-generation gate. [Run 46794030750](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46794030750) passed: 47/47 selected Darwin-patched, non-GLES host translation units produced actual Mach-O object files. The `ios-host-object-report.json` and object files were uploaded as an artifact. This is object compilation only, not a full link.
+- [MoltenVK iOS package build](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46794433190) passed on the pinned upstream commit `5189f8de86ec365860f63bf1da736815cfaea5cd`. It produced static and dynamic iOS ARM64 XCFrameworks. The static archive was verified at `MoltenVK/static/MoltenVK.xcframework/ios-arm64/libMoltenVK.a`.
+- Isolated branch [work/ios-moltenvk-build](https://github.com/NoMood2542/Ts2-ios-port/tree/work/ios-moltenvk-build) contains an initial UIKit `CAMetalLayer` view/window adapter and `VK_EXT_metal_surface` helper. Compilation and static-link validation against the pinned MoltenVK artifact are pending in hosted CI. These files are not merged.
+- The renderer adaptation still requires patching upstream `s2r_vulkan.c` Android WSI and `s2r_vkdriver.c` Android dynamic-driver loading, handling `VK_KHR_portability_subset`, and validating the shared D3D9 front end. No renderer or engine link is yet claimed.
+
+
 ## Latest iOS source/host compile audit — 2 December 2026
 
 - Isolated implementation branch: [work/ios-source-manifest](https://github.com/NoMood2542/Ts2-ios-port/tree/work/ios-source-manifest).
