@@ -637,6 +637,49 @@ host = host.replace(host_scalar_anchor, host_scalar_addition, 1)
 host_path.write_text(host, encoding="utf-8", newline="\n")
 changes.append("Declare fail-closed scalar guest-memory accessors")
 
+
+# Route ordinary lifted x86 scalar memory operands through checked transfers.
+# This deliberately leaves string/SSE/x87 special emitters for separate passes.
+lift_path = root / "tools/liftlib.py"
+lift = lift_path.read_text(encoding="utf-8")
+class_anchor = """class CheckedLifter(Lifter):
+    def _make_condition(self, mnemonic):"""
+class_replacement = """class CheckedLifter(Lifter):
+    def _fmt_mem_read(self, mem, size: int) -> str:
+        addr = self._fmt_mem_addr(mem)
+        pc = getattr(self, "_guest_access_pc", 0)
+        return f"void_guest_load({addr}, {size}u, 0x{pc:08X}u)"
+
+    def _fmt_mem_write(self, mem, size: int, value: str) -> str:
+        addr = self._fmt_mem_addr(mem)
+        pc = getattr(self, "_guest_access_pc", 0)
+        if size == 1:
+            value = f"(uint8_t)({value})"
+        elif size == 2:
+            value = f"(uint16_t)({value})"
+        elif size == 4:
+            value = f"(uint32_t)({value})"
+        elif size == 8:
+            value = f"(uint64_t)({value})"
+        else:
+            return f'void_lift_trap(0x{pc:08X}u, "unsupported scalar guest store width {size}");'
+        return f"void_guest_store({addr}, (uint64_t)({value}), {size}u, 0x{pc:08X}u)"
+
+    def _make_condition(self, mnemonic):"""
+if lift.count(class_anchor) != 1:
+    raise SystemExit("liftlib.py: CheckedLifter class anchor changed")
+lift = lift.replace(class_anchor, class_replacement, 1)
+insn_anchor = """    def lift_instruction(self, instruction):
+        mnemonic = instruction.mnemonic.split()[-1]"""
+insn_replacement = """    def lift_instruction(self, instruction):
+        self._guest_access_pc = instruction.address & 0xFFFFFFFF
+        mnemonic = instruction.mnemonic.split()[-1]"""
+if lift.count(insn_anchor) != 1:
+    raise SystemExit("liftlib.py: CheckedLifter instruction anchor changed")
+lift = lift.replace(insn_anchor, insn_replacement, 1)
+lift_path.write_text(lift, encoding="utf-8", newline="\\n")
+changes.append("Route generic lifted scalar memory operands through checked guest load/store helpers; unsupported stores trap")
+
 path.write_text(source, encoding="utf-8", newline="\n")
 report = {
     "scope": "ephemeral Darwin compatibility patch to the pinned upstream checkout; guest-window reservation and 16 KiB mapping behavior still require runtime validation",
