@@ -120,7 +120,7 @@ def main() -> None:
     args.report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     Path("build/ios-engine-defined-symbols.txt").write_text(defined_text, encoding="utf-8")
     Path("build/ios-engine-undefined-symbol-references.txt").write_text(undefined_text, encoding="utf-8")
-    Path("build/ios-engine-external-symbols.txt").write_text("\\n".join(undefined) + "\\n", encoding="utf-8")
+    Path("build/ios-engine-external-symbols.txt").write_text(chr(10).join(undefined) + chr(10), encoding="utf-8")
     print(f"PASS: packaged {len(all_objects)} ARM64 objects into {args.output}")
     print(f"PASS: required symbols {required}; {len(undefined)} external symbols remain after archive resolution")
     print(f"PASS: archive SHA-256 {report['archive_sha256']}")
