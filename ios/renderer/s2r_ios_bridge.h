@@ -13,7 +13,10 @@ extern "C" {
 /* Call on the main thread before void_game_main(). */
 void s2r_ios_renderer_init(const char *cache_directory);
 
-/* True when the statically linked MoltenVK loader symbol is present. */
+/* Retain the statically linked MoltenVK and glslang entry points under dead_strip. */
+void void_ios_force_link_dependencies(void);
+
+/* True when the statically linked dependency entry points are present. */
 int void_ios_moltenvk_linked(void);
 int void_ios_glslang_linked(void);
 
