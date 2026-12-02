@@ -1063,16 +1063,7 @@ sse_lift_path.write_text(sse_lift, encoding="utf-8", newline="\\n")
 changes.append("Route SSE/SSE2 lane, MXCSR and 64-bit move memory operands through checked guest accessors")
 
 # Close remaining x87 integer arithmetic and qword-store paths.
-x87_tail_replacements = [
-    ('lines.append(f"{{ int64_t _q = fp_st0_to_i64(_st[0], g_st_i64[0], _fpu_cw);{pop} MEM64({addr}) = (uint64_t)_q; }} {comment}")',
-     'lines.append(f"{{ int64_t _q = fp_st0_to_i64(_st[0], g_st_i64[0], _fpu_cw);{pop} void_guest_store({addr}, (uint64_t)_q, 8u, 0x{insn.address:08X}u); }} {comment}")'),
-]
-for old, new in x87_tail_replacements:
-    if vendor_lift.count(old) != 1:
-        raise SystemExit("pcrecomp lift32.py: x87 tail emitter anchor changed")
-    vendor_lift = vendor_lift.replace(old, new, 1)
-vendor_lift_path.write_text(vendor_lift, encoding="utf-8", newline="\\n")
-changes.append("Route x87 qword stores and integer arithmetic operands through checked accessors")
+
 
 
 # Complete project SSE-extension memory operands, including the x87 environment.
