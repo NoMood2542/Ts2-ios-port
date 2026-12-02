@@ -2,6 +2,7 @@
 #import <QuartzCore/CAMetalLayer.h>
 #include <pthread.h>
 #include <stdint.h>
+#include <math.h>
 #include "metal_window.h"
 
 static pthread_mutex_t g_window_lock = PTHREAD_MUTEX_INITIALIZER;
