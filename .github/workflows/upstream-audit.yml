@@ -443,6 +443,23 @@ jobs:
           python3 tools/ios_build_host_objects.py
 
 
+      - name: Download renderer archives from verified Run 131
+        uses: actions/download-artifact@v4
+        with:
+          name: sims2-ios-renderer-objects
+          run-id: 46822836548
+          github-token: ${{ github.token }}
+          path: build/renderer-evidence
+
+      - name: Audit combined host and renderer symbol boundary
+        run: |
+          set -euo pipefail
+          python3 tools/ios_audit_combined_symbols.py \
+            --host-objects build/ios-host-objects \
+            --renderer build/renderer-evidence/build/ios-renderer-objects/libS2RendererFrontend.a \
+            --mojo build/renderer-evidence/build/ios-renderer-objects/libS2MojoShader.a \
+            --output ios-combined-symbol-audit.json
+
       - name: Compile upstream guest-memory source for iOS ARM64
         run: |
           set -euo pipefail
