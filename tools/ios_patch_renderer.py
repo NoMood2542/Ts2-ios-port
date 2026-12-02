@@ -325,6 +325,41 @@ static void run_buffer_create(void *args)
 #else
 """ + original_create + "#endif\n\n"
     resource = resource[:create_a] + ios_create + resource[create_b:]
+    destroy_start = "static void run_buffer_destroy(void *args)"
+    destroy_end = "static void buffer_destroy(void_com_object *o)"
+    if resource.count(destroy_start) != 1 or resource.count(destroy_end) != 1:
+        raise SystemExit("d3d9_resource.c: pinned run_buffer_destroy boundaries changed")
+    destroy_a, destroy_b = resource.index(destroy_start), resource.index(destroy_end)
+    original_destroy = resource[destroy_a:destroy_b]
+    ios_destroy = """#if defined(VOID_IOS_APP)
+static void run_buffer_destroy(void *args)
+{
+    d3d_buffer *b = *(d3d_buffer **)args;
+    s2r_buffer_release(b);
+    free(b);
+}
+#else
+""" + original_destroy + "#endif\\n\\n"
+    resource = resource[:destroy_a] + ios_destroy + resource[destroy_b:]
+
+    upload_start = "static void run_buffer_upload(void *args)"
+    upload_end = "/* Bytes the buffers sent (frame statistics):"
+    if resource.count(upload_start) != 1 or resource.count(upload_end) != 1:
+        raise SystemExit("d3d9_resource.c: pinned run_buffer_upload boundaries changed")
+    upload_a, upload_b = resource.index(upload_start), resource.index(upload_end)
+    original_upload = resource[upload_a:upload_b]
+    ios_upload = """#if defined(VOID_IOS_APP)
+static void run_buffer_upload(void *args)
+{
+    buffer_upload_args *a = (buffer_upload_args *)args;
+    d3d_buffer *b = a->b;
+    s2r_buffer_upload(b, a->lo, a->length, a->whole != 0, a->unsynchronized != 0,
+        (const uint8_t *)(a + 1));
+}
+#else
+""" + original_upload + "#endif\\n\\n"
+    resource = resource[:upload_a] + ios_upload + resource[upload_b:]
+
     resource_path.write_text(resource, encoding="utf-8")
     changes.append("Disable GLES-only EGL persistent-buffer storage on the Vulkan-only iOS target")
 
