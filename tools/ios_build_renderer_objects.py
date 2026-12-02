@@ -146,11 +146,18 @@ def main() -> int:
     run(["xcrun", "--sdk", "iphoneos", "libtool", "-static", "-o",
          str(frontend_archive), *[str(p) for p in object_paths]])
     frontend_defined = run(["xcrun", "nm", "-gU", str(frontend_archive)])
-    frontend_undefined = run(["xcrun", "nm", "-u", str(frontend_archive)])
+    # Darwin nm -u prints only symbol names (without the U type column).
+    # Use -g instead so undefined entries retain their explicit U type.
+    frontend_symbol_table = run(["xcrun", "nm", "-g", str(frontend_archive)])
     undefined_symbols = sorted({
-        parts[-1] for line in frontend_undefined.splitlines()
+        parts[-1] for line in frontend_symbol_table.splitlines()
         if len(parts := line.split()) >= 2 and parts[-2] == "U"
     })
+    if not undefined_symbols:
+        raise SystemExit(
+            "renderer archive unexpectedly has no unresolved global symbols; "
+            "refusing to publish an empty/invalid linker inventory"
+        )
     defined_symbol_count = sum(
         1 for line in frontend_defined.splitlines() if line.split()
     )
