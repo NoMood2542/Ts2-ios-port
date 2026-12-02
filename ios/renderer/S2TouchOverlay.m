@@ -86,7 +86,7 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
         if((self.hitKind&S2TouchPieItem)==0)dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(450*NSEC_PER_MSEC)),dispatch_get_main_queue(),self.longPressTask);
     }else if(!self.secondary){
         UITouch *t=touches.anyObject;if(!t||![self originStillValid]){[self cancelActiveTouches];return;}
-        [self cancelLongPress];self.secondary=t;self.multi=YES;self.moved=YES;
+        [self cancelLongPress];if(self.heldPress){s2i_touch_mouse_button(0,0);self.heldPress=self.heldButton=NO;}self.secondary=t;self.multi=YES;self.moved=YES;
         CGPoint a=[self.primary locationInView:self],b=[t locationInView:self];
         int secondKind=0;float secondX=0,secondY=0;
         CGFloat pickDiameter=48.0/MAX(self.bounds.size.width,1.0);
@@ -129,7 +129,8 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
     CGPoint p=[self.primary locationInView:self];CGFloat dx=p.x-self.lastPoint.x,dy=p.y-self.lastPoint.y;
     if(hypot(p.x-self.downPoint.x,p.y-self.downPoint.y)>8.0){self.moved=YES;[self cancelLongPress];}
     if(!self.moved){self.lastPoint=p;return;}
-    if(self.heldPress){s2i_touch_mouse_move((float)(p.x/self.bounds.size.width),(float)(p.y/self.bounds.size.height),(float)self.bounds.size.width,(float)self.bounds.size.height);}\n    else if(self.singleCameraContinuation||((self.hitKind&3)==2&&[self isNavigationContext:self.originContext tool:self.originTool])){
+    if(self.heldPress){s2i_touch_mouse_move((float)(p.x/self.bounds.size.width),(float)(p.y/self.bounds.size.height),(float)self.bounds.size.width,(float)self.bounds.size.height);}
+    else if(self.singleCameraContinuation||((self.hitKind&3)==2&&[self isNavigationContext:self.originContext tool:self.originTool])){
         s2i_touch_pan((float)(self.lastPoint.x/self.bounds.size.width),(float)(self.lastPoint.y/self.bounds.size.height),
           (float)(p.x/self.bounds.size.width),(float)(p.y/self.bounds.size.height));
     }else if((self.hitKind&3)==1&&(self.hitKind&(S2TouchLotInfo|64))){
