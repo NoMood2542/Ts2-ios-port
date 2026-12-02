@@ -508,6 +508,81 @@ int s2_cheats_row_native(unsigned serial, unsigned index, char *out, size_t capa
 #endif""")
     cheat_header.write_text(header, encoding="utf-8", newline="\n")
 
+# Checked guest-memory transfer primitives. These reuse the authoritative 4 KiB
+# page metadata and hold vm_lock across validation + transfer so VirtualProtect,
+# decommit, release and file-map replacement cannot race the access.
+access_anchor = """int void_vm_readable(uint32_t address, uint32_t size) { return range_access(address, size, 0); }
+int void_vm_writable(uint32_t address, uint32_t size) { return range_access(address, size, 1); }"""
+access_addition = access_anchor + """
+
+/* Checked guest transfers for the 16 KiB-host / 4 KiB-guest case. The host
+ * PTE may expose the union of sibling permissions; these functions enforce
+ * the exact guest-page metadata before touching bytes. vm_lock serializes the
+ * check+transfer with every VM mapping/protection mutation. */
+int void_vm_read_checked(uint32_t address, void *out, uint32_t size)
+{
+    if (!size) return 1;
+    if (!out) return 0;
+    pthread_mutex_lock(&vm_lock);
+    int ok = range_access(address, size, 0);
+    if (ok) memcpy(out, GPTR(address), size);
+    pthread_mutex_unlock(&vm_lock);
+    return ok;
+}
+
+int void_vm_write_checked(uint32_t address, const void *data, uint32_t size)
+{
+    if (!size) return 1;
+    if (!data) return 0;
+    pthread_mutex_lock(&vm_lock);
+    int ok = range_access(address, size, 1);
+    if (ok) memcpy(GPTR(address), data, size);
+    pthread_mutex_unlock(&vm_lock);
+    return ok;
+}
+
+int void_vm_move_checked(uint32_t destination, uint32_t source, uint32_t size)
+{
+    if (!size) return 1;
+    pthread_mutex_lock(&vm_lock);
+    int ok = range_access(source, size, 0) && range_access(destination, size, 1);
+    if (ok) memmove(GPTR(destination), GPTR(source), size);
+    pthread_mutex_unlock(&vm_lock);
+    return ok;
+}
+
+int void_vm_fill_checked(uint32_t destination, int value, uint32_t size)
+{
+    if (!size) return 1;
+    pthread_mutex_lock(&vm_lock);
+    int ok = range_access(destination, size, 1);
+    if (ok) memset(GPTR(destination), value, size);
+    pthread_mutex_unlock(&vm_lock);
+    return ok;
+}"""
+if source.count(access_anchor) != 1:
+    raise SystemExit("memory.c: expected exact guest access metadata wrapper anchor")
+source = source.replace(access_anchor, access_addition, 1)
+changes.append("Add VM-locked checked guest read/write/move/fill primitives using existing 4 KiB page metadata")
+
+host_path = root / "android/host/host.h"
+host = host_path.read_text(encoding="utf-8")
+host_anchor = """int void_vm_readable(uint32_t address, uint32_t size);
+int void_vm_find(const uint8_t *pattern, uint32_t length, uint32_t *hits, int max);"""
+host_addition = """int void_vm_readable(uint32_t address, uint32_t size);
+/* Exact guest-page checked transfers; validate + transfer are serialized
+ * against VM protection, decommit, release and file-map changes. */
+int void_vm_read_checked(uint32_t address, void *out, uint32_t size);
+int void_vm_write_checked(uint32_t address, const void *data, uint32_t size);
+int void_vm_move_checked(uint32_t destination, uint32_t source, uint32_t size);
+int void_vm_fill_checked(uint32_t destination, int value, uint32_t size);
+int void_vm_find(const uint8_t *pattern, uint32_t length, uint32_t *hits, int max);"""
+if host.count(host_anchor) != 1:
+    raise SystemExit("host.h: expected exact VM query declaration anchor")
+host = host.replace(host_anchor, host_addition, 1)
+host_path.write_text(host, encoding="utf-8", newline="\n")
+changes.append("Declare checked guest-memory transfer API for host runtime and generated-code integration")
+
 path.write_text(source, encoding="utf-8", newline="\n")
 report = {
     "scope": "ephemeral Darwin compatibility patch to the pinned upstream checkout; guest-window reservation and 16 KiB mapping behavior still require runtime validation",
