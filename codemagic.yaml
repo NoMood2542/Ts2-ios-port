@@ -191,4 +191,9 @@ workflows:
       - build/ios-native-app/Build/Products/Release-iphoneos/Sims2iOS.app/**
       - ios-engine-link-boundary.json
       - ios-private-source-report.json
+      - ios-host-object-report.json
+      - ios-renderer-object-report.json
+      - ios-source-inventory.json
+      - ios-source-manifest.json
+      - build/ios-glslang/ios-glslang-build-report.json
       - build/ios-native-app-symbols.txt
