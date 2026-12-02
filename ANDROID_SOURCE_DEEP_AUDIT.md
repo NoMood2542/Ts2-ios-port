@@ -271,3 +271,66 @@ The iOS `RootViewController.startGame` supplies Application Support `Game`, `Dat
 4. Continue the previously identified runtime provenance, importer recovery/free-space, DXT cache and 16 KiB guest-memory protection gates. These remain separate blockers.
 
 No source implementation was changed in this phase; this is a documentation correction based on direct source inspection.
+
+
+## Phase 3 — save integrity, recovery, diagnostics and texture fallback (2 December 2026)
+
+### Android neighborhood backup is a transactional generation system, not a simple copy
+
+Pinned Android implementation: `android/launcher/android/src/port/launcher/NeighborhoodBackup.java`, used by `android/app/src/org/sims2/port/GameActivity.java`.
+
+Confirmed behaviors from source:
+- Keeps the live Legacy neighborhood directory under the profile's Documents tree and a mirrored backup under `Backups/Neighborhoods`, plus a previous generation.
+- Uses a process-wide file lock (`neighborhoods.lock`) so game and launcher backup operations cannot overlap.
+- Writes a running/clean session marker. A backup refresh is held if the prior session was not clean or a neighborhood-load failure record exists.
+- Builds a manifest with timestamp, file count and byte count; withdraws the old manifest before mutating the mirror; uses a pending marker so an interrupted backup cannot be mistaken for complete.
+- Copies changed files through temporary files and sidecar metadata, syncs data, tracks progress/deadline, checks available space, and can resume a cleanly interrupted copy.
+- Rotates the prior generation using a reverse-delta inventory so unchanged files can be shared while changed/removed files remain recoverable.
+- Restore paths validate manifest and source inventory before staging/replacing the live neighborhood tree.
+
+Android's `NeighborhoodRecovery.java` is separate: it records the exact failed profile/neighborhood and offers targeted package or whole-neighborhood recovery. It does not blindly delete the whole userdata folder.
+
+### iOS status: no equivalent save protection found
+
+- The inspected iOS tree has no `NeighborhoodBackup`, `NeighborhoodRecovery`, or session marker implementation, and `RootViewController.startGame` passes the Data directory directly to the engine.
+- No iOS pre/post-session save-generation lock, backup manifest, recovery prompt, or failed-neighborhood record UI is wired.
+- This is a genuine data-loss risk for long-session testing. The right port is a platform-neutral backup/recovery core operating on the app's Application Support/Data profile, plus a UIKit presentation layer. Do not copy Android Activity/UI classes or use a blanket userdata restore.
+- Minimum before public playtesting: exclusive profile lock; clean/running marker; one verified previous neighborhood generation; atomic manifest publication; disk-space preflight; interrupted-operation recovery; explicit restore confirmation. Full reverse-delta/resumable copy can follow if needed, but should preserve the Android invariants.
+- **Status: MISSING / P1 before sustained gameplay; P0 before asking users to trust valuable saves.** It is not needed to prove a first boot, but it is required before treating the port as safe for real play.
+
+### iOS import transaction has the same interrupted-swap hole
+
+- `performImportFromURL` creates `Game.importing`, validates it, moves existing `Game` to `Game.previous`, then moves staging to `Game` and deletes the backup.
+- If the app is terminated between the two moves, the next launch does not inspect/reconcile `Game.importing` / `Game.previous`. The old import may be stranded under `Game.previous` while the launcher reports no installed game.
+- ZIP import also extracts the entire archive before checking the final game root; the inspected flow has no free-space preflight, visible progress/cancel, or startup cleanup/recovery policy. Folder copy has no explicit symlink policy in this method.
+- Add a deterministic startup reconciliation policy: if Game exists and verifies, keep it and clean stale staging/backup; if Game is absent but Game.previous verifies, restore it; if only staging verifies, require an explicit recovery/install policy rather than silently promoting an untrusted partial import. Add capacity estimation and progress/cancel before large copies.
+- **Status: PARTIAL / P0 import reliability.** The current swap is transactional only while the process remains alive; it is not crash-recoverable.
+
+### Texture conversion: correct priority downgrade and reuse opportunity
+
+The previous Phase 1 note called the missing DXT cache-generation path a confirmed P0 integration dependency. That overstated the startup requirement and is corrected here.
+
+Pinned Android sources establish:
+- `TextureCache.java` wraps `android/texconv/s2texconv.cpp` / `libs2texconv.so`. It scans game DBPF TXTR/LIFO resources, converts DXT1/2/3/4/5 mip levels selectively to ETC2 or ASTC 4x4, stores a content-hash keyed `port_textures/textures.s2tc` cache, and supports progress/cancel/remove.
+- `s2tc.h` defines a platform-neutral cache format and XXH64 keys; the C++ converter uses ASTC/ETC encoder dependencies already present in the upstream reference tree. This is a strong reuse candidate for iOS, not a reason to invent a new converter.
+- Android renderer selects native BC/DXT formats only when the device supports the exact sampled formats. The cache accelerates missing formats. Crucially, `s2r_core.c` and `s2r_texcache.c` also have an RGBA8 decode fallback when a converted cache entry/storage is unavailable. Therefore a missing cache does not by itself prove the game cannot render; it can cost CPU time and substantially more GPU memory.
+- iOS currently includes texture-cache reader source candidates but no launcher scan/conversion UI, no iOS converter build target, and no proven wiring of the converter's native cache-open/encode fallback APIs into the iOS app. The actual iOS renderer link behavior remains unverified.
+
+Updated classification:
+- **P0 correctness gate:** prove every DXT format can reach a valid renderer path on iPhone 12: native BC if supported, otherwise a working cache entry, otherwise verified RGBA8 decode. Do not require cache generation as the only route.
+- **P1 performance/memory feature:** port the selective ETC2/ASTC cache pipeline by reusing upstream `s2texconv` and `s2tc.h`, then benchmark load time, memory and frame pacing on device. iPhone 12's supported formats must be queried at runtime, not assumed from marketing/spec sheets.
+- Cache output must live in app Cache/Application Support, not modify imported game packages. It must be rebuildable and disposable.
+
+### Session diagnostics: high-value, low-risk port
+
+- Android `SessionLog.java` rotates `sims2.log` into two previous logs, records app/device/OS/ABI/session header, appends Java exceptions, and annotates previous process exit reasons including native crash, low-memory kill and ANR trace where Android exposes them. The native host appends to the same current log.
+- iOS has no matching session-log manager in the app target. The shared native host logging exists, but no iOS session rotation/header, crash/termination annotation, or export/share diagnostics UI is present in the inspected files.
+- Port a small platform-neutral rotating log manager and iOS crash/termination metadata capture where available; do not attempt to clone Android's ApplicationExitInfo APIs. Add a Share Diagnostics action. This is **P1 QA support**, not a first-launch blocker.
+
+### Updated feature priority
+
+- **P0 before first integrated engine run:** iOS import crash recovery and free-space preflight; prove DXT1/3/5 native/cache/decode fallback path; resolve 16 KiB guest-memory semantics; live drawable dimensions; engine lifecycle safe-point protocol.
+- **P1 before sustained/public play:** neighborhood backup/recovery; selective ETC2/ASTC cache generation (performance/memory); session log/crash diagnostics; gamepad and missing touch settings/tools.
+- **P2:** full Android-style backup generation rotation/resumable copy refinements, mods/extender management and photo-mode controls.
+
+No implementation code changed in this phase. This is a source audit and a correction to the earlier DXT cache severity; full engine build remains held.
