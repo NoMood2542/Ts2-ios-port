@@ -308,3 +308,13 @@ The following guarded transformations are now committed to the port workspace. T
 
 - **Additional source fix:** startup recovery no longer deletes an existing `Game` directory merely because its Legacy marker check fails. If a verified previous/staging import must be restored, the unverified existing tree is first moved to a collision-safe `Game.unverified[.N]` quarantine path. If the replacement move fails, the code attempts to put the quarantined tree back. If no verified replacement exists, the unverified tree is left in place and is not offered as launch-ready.
 - This prevents the recovery routine itself from destroying a possibly recoverable user import. The quarantine behavior is source-reviewed only; filesystem fault-injection and device testing remain outstanding.
+
+
+## Latest renderer texture finding — 2 December 2026
+
+- **DXT fallback source path: VERIFIED.** Pinned upstream `d3d9_format.c` maps DXT1/3/5 to CPU block decode into RGBA8; DXT2/4 alias DXT3/5 decode. `s2r_texcache_upload` falls back to the normal RGBA path when ETC2/ASTC cache/storage is unavailable. No Apple BC/S3TC support is required for correctness.
+- **iOS build inclusion: SOURCE-VERIFIED, LINK UNVERIFIED.** `ios_build_renderer_objects.py` compiles `d3d9_format.c`, `d3d9_texcache.c`, and `s2r_texcache.c`; the full-engine script consumes the renderer report and force-loads `libS2Engine.a`. The current full-engine link has not been proven successful.
+- **Device rendering: UNVERIFIED.** No iPhone 12 texture render/readback, visual parity, performance, memory, or thermal test has been completed.
+- Decision: do not make texture-cache generation a P0 gate. Preserve RGBA8 decode as the compatibility baseline; treat ETC2/ASTC cache as an optional optimization.
+
+Next: validate DXT1/3/5 on the actual iOS GPU with deterministic edge/alpha test textures, then measure cache-on/cache-off performance on device.
