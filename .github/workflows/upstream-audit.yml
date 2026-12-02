@@ -446,8 +446,8 @@ jobs:
           python3 tools/ios_patch_upstream.py upstream
           python3 -m py_compile \
             upstream/tools/liftlib.py \
-            upstream/tools/lift/lift32.py \
-            upstream/tools/lift/lift32_sse.py \
+            upstream/reference/pcrecomp/tools/lift/lift32.py \
+            upstream/reference/pcrecomp/tools/lift/lift32_sse.py \
             upstream/tools/sse_ext.py
           python3 tools/ios_patch_main.py
           echo "PASS: patch generator and patched lifter modules compile"
