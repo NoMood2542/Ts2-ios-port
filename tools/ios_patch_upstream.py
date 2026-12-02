@@ -1092,6 +1092,15 @@ for old, new in sse_ext_replacements:
 sse_ext_path.write_text(sse_ext, encoding="utf-8", newline="\n")
 changes.append("Route SSE extension, x87 environment, and packed-lane memory operands through checked transfers")
 
+
+fisttp_old = """return one(f"MEM{bits}({addr(d)}) = (uint{bits}_t)sx_fisttp(fp_pop(), {bits});")"""
+fisttp_new = """return one(f"void_guest_store({addr(d)}, (uint64_t)sx_fisttp(fp_pop(), {bits}), {bits // 8}u, 0x{insn.address:08X}u);")"""
+if sse_ext.count(fisttp_old) != 1:
+    raise SystemExit("sse_ext.py: FISTTP store anchor changed")
+sse_ext = sse_ext.replace(fisttp_old, fisttp_new, 1)
+sse_ext_path.write_text(sse_ext, encoding="utf-8", newline="\\n")
+changes.append("Route FISTTP memory stores through checked guest writes")
+
 # MMX is an 8-byte guest access and has its own vendor formatter.
 mmx_anchor = """    def _fmt_mem_read(self, mem, size: int) -> str:"""
 mmx_replacement = """    def _mm_read(self, op) -> str:
