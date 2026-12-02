@@ -68,13 +68,27 @@ static BOOL s2_game_dimensions(int *width, int *height)
     return *width > 0 && *height > 0;
 }
 
-static CGPoint s2_game_point(S2MetalView *view, CGPoint point, int width, int height)
+/* Match Android view_to_game(): preserve the game's aspect ratio and centered
+ * letterbox offsets. UIKit points and logical game pixels share the same
+ * transform; the drawable's backing scale cancels out. Points in the bars
+ * are rejected rather than clamped into a clickable edge pixel. */
+static BOOL s2_game_point(S2MetalView *view, CGPoint point, int width, int height, CGPoint *game)
 {
-    CGFloat bw = MAX(view.bounds.size.width, 1.0);
-    CGFloat bh = MAX(view.bounds.size.height, 1.0);
-    CGFloat x = point.x * width / bw;
-    CGFloat y = point.y * height / bh;
-    return CGPointMake(MIN(MAX(x, 0), width - 1), MIN(MAX(y, 0), height - 1));
+    if (!view || !game || width <= 0 || height <= 0 ||
+        !isfinite(point.x) || !isfinite(point.y)) return NO;
+    CGFloat sw = view.bounds.size.width;
+    CGFloat sh = view.bounds.size.height;
+    if (!(sw > 0) || !(sh > 0)) return NO;
+    CGFloat scale = MIN(sw / (CGFloat)width, sh / (CGFloat)height);
+    if (!(scale > 0) || !isfinite(scale)) return NO;
+    CGFloat dx = (sw - width * scale) * 0.5;
+    CGFloat dy = (sh - height * scale) * 0.5;
+    CGFloat fx = (point.x - dx) / scale;
+    CGFloat fy = (point.y - dy) / scale;
+    BOOL inside = fx >= 0 && fy >= 0 && fx < width && fy < height;
+    game->x = MIN(MAX(fx, 0), width - 1);
+    game->y = MIN(MAX(fy, 0), height - 1);
+    return inside;
 }
 
 static uint32_t s2_vk_from_hid(uint16_t usage)
@@ -126,13 +140,16 @@ static uint32_t s2_vk_from_hid(uint16_t usage)
             self.lastPrimaryPoint = point;
             int width = 0, height = 0;
             if (s2_game_dimensions(&width, &height) && void_input_mouse_warp) {
-                CGPoint game = s2_game_point(self, point, width, height);
-                void_input_mouse_warp((int)game.x, (int)game.y);
+                CGPoint game;
+                if (s2_game_point(self, point, width, height, &game)) {
+                    void_input_mouse_warp((int)game.x, (int)game.y);
+                    if (void_input_mouse_button) void_input_mouse_button(0, 1);
+                }
             }
-            if (void_input_mouse_button) void_input_mouse_button(0, 1);
         } else if (!self.secondaryTouch) {
+            /* Track a second contact for the upcoming APK-compatible gesture
+             * controller. Never translate a second finger into a PC right-click. */
             self.secondaryTouch = touch;
-            if (void_input_mouse_button) void_input_mouse_button(1, 1);
         }
     }
 }
@@ -145,10 +162,13 @@ static uint32_t s2_vk_from_hid(uint16_t usage)
         if (touch != self.primaryTouch) continue;
         CGPoint point = [touch locationInView:self];
         int width = 0, height = 0;
-        if (s2_game_dimensions(&width, &height)) {
-            int dx = (int)lround((point.x - self.lastPrimaryPoint.x) * width / MAX(self.bounds.size.width, 1.0));
-            int dy = (int)lround((point.y - self.lastPrimaryPoint.y) * height / MAX(self.bounds.size.height, 1.0));
-            if (dx || dy) void_input_mouse_move(dx, dy);
+        CGPoint previousGame, currentGame;
+        if (s2_game_dimensions(&width, &height) &&
+            s2_game_point(self, self.lastPrimaryPoint, width, height, &previousGame) &&
+            s2_game_point(self, point, width, height, &currentGame)) {
+            int dx = (int)lround(currentGame.x - previousGame.x);
+            int dy = (int)lround(currentGame.y - previousGame.y);
+            if ((dx || dy) && void_input_mouse_move) void_input_mouse_move(dx, dy);
         }
         self.lastPrimaryPoint = point;
     }
@@ -159,13 +179,15 @@ static uint32_t s2_vk_from_hid(uint16_t usage)
     (void)event;
     for (UITouch *touch in touches) {
         if (touch == self.primaryTouch) {
-            if (void_input_mouse_button) void_input_mouse_button(0, 0);
+            int width = 0, height = 0;
+            CGPoint game;
+            CGPoint point = [touch locationInView:self];
+            if (s2_game_dimensions(&width, &height) &&
+                s2_game_point(self, point, width, height, &game) &&
+                void_input_mouse_button) void_input_mouse_button(0, 0);
             self.primaryTouch = nil;
         }
-        if (touch == self.secondaryTouch) {
-            if (void_input_mouse_button) void_input_mouse_button(1, 0);
-            self.secondaryTouch = nil;
-        }
+        if (touch == self.secondaryTouch) self.secondaryTouch = nil;
     }
 }
 
@@ -173,7 +195,6 @@ static uint32_t s2_vk_from_hid(uint16_t usage)
 {
     (void)touches; (void)event;
     if (self.primaryTouch && void_input_mouse_button) void_input_mouse_button(0, 0);
-    if (self.secondaryTouch && void_input_mouse_button) void_input_mouse_button(1, 0);
     self.primaryTouch = nil;
     self.secondaryTouch = nil;
 }
