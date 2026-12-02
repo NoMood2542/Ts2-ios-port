@@ -33,7 +33,7 @@ jobs:
         with:
           name: moltenvk-ios-static
           run-id: 46794433190
-          github-token: \${{ github.token }}
+          github-token: ${{ github.token }}
           path: MoltenVK/Package/Release
 
       - name: Verify pinned MoltenVK package and compile Metal WSI adapters
