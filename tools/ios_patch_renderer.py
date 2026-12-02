@@ -133,8 +133,13 @@ def main():
     vulkan = replace_once(vulkan, old, new, "enable VK_KHR_portability_subset when advertised")
     changes.append("Enable VK_KHR_portability_subset when advertised")
 
-    if "ANativeWindow" in vulkan or "void_android_window_" in vulkan or "vkCreateAndroidSurfaceKHR" in vulkan:
-        raise SystemExit("Android WSI references remain in patched Vulkan renderer")
+    remaining = [
+        f"{index + 1}: {line.strip()}"
+        for index, line in enumerate(vulkan.splitlines())
+        if any(token in line for token in ("ANativeWindow", "void_android_window_", "vkCreateAndroidSurfaceKHR"))
+    ]
+    if remaining:
+        raise SystemExit("Android WSI references remain in patched Vulkan renderer:\n" + "\n".join(remaining))
     vulkan_path.write_text(vulkan, encoding="utf-8", newline="\n")
 
     driver = driver_path.read_text(encoding="utf-8")
