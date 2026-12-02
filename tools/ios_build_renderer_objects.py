@@ -139,6 +139,27 @@ def main() -> int:
         object_paths.append(obj)
         print(f"PASS: object {relative}", flush=True)
 
+    # Preserve the compiled frontend as a real iOS ARM64 archive so the next
+    # stage can inspect its complete linker boundary instead of treating a
+    # directory of loose .o files as an integrated renderer.
+    frontend_archive = OUT / "libS2RendererFrontend.a"
+    run(["xcrun", "--sdk", "iphoneos", "libtool", "-static", "-o",
+         str(frontend_archive), *[str(p) for p in object_paths]])
+    frontend_defined = run(["xcrun", "nm", "-gU", str(frontend_archive)])
+    frontend_undefined = run(["xcrun", "nm", "-u", str(frontend_archive)])
+    undefined_symbols = sorted({
+        line.split()[-1] for line in frontend_undefined.splitlines()
+        if line.split() and line.split()[-1] not in ("U",)
+    })
+    defined_symbol_count = sum(
+        1 for line in frontend_defined.splitlines() if line.split()
+    )
+    print(
+        f"PASS: frontend archive {frontend_archive.stat().st_size} bytes; "
+        f"{len(undefined_symbols)} unique undefined symbols for link audit",
+        flush=True,
+    )
+
     mojo_root = UPSTREAM / "reference/mojoshader"
     mojo_flags = common[:]
     mojo_flags.remove("-DVOID_IOS_APP=1")
@@ -179,7 +200,13 @@ def main() -> int:
     report = {
         "upstream_commit": "3bebe11e1067af564a3e43e3b943a6a8ed82413b",
         "target": "arm64-apple-ios16.0",
-        "scope": "native D3D9/Vulkan frontend object compilation plus MojoShader static archive; no game corpus or final engine link",
+        "scope": "native D3D9/Vulkan frontend object compilation, frontend static archive, undefined-symbol inventory, and MojoShader static archive; no game corpus or final engine link",
+        "renderer_frontend_archive": frontend_archive.relative_to(ROOT).as_posix(),
+        "renderer_frontend_archive_bytes": frontend_archive.stat().st_size,
+        "renderer_frontend_archive_sha256": digest(frontend_archive),
+        "renderer_frontend_defined_symbol_count": defined_symbol_count,
+        "renderer_frontend_unique_undefined_symbol_count": len(undefined_symbols),
+        "renderer_frontend_undefined_symbols": undefined_symbols,
         "d3d9_object_count": len(D3D9_SOURCES),
         "host_extra_object_count": len(HOST_EXTRA_SOURCES),
         "renderer_object_count": len(RENDER_SOURCES),
