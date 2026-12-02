@@ -12,6 +12,7 @@ on:
       - 'tools/ios_build_host_objects.py'
       - 'tools/ios_build_glslang.py'
       - 'tools/ios_build_renderer_objects.py'
+      - 'tools/ios_audit_combined_symbols.py'
       - 'tools/ios_patch_audio.py'
       - 'tools/ios_patch_main.py'
       - 'tools/ios_patch_renderer.py'
@@ -541,6 +542,7 @@ jobs:
             ios-source-manifest.json
             ios-host-compile-candidates.json
             ios-host-object-report.json
+            ios-combined-symbol-audit.json
             build/ios-host-objects/**
             ios-memory-patch-report.json
           if-no-files-found: warn
