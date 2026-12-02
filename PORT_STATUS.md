@@ -438,3 +438,12 @@ Next: compile the target, test crash/rotation cases, then implement manifest-bac
 - This is an intentional fail-closed gate; it has not run yet. It may expose additional direct emitters that need conversion. The scanner removes C comments and string literals while preserving line numbers.
 - Commits: `b592da4` build syntax checks; `fcfb810` initial scanner; `abf1b44` scanner regex correction.
 - Current state remains UNVERIFIED until Codemagic executes the patch generator, Python syntax checks, generated-C audit, native compile and full link. No IPA/playability claim.
+
+
+
+## Phase 16 — scanner hardening and current build gate
+
+- Hardened the generated-C audit lexer to ignore C comments and string literals while preserving line numbers; it still rejects raw guest `MEM*` and `ADDR` operations in lifted C.
+- The full-engine Codemagic workflow is configured to trigger on pushes to `work/ios-renderer-link-audit`. This branch has received the updated build script and audit gate, but I cannot read or trigger the Codemagic account's build state from the available connected services in this session.
+- Commits: `65282c5` initial string/comment stripping; `a3585c0` corrected C lexical scanner; `3d92569` audit documentation; `fe6959f` status update.
+- **Current milestone: source integration drafted; execution gate pending.** The port is not finished until Codemagic reports the patch generator and syntax checks pass, generated-C audit returns zero raw accesses, the native engine links, the IPA is produced, and an iPhone 12 runtime test succeeds.
