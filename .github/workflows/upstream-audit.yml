@@ -13,6 +13,7 @@ on:
       - 'tools/ios_build_glslang.py'
       - 'tools/ios_build_renderer_objects.py'
       - 'tools/ios_audit_combined_symbols.py'
+      - 'tools/ios_build_generated_engine.py'
       - 'tools/ios_patch_audio.py'
       - 'tools/ios_patch_main.py'
       - 'tools/ios_patch_renderer.py'
