@@ -1,5 +1,6 @@
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
+#import "s2r_ios_bridge.h"
 #import <vulkan/vulkan.h>
 #include <stddef.h>
 #include <stdint.h>
