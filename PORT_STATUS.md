@@ -258,3 +258,12 @@ The following guarded transformations are now committed to the port workspace. T
 - Rechecked pinned upstream `sims2_touch.c`: `S2_UI_CHEAT` is an accepted UI command and is dispatched from the existing input-owner pump to `s2_cheats_owner(command_value, win_manager)` under the saved guest register context. The iOS bridge therefore queues work through the original owner-thread fence rather than calling guest VM functions from UIKit.
 - Rechecked `ios_build_host_objects.py` and `ios_source_manifest.py`: the host-object builder compiles host sources classified `reuse` or `adapt`; `sims2_cheats.c` is not in the explicit exclusions, and the iOS patch runs before this compilation. The Android JNI block is excluded by the absence of `__ANDROID__`; the platform-neutral C API remains available.
 - This confirms source/build-pipeline wiring only. It does not prove that the generated patch runs cleanly, that the C object compiles, or that the final engine links.
+
+
+## Android source deep-audit gate — 2 December 2026
+
+- Added `ANDROID_SOURCE_DEEP_AUDIT.md`, a pinned-source inventory comparing Android launcher/import, runtime overlay, native startup, touch/input, gamepad, save/recovery, audio, renderer/texture and settings systems against the current iOS branch.
+- **Build hold remains in effect.** Confirmed P0 issue: the shared `main.c` weak `void_android_screen_size()` fallback returns zero; Android's implementation lives in `android_main.c`, which is excluded from iOS. No iOS screen-size provider is wired into `s2_settings_init()`, whose current defaults are 2780×1264. Add a live CAMetalLayer drawable-size bridge before build.
+- Corrected the game-data contract: user-imported Legacy data requires `Base/TSData/`, `EP9/TSData/` and the `globalProps.xml` marker. The executable and `ijl15.dll` are supplied by the APK-owned runtime overlay, not listed as imported-folder requirements. The Codemagic script currently extracts the APK runtime archive and bundles it in the iOS app; the README statement that the app does not bundle EA game files needs correction / an explicit distribution decision.
+- Additional high-priority gaps: import crash recovery and free-space preflight; DXT/BC texture compatibility; text-field editor; neighborhood backup/recovery; app lifecycle pause/resume; GameController adapter; target-radius/touch settings and game-tools menu; session logging.
+- No source implementation changed during this audit except this documentation. No Xcode compile, native link or iPhone runtime test was run.
