@@ -80,6 +80,16 @@ The JNI bridge uses `view_to_game` to map normalized Android surface coordinates
 - A `CADisplayLink`-driven fling/scroll continuation where the original touch layer uses velocity-based scrolling.
 - A native input bridge exposing the same underlying C touch/input APIs used by the Android Java wrappers.
 
+### Menus, text and settings
+
+- Port the target picker behavior from `WorldTargetMenu.java`; preserve native target keys, anchor positions and confirm/cancel semantics.
+- Port the tool menu, object controls, floor controls, time controls and swipe feedback from `GameActivity.java` / `TouchLayer.java`.
+- Port the cheat menu and its asynchronous request/status/rows flow; do not block the render/input thread while waiting for native receipts.
+- Port settings for UI scale, frame-rate limit, render scale and renderer status using the existing `sims2_settings.h` APIs.
+- Use a UIKit text editor for native text fields. Preserve the original read/replace/status/cancel receipt flow and UTF-8 byte limits.
+- iOS has no Android Back button. Provide a clear dismiss/back affordance that preserves the Android dismissal order: target menu, tool menu, cheat UI, then game-level touch back.
+- Gamepad support from `GamepadLayer.java` can follow the touch-first port; Android stylus-specific behavior is not an iPhone 12 requirement.
+
 ## Device layout requirements
 
 Target first: iPhone 12, landscape, 6.1-inch display, 4 GB RAM.
