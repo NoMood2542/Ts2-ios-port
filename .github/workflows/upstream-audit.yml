@@ -3,12 +3,13 @@ name: Upstream source audit
 on:
   workflow_dispatch:
   push:
-    branches: [work/ios-source-manifest]
+    branches: [work/ios-source-manifest, work/ios-object-build]
     paths:
       - '.github/workflows/upstream-audit.yml'
       - 'tools/ios_source_manifest.py'
       - 'tools/ios_source_inventory.py'
       - 'tools/ios_compile_candidates.py'
+      - 'tools/ios_build_host_objects.py'
       - 'tools/ios_patch_upstream.py'
       - 'ios/**'
 
@@ -136,6 +137,11 @@ jobs:
           set -euo pipefail
           python3 tools/ios_compile_candidates.py
 
+      - name: Compile selected host sources to iOS ARM64 objects
+        run: |
+          set -euo pipefail
+          python3 tools/ios_build_host_objects.py
+
 
       - name: Compile upstream guest-memory source for iOS ARM64
         run: |
@@ -217,6 +223,8 @@ jobs:
             ios-source-inventory.json
             ios-source-manifest.json
             ios-host-compile-candidates.json
+            ios-host-object-report.json
+            build/ios-host-objects/**
             ios-memory-patch-report.json
           if-no-files-found: warn
           retention-days: 14
