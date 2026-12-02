@@ -187,11 +187,16 @@ static NSArray<NSString *> *S2NBInventory(NSURL *root, NSError **error)
 
 + (void)finishSessionAtDataRoot:(NSURL *)dataRoot exitCode:(int)exitCode
 {
-    if (exitCode != 0) return; /* Leave "running" so next launch holds the last known-good backup. */
     NSURL *backups = [dataRoot URLByAppendingPathComponent:@"Backups" isDirectory:YES];
-    NSError *error = nil;
-    if (!S2NBWriteMarker(backups, @"clean", &error))
-        NSLog(@"[Sims2iOS] Could not mark neighborhood session clean: %@", error.localizedDescription);
+    NSString *state = S2NBSessionState(backups);
+    /* The native files.c save tracker owns the clean transition. A normal process
+       return is not proof that the game's whole-save transaction committed. */
+    if ([state isEqualToString:@"clean"]) {
+        NSLog(@"[Sims2iOS] Native save tracker confirmed a clean neighborhood state at exit.");
+    } else {
+        NSLog(@"[Sims2iOS] Leaving neighborhood session unclean at exit (code=%d, marker=%@).",
+            exitCode, state ?: @"missing");
+    }
 }
 
 @end
