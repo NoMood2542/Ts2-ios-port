@@ -197,3 +197,9 @@ The following guarded transformations are now committed to the port workspace. T
 - **Not yet verified:** no Apple SDK compile, Codemagic run, or on-device target-selection test. The menu and bridge are source-implemented only.
 - **Still missing:** configurable target radius, long press, held-button capture, Build/Buy preview/placement/rotation/height/fill, catalog drag/fling, floor/time/chooser gestures, native text editing and remaining APK overlay controls.
 
+## Long-press and held-input progress — 2 December 2026
+
+- **Implemented in source:** 450 ms cancellable long-press timer; movement / second-finger cancellation; UI right-button action; world held-left capture and drag; HOLD_BUTTON held press with release anchoring; release/cancel safety.
+- **Source parity exclusions:** PIE_ITEM does not long-press. MORE_BUTTON is prevented from accidental click behavior, but testing-cheats action is not yet connected. Catalog-info and Build fill-arm callbacks remain missing.
+- **Verification:** not yet compiled by Apple SDK/Codemagic and not tested on device. The Codemagic syntax gate already includes `S2TouchOverlay.m`, but no successful run exists for this commit.
+- **Next:** port native catalog-info / cheats callbacks only after confirming their exact iOS bridge API; then Build/Buy preview, placement and object manipulation.
