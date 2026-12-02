@@ -101,8 +101,9 @@ static BOOL S2RuntimeRemove(NSURL *url, NSError **error)
     }
 
     NSFileManager *fm = NSFileManager.defaultManager;
-    NSURL *support = [fm URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
-    if (!support || ![fm createDirectoryAtURL:support withIntermediateDirectories:YES attributes:nil error:error])
+    NSURL *applicationSupport = [fm URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
+    NSURL *support = [applicationSupport URLByAppendingPathComponent:@"TheSims2" isDirectory:YES];
+    if (!applicationSupport || ![fm createDirectoryAtURL:support withIntermediateDirectories:YES attributes:nil error:error])
         return nil;
 
     NSURL *target = [support URLByAppendingPathComponent:@"Runtime" isDirectory:YES];
