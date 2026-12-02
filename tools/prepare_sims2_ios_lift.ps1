@@ -10,6 +10,8 @@ param(
     [int]$Jobs = [Math]::Max(1, [Environment]::ProcessorCount - 2)
 )
 
+$OutputZip = [System.IO.Path]::GetFullPath($OutputZip)
+
 $ErrorActionPreference = "Stop"
 $UpstreamCommit = "3bebe11e1067af564a3e43e3b943a6a8ed82413b"
 $ExpectedExe = "7b65c2e8cb3100368d3e10db422768d99ef07169a7cee3aa30e6908aefd0ea88"
@@ -83,7 +85,6 @@ finally {
     Pop-Location
 }
 
-$OutputZip = [System.IO.Path]::GetFullPath($OutputZip)
 $BundleHash = (Get-FileHash -LiteralPath $OutputZip -Algorithm SHA256).Hash.ToLowerInvariant()
 Write-Host ""
 Write-Host "PRIVATE GENERATED SOURCE BUNDLE READY"
