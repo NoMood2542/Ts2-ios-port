@@ -486,6 +486,7 @@ jobs:
           repository: ${{ vars.S2_GENERATED_SOURCE_REPO }}
           token: ${{ secrets.S2_GENERATED_SOURCE_TOKEN }}
           path: private-generated-source
+          lfs: true
           persist-credentials: false
 
       - name: Compile generated game engine and perform final iOS app link
