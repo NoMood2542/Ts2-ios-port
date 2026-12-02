@@ -26,12 +26,15 @@ targets:
       - sdk: UniformTypeIdentifiers.framework
       - sdk: CoreGraphics.framework
       - sdk: OpenGLES.framework
+      - sdk: AVFAudio.framework
+      - sdk: AudioToolbox.framework
     sources:
       - path: main.m
       - path: AppDelegate.m
       - path: RootViewController.m
       - path: ../renderer/metal_window.m
       - path: ../renderer/process_context.m
+      - path: ../renderer/audio_unit.m
     info:
       path: Info.plist
     settings:

@@ -12,6 +12,7 @@ on:
       - 'tools/ios_build_host_objects.py'
       - 'tools/ios_build_glslang.py'
       - 'tools/ios_build_renderer_objects.py'
+      - 'tools/ios_patch_audio.py'
       - 'tools/ios_patch_renderer.py'
       - 'tools/ios_patch_upstream.py'
       - 'ios/**'
@@ -70,7 +71,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            OTHER_LDFLAGS='$(inherited) $(SRCROOT)/../../MoltenVK/Package/Release/MoltenVK/static/MoltenVK.xcframework/ios-arm64/libMoltenVK.a -Wl,-force_load,$(SRCROOT)/../../build/ios-glslang/libS2Glslang.a -framework Metal -framework Foundation -framework QuartzCore -framework CoreGraphics -framework IOSurface -framework UIKit -framework OpenGLES -lc++' \
+            OTHER_LDFLAGS='$(inherited) $(SRCROOT)/../../MoltenVK/Package/Release/MoltenVK/static/MoltenVK.xcframework/ios-arm64/libMoltenVK.a -Wl,-force_load,$(SRCROOT)/../../build/ios-glslang/libS2Glslang.a -framework Metal -framework Foundation -framework QuartzCore -framework CoreGraphics -framework IOSurface -framework UIKit -framework OpenGLES -framework AVFAudio -framework AudioToolbox -lc++' \
             build
           APP="build/ios-app/Build/Products/Release-iphoneos/Sims2iOS.app"
           test -d "$APP"
@@ -159,6 +160,7 @@ jobs:
           set -euo pipefail
           python3 tools/ios_patch_upstream.py upstream
           python3 tools/ios_patch_renderer.py
+          python3 tools/ios_patch_audio.py
           SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
           INCLUDE="MoltenVK/Package/Release/MoltenVK/include"
           mkdir -p build/ios-metal-wsi
@@ -214,6 +216,10 @@ jobs:
             -target arm64-apple-ios16.0 -isysroot "$SDK" -fobjc-arc \
             -Wall -Wno-unused-variable -fsyntax-only ios/renderer/process_context.m
           echo "PASS: ios/renderer/process_context.m (EAGL ES 3 context adapter)"
+          xcrun --sdk iphoneos clang -x objective-c \
+            -target arm64-apple-ios16.0 -isysroot "$SDK" -fobjc-arc \
+            -Wall -Wno-deprecated-declarations -fsyntax-only ios/renderer/audio_unit.m
+          echo "PASS: ios/renderer/audio_unit.m (RemoteIO audio backend)"
           INCLUDES=(
             -Iupstream/android/host
             -Iupstream/android/runtime

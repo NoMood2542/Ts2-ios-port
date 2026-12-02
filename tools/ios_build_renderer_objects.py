@@ -45,6 +45,10 @@ RENDER_SOURCES = [
     "android/render/s2r_vulkan.c",
 ]
 
+HOST_EXTRA_SOURCES = [
+    "android/host/audio.c",
+]
+
 MOJO_SOURCES = [
     "mojoshader.c",
     "mojoshader_common.c",
@@ -118,7 +122,7 @@ def main() -> int:
     results: list[dict[str, object]] = []
     object_paths: list[Path] = []
 
-    for relative in D3D9_SOURCES + RENDER_SOURCES:
+    for relative in D3D9_SOURCES + HOST_EXTRA_SOURCES + RENDER_SOURCES:
         source = UPSTREAM / relative
         if not source.is_file():
             raise SystemExit(f"required upstream source missing: {relative}")
@@ -177,6 +181,7 @@ def main() -> int:
         "target": "arm64-apple-ios16.0",
         "scope": "native D3D9/Vulkan frontend object compilation plus MojoShader static archive; no game corpus or final engine link",
         "d3d9_object_count": len(D3D9_SOURCES),
+        "host_extra_object_count": len(HOST_EXTRA_SOURCES),
         "renderer_object_count": len(RENDER_SOURCES),
         "mojoshader_object_count": len(MOJO_SOURCES),
         "mojoshader_archive": archive.relative_to(ROOT).as_posix(),
