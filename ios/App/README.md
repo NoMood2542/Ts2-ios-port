@@ -1,20 +1,29 @@
-# iOS launcher target
+# iOS launcher and runtime import contract
 
-This target is a native UIKit launcher shell with a CAMetalLayer view. It imports a user-selected Sims 2 installation folder into the app sandbox and verifies the exact executable and DLL hashes required by the pinned upstream lifter.
+The iOS app follows the **Android Legacy import contract** from the pinned upstream `android/port.json`. The player imports their own installed game data at runtime; the game data is not copied into the repository or uploaded to CI.
 
-The target does **not** bundle EA game files. It currently reports that the engine is not linked unless the build defines S2_ENGINE_LINKED and links the generated native runtime.
+## Player import requirements
 
-Required imported files under the selected folder:
+Select the Legacy game root folder, or a ZIP containing it. The selected root must contain:
 
-- EP9/TSBin/Sims2EP9.exe — SHA-256 7b65c2e8cb3100368d3e10db422768d99ef07169a7cee3aa30e6908aefd0ea88
-- EP9/TSBin/ijl15.dll — SHA-256 41d37bfb0a39017497e0aa373dc01f71ac9c5046c75f7cd269bee52112a5f3a1
+- `Base/TSData/`
+- `EP9/TSData/`
+- `EP9/TSData/Res/Config/globalProps.xml` (non-empty Legacy marker)
 
-The only upstream game target currently pinned by the project is The Sims 2 Legacy Collection Steam build 18015495. Other releases have not been validated.
+The folder importer searches one enclosing directory level tree for the game root, uses case-insensitive Windows-style path matching, and copies the selected game data into the app's private Application Support directory. The ZIP importer accepts the same layout. The app checks available storage before copying and stages the import before replacing the previous installation.
 
-Build unsigned on a hosted Mac:
+**Do not require the player to import `EP9/TSBin/Sims2EP9.exe` or `ijl15.dll`.** Those are not part of the Android Legacy user's imported data contract in `android/port.json`. The pinned Android port APK supplies its own runtime overlay at `EP9/TSBin`; iOS currently follows that separation by installing the pinned port runtime overlay separately from the user's `Base/TSData` and `EP9/TSData` trees.
 
-    brew install xcodegen
-    xcodegen generate --spec ios/App/project.yml --project ios/App/Sims2iOS.xcodeproj
-    xcodebuild -project ios/App/Sims2iOS.xcodeproj -scheme Sims2iOS -sdk iphoneos -configuration Release CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+## Runtime and build provenance
 
-An unsigned app/IPA is not installable until signed with an Apple development/distribution identity.
+The game-derived lifted C sources are generated from the pinned Android runtime images inside the isolated Codemagic build workspace. The original EXE/DLL are removed after lifting; generated source is not published to the public repository or public workflow artifacts. The app runtime overlay and shader assets are packaged separately from the player's imported game data.
+
+The iOS engine is considered ready only after the full generated engine archive is linked into the UIKit app. A launcher-only IPA is not a playable game build. See the root `PORT_STATUS.md` and `GUEST_MEMORY_ACCESS_AUDIT.md` for verified and pending gates.
+
+## Build
+
+The full engine build is run by the Codemagic workflow in `codemagic.yaml`:
+
+    bash tools/codemagic_full_engine_build.sh
+
+The output is an unsigned `Sims2iOS-unsigned.ipa`. It must be signed with an Apple development identity or a compatible sideloading workflow before installation.
