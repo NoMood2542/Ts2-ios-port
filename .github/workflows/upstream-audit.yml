@@ -110,7 +110,7 @@ jobs:
               -target arm64-apple-ios16.0 -isysroot "$SDK" -ffixed-x18 \
               -DVOID_IOS_APP=1 -DVOID_GUEST_SEGMENTED=0 -DRECOMP_TRACE \
               -std=gnu11 -Wall -Wno-unused-function -Wno-unused-variable \
-              "\${INCLUDES[@]}" -fsyntax-only "$source"
+              "${INCLUDES[@]}" -fsyntax-only "$source"
             echo "PASS: $source"
             echo "::endgroup::"
           done
@@ -147,7 +147,7 @@ jobs:
           name: ios-metal-wsi-probe
           path: |
             build/ios-metal-wsi/**
-          ios-renderer-patch-report.json
+            ios-renderer-patch-report.json
             MoltenVK/Package/Release/MoltenVK/static/MoltenVK.xcframework/Info.plist
           if-no-files-found: warn
           retention-days: 14
