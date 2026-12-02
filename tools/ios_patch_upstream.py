@@ -1111,6 +1111,28 @@ lift = lift.replace(mmx_anchor, mmx_replacement, 1)
 lift_path.write_text(lift, encoding="utf-8", newline="\n")
 changes.append("Route MMX memory operands through checked 64-bit accessors")
 
+
+# x87 arithmetic source operands use a separate formatter from scalar operands.
+fpu_anchor = """    def _mm_read(self, op) -> str:"""
+fpu_replacement = """    def _fmt_fpu_src(self, ops) -> str:
+        op = ops[0] if len(ops) == 1 else ops[1] if len(ops) > 1 else ops[0]
+        if op.type == X86_OP_MEM:
+            addr = self._fmt_mem_addr(op.mem)
+            pc = getattr(self, "_guest_access_pc", 0)
+            if op.size == 4:
+                return f"(double)sse_f32((uint32_t)void_guest_load({addr}, 4u, 0x{pc:08X}u))"
+            if op.size == 8:
+                return f"sse_f64(void_guest_load({addr}, 8u, 0x{pc:08X}u))"
+            return f"(double)(int32_t)void_guest_load({addr}, 4u, 0x{pc:08X}u)"
+        return super()._fmt_fpu_src(ops)
+
+    def _mm_read(self, op) -> str:"""
+if lift.count(fpu_anchor) != 1:
+    raise SystemExit("liftlib.py: x87 source formatter insertion anchor changed")
+lift = lift.replace(fpu_anchor, fpu_replacement, 1)
+lift_path.write_text(lift, encoding="utf-8", newline="\\n")
+changes.append("Route x87 arithmetic source operands through checked scalar reads")
+
 path.write_text(source, encoding="utf-8", newline="\n")
 report = {
     "scope": "ephemeral Darwin compatibility patch to the pinned upstream checkout; guest-window reservation and 16 KiB mapping behavior still require runtime validation",
