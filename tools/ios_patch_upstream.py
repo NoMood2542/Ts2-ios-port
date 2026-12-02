@@ -685,7 +685,7 @@ changes.append("Route generic lifted scalar memory operands through checked gues
 # bypass the vendor's generic operand formatter.
 custom_anchor = """        if self.computed_ret and not self.dos and mnemonic in ("ret", "retn"):
             # Pop the real guest target and the callee-cleanup bytes before
-            # dispatching. Only the synthetic marker returns straight to C.
+            # dispatching. Only the synthetic return marker returns straight to C.
             cleanup = (instruction.operands[0].imm & 0xFFFF) if instruction.operands else 0
             return [f"{{ uint32_t _rt = MEM32(esp); esp += {4 + cleanup}; RECOMP_FLAGS_OUT(); "
                     f"if (_rt != RECOMP_RETADDR) RECOMP_RET_JUMP(_rt); return; }} "
