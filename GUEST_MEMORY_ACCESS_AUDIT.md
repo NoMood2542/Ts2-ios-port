@@ -131,3 +131,10 @@ No source-generation run, compiler build, unit test, link test, or iPhone runtim
 The Darwin patch generator now patches the pinned runtime `android/runtime/recomp_types.h` so `PUSH32`, `POP32_VAL`, `PUSH16`, and `POP16_VAL` use the checked scalar accessors. Derived `PUSHAD` and `POPAD` therefore inherit checked accesses. The stack pointer is adjusted only after the checked transfer succeeds, preserving the existing macro ordering. These legacy macros pass PC=0 because their current expansion interface has no instruction-PC parameter; their failure diagnostics still include the exact guest VA, width and direction.
 
 This does not cover indirect CALL/JMP paths that directly emit `MEM32`, or the remaining string/SSE/x87 paths listed above. No generation/build/test/device validation has run.
+
+
+## 11. Indirect control-flow memory operands (not built or tested)
+
+The Darwin patch generator now patches the pinned pcrecomp `tools/lift/lift32.py` indirect CALL and computed JMP emitters. Memory-indirect targets are formatted through the project's `CheckedLifter._fmt_mem_read()`, so they use the checked scalar read helper and carry the current lifted instruction PC. The patch is exact-match guarded and will abort if the pinned emitter text drifts.
+
+This does not yet cover every control-flow form or the remaining string/SSE/x87 bypasses. No generator execution or compilation has occurred.
