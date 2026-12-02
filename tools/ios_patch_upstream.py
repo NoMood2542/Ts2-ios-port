@@ -799,6 +799,33 @@ vendor_lift_path.write_text(vendor_lift, encoding="utf-8", newline="\n")
 changes.append("Route x87 scalar and 80-bit guest loads/stores through checked accessors")
 
 
+# Remaining scalar special cases bypass the generic operand formatter.
+special_replacements = [
+    ('expr = f"MEM32(0x{site:08X}u)"',
+     'expr = f"void_guest_load(0x{site:08X}u, 4u, 0x{insn.address:08X}u)"'),
+    ('a = f"MEM32({addr})"',
+     'a = f"void_guest_load({addr}, 4u, 0x{insn.address:08X}u)"'),
+    ('write = lambda v: f"MEM32({addr}) = {v}"',
+     'write = lambda v: f"void_guest_store({addr}, (uint32_t)({v}), 4u, 0x{insn.address:08X}u)"'),
+    ('lines.append(f"if (MEM32(esp) != RECOMP_RETADDR) {{ uint32_t _rt = MEM32(esp); esp += 4;"',
+     'lines.append(f"{{ uint32_t _spv = (uint32_t)void_guest_load(esp, 4u, 0x{insn.address:08X}u); if (_spv != RECOMP_RETADDR) {{ uint32_t _rt = _spv; esp += 4;"'),
+    ('lines.append(f"SET_LO8(eax, MEM8(ebx + LO8(eax))); {comment}")',
+     'lines.append(f"SET_LO8(eax, (uint8_t)void_guest_load(ebx + LO8(eax), 1u, 0x{insn.address:08X}u)); {comment}")'),
+    ('lines.append(f"recomp_set_seg({DOS_SEG_IDX[seg]}, MEM16({addr} + 4)); "',
+     'lines.append(f"recomp_set_seg({DOS_SEG_IDX[seg]}, (uint16_t)void_guest_load({addr} + 4, 2u, 0x{insn.address:08X}u)); "'),
+    ('f"MEM32({addr})"',
+     'f"void_guest_load({addr}, 4u, 0x{insn.address:08X}u)"'),
+    ('f"_seg_{m[1:]} = MEM16({addr} + 4); {comment}"',
+     'f"_seg_{m[1:]} = (uint16_t)void_guest_load({addr} + 4, 2u, 0x{insn.address:08X}u); {comment}"'),
+]
+for old, new in special_replacements:
+    if vendor_lift.count(old) != 1:
+        raise SystemExit("pcrecomp lift32.py: special memory emitter anchor changed: " + old)
+    vendor_lift = vendor_lift.replace(old, new, 1)
+vendor_lift_path.write_text(vendor_lift, encoding="utf-8", newline="\\n")
+changes.append("Route bit-test, patch-site, RET, XLAT and far-pointer memory accesses through checked helpers")
+
+
 x87_extra = [
     ('f"{{ int64_t _q = fp_st0_to_i64(_st[0], g_st_i64[0], _fpu_cw);{pop} MEM64({addr}) = (uint64_t)_q; }} {comment}"',
      'f"{{ int64_t _q = fp_st0_to_i64(_st[0], g_st_i64[0], _fpu_cw);{pop} void_guest_store({addr}, (uint64_t)_q, 8u, 0x{insn.address:08X}u); }} {comment}"'),
