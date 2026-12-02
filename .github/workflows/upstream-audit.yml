@@ -103,7 +103,8 @@ jobs:
           )
           for source in \
             upstream/android/render/s2r_vulkan.c \
-            upstream/android/render/s2r_vkdriver.c
+            upstream/android/render/s2r_vkdriver.c \
+            upstream/android/render/s2r_core.c
           do
             echo "::group::iOS Vulkan renderer compile: $source"
             xcrun --sdk iphoneos clang \
