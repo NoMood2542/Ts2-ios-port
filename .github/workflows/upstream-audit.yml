@@ -697,6 +697,15 @@ jobs:
           print("PASS: host mmap read/write smoke probe")
           PY
 
+      - name: Probe exact 4 GiB guest window on 16 KiB Darwin host pages
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          clang -std=c11 -O2 -Wall -Wextra -Werror \
+            ios/probes/darwin_guest_window_probe.c \
+            -o build/darwin_guest_window_probe
+          ./build/darwin_guest_window_probe
+
       - name: Record toolchain
         run: |
           set -euo pipefail
