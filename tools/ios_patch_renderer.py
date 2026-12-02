@@ -279,6 +279,23 @@ void s2r_ios_renderer_init(const char *cache)
     core_path.write_text(core, encoding="utf-8", newline="\n")
     changes.append("Adapt shared renderer core: default MoltenVK backend, iOS property bridge and JNI-free initialization")
 
+    resource_path = root / "android/host/d3d9_resource.c"
+    resource = resource_path.read_text(encoding="utf-8")
+    resource = replace_once(resource, "#include <EGL/egl.h>",
+        "/* iOS ProcessVertices/resource path uses EAGL; no EGL loader is present. */",
+        "remove EGL header from shared D3D9 resource source")
+    resource = replace_once(resource,
+        'buffer_storage = (PFNGLBUFFERSTORAGEEXTPROC)eglGetProcAddress("glBufferStorageEXT");',
+        """#if defined(VOID_IOS_APP)
+        /* EXT_buffer_storage is optional; use the existing glBufferData fallback on iOS. */
+        buffer_storage = NULL;
+#else
+        buffer_storage = (PFNGLBUFFERSTORAGEEXTPROC)eglGetProcAddress("glBufferStorageEXT");
+#endif""",
+        "disable optional EGL extension lookup on iOS")
+    resource_path.write_text(resource, encoding="utf-8", newline="\n")
+    changes.append("Replace D3D9 resource EGL extension lookup with iOS-safe optional buffer-storage fallback")
+
     process_path = root / "android/render/s2r_process.c"
     process = process_path.read_text(encoding="utf-8")
     process = replace_once(process, "#include <EGL/egl.h>\n#include <EGL/eglext.h>",
