@@ -1,6 +1,5 @@
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)]
     [string]$GameRoot,
 
     [string]$UpstreamRoot = (Join-Path $env:LOCALAPPDATA "Ts2IosPort\pc_decomp_ts2"),
@@ -22,43 +21,65 @@ $HelperUrl = "https://raw.githubusercontent.com/NoMood2542/Ts2-ios-port/f60fc84a
 $Git = (Get-Command git -ErrorAction Stop).Source
 $Python = (Get-Command python -ErrorAction Stop).Source
 
-$GameRoot = (Resolve-Path $GameRoot).Path
-$ExePath = Join-Path $GameRoot "EP9\TSBin\Sims2EP9.exe"
-$DllPath = Join-Path $GameRoot "EP9\TSBin\ijl15.dll"
-if (-not (Test-Path -LiteralPath $ExePath -PathType Leaf)) {
-    throw "Missing Sims2EP9.exe: $ExePath"
-}
-if (-not (Test-Path -LiteralPath $DllPath -PathType Leaf)) {
-    throw "Missing ijl15.dll: $DllPath"
+$LiftReports = @(
+    (Join-Path $UpstreamRoot "generated\sims2-x86\report.json"),
+    (Join-Path $UpstreamRoot "generated\ijl15-x86\report.json")
+)
+$CanReuseGenerated = $true
+foreach ($ReportPath in $LiftReports) {
+    if (-not (Test-Path -LiteralPath $ReportPath -PathType Leaf)) {
+        $CanReuseGenerated = $false
+        break
+    }
+    try {
+        $Report = Get-Content -LiteralPath $ReportPath -Raw | ConvertFrom-Json
+        if ($Report.status -ne "GENERATED" -or -not $Report.sources -or $Report.sources.Count -lt 1) {
+            $CanReuseGenerated = $false
+            break
+        }
+        $ReportDir = Split-Path -Parent $ReportPath
+        foreach ($Source in $Report.sources) {
+            if (-not (Test-Path -LiteralPath (Join-Path $ReportDir $Source) -PathType Leaf)) {
+                $CanReuseGenerated = $false
+                break
+            }
+        }
+    } catch {
+        $CanReuseGenerated = $false
+    }
+    if (-not $CanReuseGenerated) { break }
 }
 
-$ExeHash = (Get-FileHash -LiteralPath $ExePath -Algorithm SHA256).Hash.ToLowerInvariant()
-$DllHash = (Get-FileHash -LiteralPath $DllPath -Algorithm SHA256).Hash.ToLowerInvariant()
-if ($ExeHash -ne $ExpectedExe) {
-    throw "Sims2EP9.exe hash mismatch. This port is pinned to $ExpectedExe; found $ExeHash."
+if ($CanReuseGenerated) {
+    Write-Host "Existing Sims2 and ijl15 generated outputs are complete. Reusing them; skipping the upstream lift."
+} else {
+    if ([string]::IsNullOrWhiteSpace($GameRoot)) {
+        throw "No complete generated outputs were found. Supply -GameRoot to lift the pinned game executable and ijl15.dll."
+    }
+    $GameRoot = (Resolve-Path $GameRoot).Path
+    $ExePath = Join-Path $GameRoot "EP9\TSBin\Sims2EP9.exe"
+    $DllPath = Join-Path $GameRoot "EP9\TSBin\ijl15.dll"
+    if (-not (Test-Path -LiteralPath $ExePath -PathType Leaf)) {
+        throw "Missing Sims2EP9.exe: $ExePath"
+    }
+    if (-not (Test-Path -LiteralPath $DllPath -PathType Leaf)) {
+        throw "Missing ijl15.dll: $DllPath"
+    }
+
+    $ExeHash = (Get-FileHash -LiteralPath $ExePath -Algorithm SHA256).Hash.ToLowerInvariant()
+    $DllHash = (Get-FileHash -LiteralPath $DllPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($ExeHash -ne $ExpectedExe) {
+        throw "Sims2EP9.exe hash mismatch. This port is pinned to $ExpectedExe; found $ExeHash."
+    }
+    if ($DllHash -ne $ExpectedDll) {
+        throw "ijl15.dll hash mismatch. This port is pinned to $ExpectedDll; found $DllHash."
+    }
+
+    $OriginalDir = Join-Path $UpstreamRoot "original"
+    New-Item -ItemType Directory -Force -Path $OriginalDir | Out-Null
+    Copy-Item -LiteralPath $ExePath -Destination (Join-Path $OriginalDir "Sims2EP9.exe") -Force
+    Copy-Item -LiteralPath $DllPath -Destination (Join-Path $OriginalDir "ijl15.dll") -Force
 }
-if ($DllHash -ne $ExpectedDll) {
-    throw "ijl15.dll hash mismatch. This port is pinned to $ExpectedDll; found $DllHash."
-}
-
-if (-not (Test-Path -LiteralPath (Join-Path $UpstreamRoot ".git"))) {
-    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $UpstreamRoot) | Out-Null
-    & $Git clone --no-checkout $UpstreamUrl $UpstreamRoot
-    if ($LASTEXITCODE -ne 0) { throw "Git clone failed ($LASTEXITCODE)" }
-}
-
-& $Git -C $UpstreamRoot fetch --depth 1 origin $UpstreamCommit
-if ($LASTEXITCODE -ne 0) { throw "Fetching pinned upstream commit failed ($LASTEXITCODE)" }
-& $Git -C $UpstreamRoot checkout --detach $UpstreamCommit
-if ($LASTEXITCODE -ne 0) { throw "Checking out pinned upstream commit failed ($LASTEXITCODE)" }
-& $Git -C $UpstreamRoot submodule update --init --recursive
-if ($LASTEXITCODE -ne 0) { throw "Initializing upstream submodules failed ($LASTEXITCODE)" }
-
-$OriginalDir = Join-Path $UpstreamRoot "original"
-New-Item -ItemType Directory -Force -Path $OriginalDir | Out-Null
-Copy-Item -LiteralPath $ExePath -Destination (Join-Path $OriginalDir "Sims2EP9.exe") -Force
-Copy-Item -LiteralPath $DllPath -Destination (Join-Path $OriginalDir "ijl15.dll") -Force
-
 $PortJson = Join-Path $UpstreamRoot "port.json"
 if (-not (Test-Path -LiteralPath $PortJson)) {
     Copy-Item -LiteralPath (Join-Path $UpstreamRoot "port.example.json") -Destination $PortJson
@@ -80,9 +101,11 @@ try {
     & $Python -m pip install -r requirements.txt
     if ($LASTEXITCODE -ne 0) { throw "pip install failed ($LASTEXITCODE)" }
 
-    Write-Host "Lifting Sims2EP9.exe and ijl15.dll. This can take a long time."
-    & $Python tools/lift_sims2.py --module Sims2EP9 --module ijl15 --jobs $Jobs
-    if ($LASTEXITCODE -ne 0) { throw "Sims 2 lifting failed ($LASTEXITCODE)" }
+    if (-not $CanReuseGenerated) {
+        Write-Host "Lifting Sims2EP9.exe and ijl15.dll. This can take a long time."
+        & $Python tools/lift_sims2.py --module Sims2EP9 --module ijl15 --jobs $Jobs
+        if ($LASTEXITCODE -ne 0) { throw "Sims 2 lifting failed ($LASTEXITCODE)" }
+    }
 
     Write-Host "Applying upstream generated-code transforms and creating a source-only bundle..."
     & $Python tools/prepare_ios_generated_sources.py --output $OutputZip
