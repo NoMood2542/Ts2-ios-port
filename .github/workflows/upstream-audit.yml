@@ -3,6 +3,12 @@ name: Upstream source audit
 
 on:
   workflow_dispatch:
+    inputs:
+      generate_private_source:
+        description: "Lift the pinned APK runtime images and publish the generated C bundle to the configured private repository"
+        required: false
+        type: boolean
+        default: false
   push:
     branches: [work/ios-source-manifest, work/ios-object-build, work/ios-moltenvk-build, work/ios-renderer-integration, work/ios-renderer-process-context, work/ios-renderer-link-audit]
     paths:
@@ -15,6 +21,7 @@ on:
       - 'tools/ios_build_renderer_objects.py'
       - 'tools/ios_audit_combined_symbols.py'
       - 'tools/ios_build_generated_engine.py'
+      - 'tools/ios_prepare_generated_bundle.py'
       - 'tools/ios_patch_audio.py'
       - 'tools/ios_patch_main.py'
       - 'tools/ios_patch_renderer.py'
@@ -333,7 +340,8 @@ jobs:
     # Run after the renderer artifact exists so this audit uses the exact
     # renderer archive produced by the same commit/workflow run.
     runs-on: macos-15
-    timeout-minutes: 30
+    # Manual private source generation can take hours; normal audits finish much sooner.
+    timeout-minutes: 360
     steps:
       - name: Checkout port workspace
         uses: actions/checkout@v4
@@ -485,6 +493,60 @@ jobs:
             --mojo build/renderer-evidence/build/ios-renderer-objects/libS2MojoShader.a \
             --glslang build/glslang-evidence/libS2Glslang.a \
             --output ios-combined-symbol-audit.json
+
+      - name: Validate private generated-source bundle tool
+        run: |
+          set -euo pipefail
+          python3 -m py_compile tools/ios_prepare_generated_bundle.py
+
+      - name: Checkout private source repository for bundle publication
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.generate_private_source && vars.S2_GENERATED_SOURCE_REPO != '' }}
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.S2_GENERATED_SOURCE_REPO }}
+          token: ${{ secrets.S2_GENERATED_SOURCE_TOKEN }}
+          path: private-generated-source-write
+          lfs: true
+          persist-credentials: true
+
+      - name: Generate and publish private C source bundle from the pinned Android APK
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.generate_private_source && vars.S2_GENERATED_SOURCE_REPO != '' }}
+        env:
+          PRIVATE_SOURCE_REPO: ${{ vars.S2_GENERATED_SOURCE_REPO }}
+        run: |
+          set -euo pipefail
+          mkdir -p build/upstream-runtime upstream/original
+          if [ ! -s build/upstream-runtime/runtime.zip ]; then
+            curl -fsSL --retry 3 \
+              https://github.com/phys-winner/pc_decomp_ts2/releases/download/0.4-dev/sims2-0.4-dev-3bebe11e.apk \
+              -o build/upstream-runtime/sims2-0.4-dev.apk
+            echo "83aa6d8c6fcf02f201a17ae74f298c7bc7f156b4cc47385aa03b2479f198aea4  build/upstream-runtime/sims2-0.4-dev.apk" | shasum -a 256 -c -
+            unzip -p build/upstream-runtime/sims2-0.4-dev.apk assets/runtime.zip > build/upstream-runtime/runtime.zip
+            unzip -p build/upstream-runtime/sims2-0.4-dev.apk assets/runtime.version > build/upstream-runtime/runtime.version
+          fi
+          unzip -p build/upstream-runtime/runtime.zip overlay/EP9/TSBin/Sims2EP9.exe > upstream/original/Sims2EP9.exe
+          unzip -p build/upstream-runtime/runtime.zip overlay/EP9/TSBin/ijl15.dll > upstream/original/ijl15.dll
+          echo "7b65c2e8cb3100368d3e10db422768d99ef07169a7cee3aa30e6908aefd0ea88  upstream/original/Sims2EP9.exe" | shasum -a 256 -c -
+          echo "41d37bfb0a39017497e0aa373dc01f71ac9c5046c75f7cd269bee52112a5f3a1  upstream/original/ijl15.dll" | shasum -a 256 -c -
+          cp upstream/port.example.json upstream/port.json
+          python3 -m pip install -r upstream/requirements.txt
+          python3 upstream/tools/lift_sims2.py --jobs 4
+          python3 tools/ios_prepare_generated_bundle.py \
+            --upstream upstream \
+            --output build/sims2-ios-generated-source.zip
+
+          git -C private-generated-source-write lfs install --local
+          git -C private-generated-source-write lfs track "sims2-ios-generated-source.zip"
+          cp build/sims2-ios-generated-source.zip private-generated-source-write/sims2-ios-generated-source.zip
+          git -C private-generated-source-write config user.name "github-actions[bot]"
+          git -C private-generated-source-write config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C private-generated-source-write add .gitattributes sims2-ios-generated-source.zip
+          if ! git -C private-generated-source-write diff --cached --quiet; then
+            git -C private-generated-source-write commit -m "Update pinned iOS generated source bundle"
+            git -C private-generated-source-write push
+          fi
+          rm -f upstream/original/Sims2EP9.exe upstream/original/ijl15.dll
+          echo "Private generated source bundle published to $PRIVATE_SOURCE_REPO."
 
       # The proprietary generated C is kept in a separate private repository.
       # Without that repository configured, CI deliberately stops at the
