@@ -150,3 +150,13 @@ Do not substitute the PC mouse/keyboard UX for this APK-derived touch behavior. 
 - Added a Codemagic audit compile gate against the exact pinned upstream declarations.
 
 **Status:** source committed, but not yet compiled by Codemagic or linked into a full engine app. This is the native bridge foundation only; no UIKit overlay/state machine or APK-equivalent gesture behavior is claimed yet. The existing single-pointer `S2MetalView` adapter remains active pending the overlay/controller migration.
+
+## UIKit gameplay overlay checkpoint — 2 December 2026
+
+- Added `S2TouchOverlay.h/.m`, a transparent UIKit input surface layered over `S2MetalView` only while gameplay is active.
+- Wired overlay lifecycle into `RootViewController`: show after runtime resources are ready; cancel active input and hide on game exit or renderer failure.
+- Implemented the initial gesture controller: native UI hit-pick on touch-down, origin snapshots (context/tool/game-size/layout epoch), stale-origin cancellation, single-finger native pan for navigation-world drags, native scroll for selected UI scroll regions, two-finger camera orbit/zoom/pitch, remaining-finger promotion after a pinch, and safe release/cancel paths.
+- Removed the legacy single-pointer touch handlers from `S2MetalView`. It retains hardware keyboard handling; the overlay is now the single touch-input owner.
+- Added the overlay source to the XcodeGen target and extended the Codemagic iOS SDK syntax gate to compile it with warnings treated as errors.
+
+**Explicit parity gaps:** this is an initial controller, not a full port of the 928-line Android `TouchLayer`. Native world-target selection/menu, 450 ms long-press actions, held-button capture, object preview/placement/rotation/height/fill, catalog drag and inertia, chooser/time/floor gestures, three-finger chords, text editing, gamepad/stylus paths, accessibility, haptics and Android overlay controls are not implemented here. World taps currently use the native-picked point and mouse click path; the APK's native multi-target confirmation flow still needs to be ported. No iOS compile or device interaction test has been observed yet.
