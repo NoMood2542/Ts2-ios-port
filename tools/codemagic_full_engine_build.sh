@@ -115,7 +115,7 @@ print(json.dumps(report, indent=2))
 PY
 
 echo "== Build pinned MoltenVK static iOS package =="
-if [ ! -s "$MOLTENVK_STATIC" ] || [ "$(git -C MoltenVK rev-parse HEAD 2>/dev/null || true)" != "$MOLTENVK_SHA" ]; then
+if [ ! -s "$MOLTENVK_STATIC" ] || [ ! -f build/moltenvk-pinned-commit.txt ] || [ "$(cat build/moltenvk-pinned-commit.txt 2>/dev/null || true)" != "$MOLTENVK_SHA" ]; then
   rm -rf MoltenVK
   git init MoltenVK
   git -C MoltenVK remote add origin https://github.com/KhronosGroup/MoltenVK.git
@@ -128,6 +128,7 @@ if [ ! -s "$MOLTENVK_STATIC" ] || [ "$(git -C MoltenVK rev-parse HEAD 2>/dev/nul
     -project MoltenVK/MoltenVKPackaging.xcodeproj \
     -scheme "MoltenVK Package (iOS only)" \
     -configuration Release
+  echo "$MOLTENVK_SHA" > build/moltenvk-pinned-commit.txt
 fi
 test -s "$MOLTENVK_STATIC"
 
