@@ -148,6 +148,17 @@ def main():
     driver_path.write_text(driver, encoding="utf-8", newline="\n")
     changes.append("Resolve vkGetInstanceProcAddr directly from statically linked MoltenVK on iOS")
 
+    d3d_header_path = root / "android/host/d3d9_internal.h"
+    d3d_header = d3d_header_path.read_text(encoding="utf-8")
+    d3d_header = replace_once(
+        d3d_header,
+        "#include <GLES3/gl32.h>\n#include <GLES2/gl2ext.h>",
+        "#if defined(VOID_IOS_APP)\n#include <OpenGLES/ES3/gl.h>\n#include <OpenGLES/ES3/glext.h>\n#else\n#include <GLES3/gl32.h>\n#include <GLES2/gl2ext.h>\n#endif",
+        "use Apple OpenGL ES 3 declarations for shared D3D9 types without building the GLES renderer",
+    )
+    d3d_header_path.write_text(d3d_header, encoding="utf-8", newline="\n")
+    changes.append("Use Apple OpenGL ES 3 headers for legacy GL types in the shared D3D9 ABI")
+
     REPORT.write_text(json.dumps({
         "upstream": "phys-winner/pc_decomp_ts2",
         "scope": "ephemeral CI checkout only; Android Vulkan WSI replaced by VK_EXT_metal_surface, with portability extension handling",
