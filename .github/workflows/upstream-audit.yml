@@ -103,11 +103,6 @@ jobs:
           print("SOURCE_CLASSIFICATION_COUNTS=" + json.dumps(manifest["counts"], sort_keys=True))
           PY
 
-      - name: Probe reusable host candidates with iOS ARM64 clang
-        run: |
-          set -euo pipefail
-          python3 tools/ios_compile_candidates.py
-
       - name: Compile iOS 16 ARM64 platform API probes
         run: |
           set -euo pipefail
@@ -133,6 +128,12 @@ jobs:
         run: |
           set -euo pipefail
           python3 tools/ios_patch_upstream.py upstream
+
+      - name: Probe reusable host candidates with iOS ARM64 clang
+        run: |
+          set -euo pipefail
+          python3 tools/ios_compile_candidates.py
+
 
       - name: Compile upstream guest-memory source for iOS ARM64
         run: |
