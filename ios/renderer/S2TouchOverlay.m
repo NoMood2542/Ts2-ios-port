@@ -121,6 +121,7 @@ static const unsigned S2TouchBlockers=1u|S2TouchOptions|8u|S2TouchLoading|S2Touc
 }
 - (void)finishTap {
     if(!self.validOrigin||![self originStillValid]||self.moved||self.multi||self.hitKind==0)return;
+    [self endCameraContact];
     s2i_touch_mouse_warp((float)(self.pickedPoint.x/self.bounds.size.width),(float)(self.pickedPoint.y/self.bounds.size.height),
       (float)self.bounds.size.width,(float)self.bounds.size.height);
     s2i_touch_mouse_button(0,1);s2i_touch_mouse_button(0,0);
