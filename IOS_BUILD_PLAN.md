@@ -4,6 +4,10 @@
 
 A detailed review of the pinned upstream's current Android implementation, exact source reuse boundaries, required game-input hashes, build pipeline, and iOS adaptation sequence is recorded in [UPSTREAM_REUSE_AUDIT.md](UPSTREAM_REUSE_AUDIT.md). The upstream is a substantial Android port, not a ready-made iOS codebase: reuse the lifter, catalogs, portable host/runtime logic and tested algorithms; replace Android lifecycle, launcher, audio, input, file access and WSI.
 
+## Latest verified source manifest and host compile gate
+
+The isolated branch `work/ios-source-manifest` now derives a conservative source manifest from the exact pinned upstream builder rules and validates it on macOS CI. Run [46793797229](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46793797229) passed: 47/47 selected non-GLES host translation units compile for `arm64-apple-ios16.0` after guarded Darwin compatibility edits. This is syntax-only. The GLES 3.2 D3D9 implementation and Android AAudio output remain explicit replacement boundaries; generated game C, full link, MoltenVK/Metal WSI, UIKit/CoreAudio, IPA and device tests are still not complete. Details are recorded in `PORT_STATUS.md` and `UPSTREAM_REUSE_AUDIT.md`.
+
 ## Baseline
 
 - Upstream: `phys-winner/pc_decomp_ts2`
