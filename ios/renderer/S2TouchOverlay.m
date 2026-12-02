@@ -45,14 +45,20 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
 - (void)fireLongPress {
     self.longPressTask=nil;
     if(!self.validOrigin||![self originStillValid]||self.moved||self.multi||self.longPressed||self.hitKind==0)return;
-    self.longPressed=YES;[self endCameraContact];
-    if((self.hitKind&3)==1){
-        s2i_touch_mouse_warp((float)(self.pickedPoint.x/self.bounds.size.width),(float)(self.pickedPoint.y/self.bounds.size.height),(float)self.bounds.size.width,(float)self.bounds.size.height);
+    self.longPressed=YES;
+    [self endCameraContact];
+    if(self.hitKind&S2TouchMoreButton)return;
+    s2i_touch_mouse_warp((float)(self.pickedPoint.x/self.bounds.size.width),
+        (float)(self.pickedPoint.y/self.bounds.size.height),
+        (float)self.bounds.size.width,(float)self.bounds.size.height);
+    if(self.hitKind&S2TouchHoldButton){
+        s2i_touch_mouse_button(0,1);self.heldPress=YES;self.heldButton=YES;
+    } else if((self.hitKind&3)==1){
         s2i_touch_mouse_button(1,1);
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.09*NSEC_PER_SEC)),dispatch_get_main_queue(),^{s2i_touch_mouse_button(1,0);});
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.09*NSEC_PER_SEC)),
+            dispatch_get_main_queue(),^{s2i_touch_mouse_button(1,0);});
     } else if((self.hitKind&3)==2){
-        s2i_touch_mouse_warp((float)(self.pickedPoint.x/self.bounds.size.width),(float)(self.pickedPoint.y/self.bounds.size.height),(float)self.bounds.size.width,(float)self.bounds.size.height);
-        s2i_touch_mouse_button(0,1);self.heldPress=YES;self.heldButton=(self.hitKind&S2TouchHoldButton)!=0;
+        s2i_touch_mouse_button(0,1);self.heldPress=YES;self.heldButton=NO;
     }
 }
 - (void)cancelActiveTouches {
@@ -208,7 +214,10 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
         if(self.primary){self.lastPoint=[self.primary locationInView:self];return;}
     }
     if(primaryEnded){
-        [self finishTap];[self endCameraContact];s2i_touch_mouse_button(0,0);
+        [self cancelLongPress];[self finishTap];[self endCameraContact];
+        if(self.heldPress&&self.heldButton&&!self.moved)
+            s2i_touch_mouse_warp((float)(self.downPoint.x/self.bounds.size.width),(float)(self.downPoint.y/self.bounds.size.height),(float)self.bounds.size.width,(float)self.bounds.size.height);
+        s2i_touch_mouse_button(0,0);self.heldPress=self.heldButton=NO;
         self.primary=nil;if(!self.targetMenu)self.validOrigin=NO;self.multi=self.pairGestureActive=self.singleCameraContinuation=NO;
     }
 }
