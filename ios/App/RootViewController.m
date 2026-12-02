@@ -60,6 +60,7 @@ static NSURL *S2ApplicationSupportDirectory(void)
 @property (nonatomic, strong) UILabel *statusLabel;
 @property (nonatomic, strong) UIButton *importButton;
 @property (nonatomic, strong) UIButton *launchButton;
+@property (nonatomic, strong) UIActivityIndicatorView *importSpinner;
 @property (nonatomic, strong) UIVisualEffectView *panelView;
 @property (nonatomic, strong) NSURL *gameRootURL;
 @property (nonatomic, assign) BOOL engineRunning;
@@ -122,7 +123,11 @@ static NSURL *S2ApplicationSupportDirectory(void)
     self.launchButton.enabled = NO;
     [self.launchButton addTarget:self action:@selector(startGame) forControlEvents:UIControlEventTouchUpInside];
 
-    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[title, self.statusLabel, self.importButton, self.launchButton]];
+    self.importSpinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
+    self.importSpinner.color = UIColor.whiteColor;
+    self.importSpinner.hidesWhenStopped = YES;
+
+    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[title, self.statusLabel, self.importSpinner, self.importButton, self.launchButton]];
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     stack.axis = UILayoutConstraintAxisVertical;
     stack.spacing = 14.0;
@@ -215,93 +220,117 @@ static NSURL *S2ApplicationSupportDirectory(void)
     [self presentViewController:picker animated:YES completion:nil];
 }
 
+- (NSString *)performImportFromURL:(NSURL *)source
+{
+    NSURL *parent = S2ApplicationSupportDirectory();
+    NSURL *destination = [parent URLByAppendingPathComponent:@"Game" isDirectory:YES];
+    NSFileManager *fm = NSFileManager.defaultManager;
+    NSURL *staging = [parent URLByAppendingPathComponent:@"Game.importing" isDirectory:YES];
+    [fm removeItemAtURL:staging error:nil];
+    NSError *error = nil;
+    BOOL isDirectory = NO;
+    [fm fileExistsAtPath:source.path isDirectory:&isDirectory];
+
+    if (isDirectory) {
+        /* Folder providers often expose a wrapper directory rather than the
+           game root. Match the Android launcher's folder discovery. */
+        NSURL *foundRoot = [self findGameRootUnder:source];
+        if (!foundRoot) {
+            return @"The selected folder must contain Base/TSData/, EP9/TSData/, and EP9/TSData/Res/Config/globalProps.xml, directly or inside one enclosing folder.";
+        }
+        if (![fm copyItemAtURL:foundRoot toURL:staging error:&error]) {
+            return error.localizedDescription ?: @"The selected game folder could not be copied.";
+        }
+    } else {
+        if (![source.pathExtension.lowercaseString isEqualToString:@"zip"]) {
+            return @"Choose a game data folder or a .zip archive.";
+        }
+        if (![S2ZipImporter extractArchiveAtURL:source toURL:staging error:&error]) {
+            [fm removeItemAtURL:staging error:nil];
+            return error.localizedDescription ?: @"The archive could not be safely extracted.";
+        }
+        NSURL *foundRoot = [self findGameRootUnder:staging];
+        if (!foundRoot) {
+            [fm removeItemAtURL:staging error:nil];
+            return @"The ZIP must contain Base/TSData/, EP9/TSData/, and EP9/TSData/Res/Config/globalProps.xml under one game folder.";
+        }
+        if (![foundRoot isEqual:staging]) {
+            NSURL *normalized = [parent URLByAppendingPathComponent:@"Game.normalized" isDirectory:YES];
+            [fm removeItemAtURL:normalized error:nil];
+            if (![fm moveItemAtURL:foundRoot toURL:normalized error:&error]) {
+                [fm removeItemAtURL:staging error:nil];
+                return error.localizedDescription ?: @"Could not normalize the game folder.";
+            }
+            [fm removeItemAtURL:staging error:nil];
+            staging = normalized;
+        }
+    }
+
+    if (![self verifyGameAtRoot:staging showErrors:NO]) {
+        [fm removeItemAtURL:staging error:nil];
+        return @"The imported data does not contain the required Legacy game files.";
+    }
+
+    /* Transactional swap: keep the previous import until the new staging copy is installed. */
+    NSURL *backup = [parent URLByAppendingPathComponent:@"Game.previous" isDirectory:YES];
+    [fm removeItemAtURL:backup error:nil];
+    BOOL hadPrevious = [fm fileExistsAtPath:destination.path];
+    if (hadPrevious && ![fm moveItemAtURL:destination toURL:backup error:&error]) {
+        [fm removeItemAtURL:staging error:nil];
+        return error.localizedDescription ?: @"Could not preserve the previous game data.";
+    }
+    if (![fm moveItemAtURL:staging toURL:destination error:&error]) {
+        if (hadPrevious) [fm moveItemAtURL:backup toURL:destination error:nil];
+        [fm removeItemAtURL:staging error:nil];
+        return error.localizedDescription ?: @"The verified game folder could not be installed.";
+    }
+    [fm removeItemAtURL:backup error:nil];
+    return nil;
+}
+
 - (void)documentPicker:(UIDocumentPickerViewController *)controller didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls
 {
     (void)controller;
     NSURL *source = urls.firstObject;
     if (!source) return;
     BOOL scoped = [source startAccessingSecurityScopedResource];
-    @try {
-        NSURL *parent = S2ApplicationSupportDirectory();
-        NSURL *destination = [parent URLByAppendingPathComponent:@"Game" isDirectory:YES];
-        NSFileManager *fm = NSFileManager.defaultManager;
-        NSURL *staging = [parent URLByAppendingPathComponent:@"Game.importing" isDirectory:YES];
-        [fm removeItemAtURL:staging error:nil];
-        NSError *error = nil;
-        BOOL isDirectory = NO;
-        [fm fileExistsAtPath:source.path isDirectory:&isDirectory];
-        if (isDirectory) {
-            /* Folder providers often expose a wrapper directory (for example,
-               "The Sims 2 Legacy Collection") rather than the game root itself.
-               Match the Android launcher's folder discovery before copying. */
-            NSURL *foundRoot = [self findGameRootUnder:source];
-            if (!foundRoot) {
-                [self showMessage:@"Game data not recognized"
-                    message:@"The selected folder must contain Base/TSData/, EP9/TSData/, and EP9/TSData/Res/Config/globalProps.xml, either directly or inside one enclosing folder."];
-                return;
-            }
-            if (![fm copyItemAtURL:foundRoot toURL:staging error:&error]) {
-                [self showMessage:@"Import failed" message:error.localizedDescription ?: @"The selected game folder could not be copied."];
-                return;
-            }
-        } else {
-            if (![source.pathExtension.lowercaseString isEqualToString:@"zip"]) {
-                [self showMessage:@"Unsupported file" message:@"Choose a game data folder or a .zip archive."];
-                return;
-            }
-            if (![S2ZipImporter extractArchiveAtURL:source toURL:staging error:&error]) {
-                [fm removeItemAtURL:staging error:nil];
-                [self showMessage:@"ZIP import failed" message:error.localizedDescription ?: @"The archive could not be safely extracted."];
-                return;
-            }
-            NSURL *foundRoot = [self findGameRootUnder:staging];
-            if (!foundRoot) {
-                [fm removeItemAtURL:staging error:nil];
-                [self showMessage:@"Game data not recognized" message:@"The ZIP must contain Base/TSData/, EP9/TSData/, and EP9/TSData/Res/Config/globalProps.xml under one game folder."];
-                return;
-            }
-            if (![foundRoot isEqual:staging]) {
-                NSURL *normalized = [parent URLByAppendingPathComponent:@"Game.normalized" isDirectory:YES];
-                [fm removeItemAtURL:normalized error:nil];
-                if (![fm moveItemAtURL:foundRoot toURL:normalized error:&error]) {
-                    [fm removeItemAtURL:staging error:nil];
-                    [self showMessage:@"ZIP import failed" message:error.localizedDescription ?: @"Could not normalize the game folder."];
-                    return;
-                }
-                [fm removeItemAtURL:staging error:nil];
-                staging = normalized;
-            }
+
+    self.importButton.enabled = NO;
+    self.launchButton.enabled = NO;
+    self.statusLabel.text = @"Importing game files…";
+    [self.importSpinner startAnimating];
+
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        NSString *failure = nil;
+        @try {
+            failure = [self performImportFromURL:source];
+        } @catch (NSException *exception) {
+            failure = exception.reason ?: @"The import operation failed unexpectedly.";
+        } @finally {
+            if (scoped) [source stopAccessingSecurityScopedResource];
         }
-        if (![self verifyGameAtRoot:staging showErrors:YES]) {
-            [fm removeItemAtURL:staging error:nil];
-            return;
-        }
-        /* Transactional swap: keep the previous import until the new staging copy is installed. */
-        NSURL *backup = [parent URLByAppendingPathComponent:@"Game.previous" isDirectory:YES];
-        [fm removeItemAtURL:backup error:nil];
-        BOOL hadPrevious = [fm fileExistsAtPath:destination.path];
-        if (hadPrevious && ![fm moveItemAtURL:destination toURL:backup error:&error]) {
-            [fm removeItemAtURL:staging error:nil];
-            [self showMessage:@"Import failed" message:error.localizedDescription ?: @"Could not preserve the previous game data."];
-            return;
-        }
-        if (![fm moveItemAtURL:staging toURL:destination error:&error]) {
-            if (hadPrevious) [fm moveItemAtURL:backup toURL:destination error:nil];
-            [fm removeItemAtURL:staging error:nil];
-            [self showMessage:@"Import failed" message:error.localizedDescription ?: @"The verified game folder could not be installed."];
-            return;
-        }
-        [fm removeItemAtURL:backup error:nil];
-        self.gameRootURL = destination;
-        self.launchButton.enabled = YES;
+
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self.importSpinner stopAnimating];
+            self.importButton.enabled = YES;
+            if (failure) {
+                self.launchButton.enabled = self.gameRootURL != nil;
+                self.statusLabel.text = self.gameRootURL
+                    ? @"Import failed. The previous game data is still available."
+                    : @"Import failed. Select a valid game data folder or ZIP.";
+                [self showMessage:@"Game import failed" message:failure];
+                return;
+            }
+
+            self.gameRootURL = [S2ApplicationSupportDirectory() URLByAppendingPathComponent:@"Game" isDirectory:YES];
+            self.launchButton.enabled = YES;
 #if defined(S2_ENGINE_LINKED)
-        self.statusLabel.text = @"Game files verified and imported. Ready to launch.";
+            self.statusLabel.text = @"Game files verified and imported. Ready to launch.";
 #else
-        self.statusLabel.text = @"Game files verified and imported. Native engine integration is still in progress.";
+            self.statusLabel.text = @"Game files verified and imported. Native engine integration is still in progress.";
 #endif
-    } @finally {
-        if (scoped) [source stopAccessingSecurityScopedResource];
-    }
+        });
+    });
 }
 
 - (void)startGame
