@@ -447,3 +447,13 @@ Next: compile the target, test crash/rotation cases, then implement manifest-bac
 - The full-engine Codemagic workflow is configured to trigger on pushes to `work/ios-renderer-link-audit`. This branch has received the updated build script and audit gate, but I cannot read or trigger the Codemagic account's build state from the available connected services in this session.
 - Commits: `65282c5` initial string/comment stripping; `a3585c0` corrected C lexical scanner; `3d92569` audit documentation; `fe6959f` status update.
 - **Current milestone: source integration drafted; execution gate pending.** The port is not finished until Codemagic reports the patch generator and syntax checks pass, generated-C audit returns zero raw accesses, the native engine links, the IPA is produced, and an iPhone 12 runtime test succeeds.
+
+
+
+## Phase 17 — patch-generator preflight corrections and CI reactivation
+
+- A fresh static review found four invalid escaped `Path.write_text(newline=...)` arguments and one unexpected top-level indentation in `tools/ios_patch_upstream.py`. Corrected all five before attempting a build.
+- The previous run #183 failure is now correctly attributed to the old mmap-hint probe at commit `20271c98`; the current probe at this branch head uses `mach_vm_allocate(VM_FLAGS_FIXED)` and separately records the expected mmap-hint behavior. The failed run did **not** test the corrected Mach reservation probe.
+- Added push triggering to the branch's upstream audit workflow and allowed this branch in the default-branch workflow's branch filter. The Codemagic full-engine workflow already has a push trigger for this branch.
+- Commits: `9752fe3` generator syntax/runtime corrections; `4fc2411` branch audit push trigger; main workflow allowlist commit `f0c5cbc`.
+- Next gate: inspect the newly triggered audit/full-engine run. Required pass evidence is patch generator completion, Python syntax checks, generated-C raw-access audit, iOS ARM64 engine compile/link and an unsigned IPA. No such new run result is asserted yet.
