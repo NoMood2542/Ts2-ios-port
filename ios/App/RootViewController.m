@@ -1,5 +1,6 @@
 #import "RootViewController.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#include <limits.h>
 #import "S2ZipImporter.h"
 #import "S2RuntimeAssets.h"
 #import "metal_window.h"
@@ -181,7 +182,6 @@ static NSURL *S2ApplicationSupportDirectory(void)
         [fm removeItemAtURL:root error:nil];
         NSError *recoveryError = nil;
         if ([fm moveItemAtURL:previous toURL:root error:&recoveryError]) {
-            gameValid = YES;
             [fm removeItemAtURL:staging error:nil];
             [fm removeItemAtURL:normalized error:nil];
             self.statusLabel.text = @"Recovered the previous verified game import after an interrupted update.";
@@ -195,7 +195,6 @@ static NSURL *S2ApplicationSupportDirectory(void)
         if (candidate) {
             NSError *recoveryError = nil;
             if ([fm moveItemAtURL:candidate toURL:root error:&recoveryError]) {
-                gameValid = YES;
                 [fm removeItemAtURL:staging error:nil];
                 [fm removeItemAtURL:normalized error:nil];
                 self.statusLabel.text = @"Recovered a complete, verified game import after an interrupted installation.";
@@ -270,23 +269,26 @@ static NSURL *S2ApplicationSupportDirectory(void)
 - (unsigned long long)directoryBytesAtURL:(NSURL *)url
 {
     NSFileManager *fm = NSFileManager.defaultManager;
+    __block BOOL enumerationFailed = NO;
     NSDirectoryEnumerator<NSURL *> *enumerator = [fm enumeratorAtURL:url
         includingPropertiesForKeys:@[NSURLIsDirectoryKey, NSURLIsSymbolicLinkKey, NSURLFileSizeKey]
-        options:0 errorHandler:^BOOL(NSURL *item, NSError *error) { return NO; }];
+        options:0 errorHandler:^BOOL(NSURL *item, NSError *error) {
+            (void)item; (void)error; enumerationFailed = YES; return NO;
+        }];
     unsigned long long total = 0;
     for (NSURL *item in enumerator) {
         NSNumber *directory = nil, *symlink = nil, *size = nil;
-        [item getResourceValue:&directory forKey:NSURLIsDirectoryKey error:nil];
-        [item getResourceValue:&symlink forKey:NSURLIsSymbolicLinkKey error:nil];
+        if (![item getResourceValue:&directory forKey:NSURLIsDirectoryKey error:nil] ||
+            ![item getResourceValue:&symlink forKey:NSURLIsSymbolicLinkKey error:nil]) return ULLONG_MAX;
         if (symlink.boolValue) { [enumerator skipDescendants]; continue; }
         if (!directory.boolValue) {
-            [item getResourceValue:&size forKey:NSURLFileSizeKey error:nil];
+            if (![item getResourceValue:&size forKey:NSURLFileSizeKey error:nil] || !size) return ULLONG_MAX;
             unsigned long long bytes = size.unsignedLongLongValue;
             if (ULLONG_MAX - total < bytes) return ULLONG_MAX;
             total += bytes;
         }
     }
-    return total;
+    return enumerationFailed ? ULLONG_MAX : total;
 }
 
 - (BOOL)hasImportCapacityForBytes:(unsigned long long)required errorMessage:(NSString **)message
