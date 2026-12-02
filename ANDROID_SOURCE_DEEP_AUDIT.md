@@ -425,3 +425,26 @@ Pinned upstream commit: `3bebe11e1067af564a3e43e3b943a6a8ed82413b`.
 - Corrected in commit `bc63f9a`: `finishSessionAtDataRoot:exitCode:` now reads/logs the native marker and never manufactures a clean state. Only the native save tracker can transition to `clean`; otherwise iOS leaves the session unclean so the next launch preserves the last known-good backup.
 - The host source manifest is generated from upstream `host_sources()` and includes host C candidates classified `reuse` or `adapt`; `android/host/files.c` is in the host glob and is not explicitly excluded. Its actual compile/link/runtime presence still needs the full build report and symbol/path verification.
 - This is a source-level correction; no Apple SDK compile or live save transaction test has run.
+
+
+
+## Phase 6 — 4 KiB guest / 16 KiB host protection: architecture decision
+
+### Confirmed constraints
+
+- The guest address space uses 4 KiB Windows guest pages. Darwin iOS devices/runners can expose 16 KiB host VM pages; the current iOS patch coalesces four guest-page protection states into one host `mprotect` state.
+- Lifted guest instructions currently use direct `MEM8/16/32/64/F/D` pointer dereferences through `ADDR()`. The crash handler labels/re-raises faults; it does not emulate denied guest accesses or resume an instruction. Therefore a mixed read/write/guard state inside one 16 KiB host page is not enforced by the existing hardware protection scheme.
+- Merely rounding `mprotect` ranges, using `mach_vm_protect`, or changing the reservation granularity cannot restore independent 4 KiB semantics. A host page is the smallest hardware protection unit on the measured target.
+
+### Viable approaches assessed
+
+1. **Instrument all guest memory operations in the lifter — preferred correctness path.** Emit checked load/store helpers for every width and operation family, including scalar, stack, string/REP, SIMD, x87, bit operations, and bulk memory. Each helper validates the entire byte range and access direction against guest-page metadata, including cross-page and unaligned accesses. Keep a fast path for contiguous pages with compatible permissions, but only after correctness tests. This is invasive and performance-sensitive; it must be implemented in the pinned lifter and all special emitters, not just generic scalar `_fmt_read/_fmt_write`.
+2. **Software fault emulation in a Mach exception/signal path — not selected.** Correct restart semantics require decoding ARM64 host faults back to the guest instruction, identifying load/store direction and width, handling multi-access instructions, synchronizing threads, and safely resuming. The current crash-only handler is not a foundation for this without a dedicated exception architecture and extensive concurrency proof.
+3. **Require 4 KiB host-page devices — rejected as a general solution.** The target hardware/software matrix cannot be assumed to expose 4 KiB pages; iPhone 12 compatibility cannot rely on an unverified page-size exception.
+
+### Decision and next engineering gate
+
+- Do not attempt a partial macro-only patch. First produce a machine-checkable inventory of every generated memory access family from the pinned lifter and SSE extension, then build a small checked-access prototype covering scalar, cross-page, SIMD-width, x87-width and REP/bulk operations.
+- Acceptance tests must prove read-only, no-access, guard, unaligned, cross-4-KiB-boundary, and mixed-permission behavior on a 16 KiB host. Include concurrent guest threads and a benchmark against the uninstrumented build.
+- Until those tests pass, guest memory protection is a **P0 runtime blocker**. No gameplay or save-integrity claim is justified by successful compilation alone.
+- No memory-access implementation change was made in this phase; the decision intentionally avoids an unsafe incomplete fix.
