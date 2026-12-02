@@ -138,7 +138,7 @@ static const unsigned S2TouchBlockers=1u|S2TouchOptions|8u|S2TouchLoading|S2Touc
     });
 }
 - (BOOL)tryWorldTargetTap {
-    if((self.hitKind&3)!=2 || !(self.originContext&S2TouchLive) ||
+    if((self.hitKind&3)!=2 || self.originContext!=S2TouchLive ||
        (self.originTool&0xffffffffu)>1u)return NO;
     S2ITouchWorldTarget *targets=calloc(S2I_WORLD_TARGET_LIMIT,sizeof(*targets));
     if(!targets)return YES;
