@@ -20,7 +20,7 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
 @property (nonatomic,assign) BOOL moved,multi,cameraActive,validOrigin,pairGestureActive,singleCameraContinuation,heldButton;
 @property (nonatomic,strong) S2WorldTargetMenu *targetMenu;
 @property (nonatomic,strong) dispatch_block_t longPressTask;
-@property (nonatomic,assign) BOOL longPressed,heldPress;
+@property (nonatomic,assign) BOOL longPressed,heldPress,heldButton;
 @property (nonatomic,assign) BOOL previewActive,catalogDrag,catalogPressStarted,fillArmed;
 @property (nonatomic,assign) CGPoint previewPoint;
 @property (nonatomic,assign) unsigned previewContext;
