@@ -339,3 +339,13 @@ Next: compile the target, test crash/rotation cases, then implement manifest-bac
 - Source audit confirms the marker path and exact `state=running|clean` format match. The host manifest generator selects upstream host C files via the pinned `host_sources()` glob; `files.c` is not explicitly excluded. Final compile/link and runtime proof remain outstanding.
 - Commit: `bc63f9a` — preserve native save tracker clean-state authority.
 - **Still unverified:** native `files.c` inclusion in the final engine, path agreement at runtime, successful save-state transitions, and recovery after actual process termination.
+
+
+
+## Phase 6 — guest memory protection architecture gate
+
+- **P0 blocker remains open:** guest pages are 4 KiB; the measured Darwin host page is 16 KiB; direct lifted `MEM*` pointer accesses bypass per-guest-page metadata checks; the current fault handler is crash-only.
+- Decision: pursue complete lifter instrumentation into checked guest load/store helpers as the correctness-first path. A partial `MEM*` macro or generic scalar-emitter-only rewrite is explicitly insufficient because stack, REP/string, SIMD, x87, bit operations and bulk helper paths also access guest memory.
+- Mach exception emulation is not selected without a separate ARM64 instruction decode/restart/concurrency design. Assuming 4 KiB host pages is not acceptable for iPhone support.
+- Next: build a machine-checkable emitter-family inventory and a narrow checked-access prototype. Required tests: cross-page and unaligned widths, mixed read/write/no-access/guard permissions, SIMD/x87 widths, REP/bulk operations, concurrent threads, and performance comparison on a 16 KiB host.
+- No fix or gameplay claim is made yet. Audit decision documented in `ANDROID_SOURCE_DEEP_AUDIT.md`.
