@@ -5,6 +5,7 @@ extern S2VkVoidFunction vkGetInstanceProcAddr(void *instance, const char *name);
 
 NSString * const S2RendererFramePresentedNotification = @"S2RendererFramePresentedNotification";
 NSString * const S2RendererFailureNotification = @"S2RendererFailureNotification";
+NSString * const S2GameExitedNotification = @"S2GameExitedNotification";
 
 @implementation AppDelegate
 
@@ -56,4 +57,24 @@ static S2GlslangCompile volatile s2r_glslang_compiler = s2r_glslang_compile;
 int void_ios_glslang_linked(void)
 {
     return s2r_glslang_compiler != NULL;
+}
+
+
+/* Strong iOS implementations of the shared host's weak Android callbacks. */
+void void_android_screen_size(int *width, int *height)
+{
+    CGRect bounds = UIScreen.mainScreen.bounds;
+    CGFloat scale = UIScreen.mainScreen.scale;
+    int w = (int)(bounds.size.width * scale + 0.5);
+    int h = (int)(bounds.size.height * scale + 0.5);
+    if (width) *width = MAX(w, h);
+    if (height) *height = MIN(w, h);
+}
+
+void void_android_game_exited(int code)
+{
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [[NSNotificationCenter defaultCenter] postNotificationName:S2GameExitedNotification
+            object:nil userInfo:@{ @"exitCode": @(code) }];
+    });
 }

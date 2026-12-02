@@ -6,6 +6,7 @@
 
 extern NSString * const S2RendererFramePresentedNotification;
 extern NSString * const S2RendererFailureNotification;
+extern NSString * const S2GameExitedNotification;
 
 static NSString * const kExecutableSHA256 = @"7b65c2e8cb3100368d3e10db422768d99ef07169a7cee3aa30e6908aefd0ea88";
 static NSString * const kJpegLibrarySHA256 = @"41d37bfb0a39017497e0aa373dc01f71ac9c5046c75f7cd269bee52112a5f3a1";
@@ -56,6 +57,7 @@ static NSURL *S2ApplicationSupportDirectory(void)
 @property (nonatomic, strong) UILabel *statusLabel;
 @property (nonatomic, strong) UIButton *importButton;
 @property (nonatomic, strong) UIButton *launchButton;
+@property (nonatomic, strong) UIVisualEffectView *panelView;
 @property (nonatomic, strong) NSURL *gameRootURL;
 @property (nonatomic, assign) BOOL engineRunning;
 @end
@@ -78,7 +80,8 @@ static NSURL *S2ApplicationSupportDirectory(void)
     self.metalView.contentScaleFactor = UIScreen.mainScreen.scale;
     [self.view addSubview:self.metalView];
 
-    UIVisualEffectView *panel = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemChromeMaterialDark]];
+    self.panelView = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemChromeMaterialDark]];
+    UIVisualEffectView *panel = self.panelView;
     panel.translatesAutoresizingMaskIntoConstraints = NO;
     panel.layer.cornerRadius = 16.0;
     panel.clipsToBounds = YES;
@@ -137,6 +140,7 @@ static NSURL *S2ApplicationSupportDirectory(void)
 
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(rendererPresented) name:S2RendererFramePresentedNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(rendererFailed:) name:S2RendererFailureNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(gameExited:) name:S2GameExitedNotification object:nil];
 
     [self loadPreviouslyImportedGame];
 }
@@ -231,6 +235,8 @@ static NSURL *S2ApplicationSupportDirectory(void)
     self.launchButton.enabled = NO;
     self.importButton.enabled = NO;
     self.statusLabel.text = @"Starting The Sims 2…";
+    self.panelView.hidden = YES;
+    [self.metalView becomeFirstResponder];
     NSURL *base = S2ApplicationSupportDirectory();
     NSString *game = self.gameRootURL.path;
     NSString *data = [[base URLByAppendingPathComponent:@"Data" isDirectory:YES] path];
@@ -241,15 +247,29 @@ static NSURL *S2ApplicationSupportDirectory(void)
         extern int void_game_main(const char *game, const char *data, const char *images, int selftest);
         int result = void_game_main(game.UTF8String, data.UTF8String, images.UTF8String, 0);
         dispatch_async(dispatch_get_main_queue(), ^{
-            self.engineRunning = NO;
-            self.importButton.enabled = YES;
-            self.launchButton.enabled = self.gameRootURL != nil;
-            self.statusLabel.text = [NSString stringWithFormat:@"Game process exited (%d).", result];
+            [self finishGameWithCode:result];
         });
     });
 #else
     [self showMessage:@"Runtime not linked" message:@"The launcher and game-file verifier are ready, but this build does not contain the generated Sims 2 engine. The original game files are imported locally and are not bundled in the app."];
 #endif
+}
+
+- (void)gameExited:(NSNotification *)notification
+{
+    int code = [notification.userInfo[@"exitCode"] intValue];
+    [self finishGameWithCode:code];
+}
+
+- (void)finishGameWithCode:(int)code
+{
+    self.engineRunning = NO;
+    self.panelView.hidden = NO;
+    self.importButton.enabled = YES;
+    /* The host process state is not reinitializable in-process after ExitProcess. */
+    self.launchButton.enabled = NO;
+    self.statusLabel.text = [NSString stringWithFormat:
+        @"Game process exited (%d). Relaunch the app to start again.", code];
 }
 
 - (void)rendererPresented
@@ -263,8 +283,9 @@ static NSURL *S2ApplicationSupportDirectory(void)
     BOOL lost = [notification.userInfo[@"deviceLost"] boolValue];
     [self showMessage:lost ? @"Graphics device lost" : @"Renderer failed to start" message:reason];
     self.engineRunning = NO;
+    self.panelView.hidden = NO;
     self.importButton.enabled = YES;
-    self.launchButton.enabled = self.gameRootURL != nil;
+    self.launchButton.enabled = NO;
 }
 
 - (void)showMessage:(NSString *)title message:(NSString *)message

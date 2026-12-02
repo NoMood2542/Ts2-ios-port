@@ -33,6 +33,7 @@ targets:
       - path: AppDelegate.m
       - path: RootViewController.m
       - path: ../renderer/metal_window.m
+      - path: ../renderer/metal_surface.c
       - path: ../renderer/process_context.m
       - path: ../renderer/audio_unit.m
     info:

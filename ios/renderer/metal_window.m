@@ -5,6 +5,13 @@
 #include <math.h>
 #include "metal_window.h"
 
+extern void void_input_screen_size(int *w, int *h) __attribute__((weak_import));
+extern void void_input_mouse_move(int dx, int dy) __attribute__((weak_import));
+extern void void_input_mouse_warp(int x, int y) __attribute__((weak_import));
+extern void void_input_mouse_button(int button, int down) __attribute__((weak_import));
+extern void void_input_key(uint32_t vk, int down) __attribute__((weak_import));
+
+
 static pthread_mutex_t g_window_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t g_window_changed = PTHREAD_COND_INITIALIZER;
 static __strong CAMetalLayer *g_window_layer;
@@ -37,11 +44,157 @@ static void unpublish_layer(CAMetalLayer *layer)
     pthread_mutex_unlock(&g_window_lock);
 }
 
+@interface S2MetalView ()
+@property (nonatomic, strong) UITouch *primaryTouch;
+@property (nonatomic, strong) UITouch *secondaryTouch;
+@property (nonatomic, assign) CGPoint lastPrimaryPoint;
+@end
+
+static BOOL s2_game_dimensions(int *width, int *height)
+{
+    if (!void_input_screen_size) return NO;
+    void_input_screen_size(width, height);
+    return *width > 0 && *height > 0;
+}
+
+static CGPoint s2_game_point(S2MetalView *view, CGPoint point, int width, int height)
+{
+    CGFloat bw = MAX(view.bounds.size.width, 1.0);
+    CGFloat bh = MAX(view.bounds.size.height, 1.0);
+    CGFloat x = point.x * width / bw;
+    CGFloat y = point.y * height / bh;
+    return CGPointMake(MIN(MAX(x, 0), width - 1), MIN(MAX(y, 0), height - 1));
+}
+
+static uint32_t s2_vk_from_hid(uint16_t usage)
+{
+    if (usage >= 0x04 && usage <= 0x1D) return (uint32_t)('A' + usage - 0x04);
+    if (usage >= 0x1E && usage <= 0x26) return (uint32_t)('1' + usage - 0x1E);
+    if (usage >= 0x3A && usage <= 0x45) return (uint32_t)(0x70 + usage - 0x3A);
+    switch (usage) {
+        case 0x27: return '0';
+        case 0x28: return 0x0D; /* Enter */
+        case 0x29: return 0x1B; /* Escape */
+        case 0x2A: return 0x08; /* Backspace */
+        case 0x2B: return 0x09; /* Tab */
+        case 0x2C: return 0x20; /* Space */
+        case 0x4F: return 0x27; /* Right */
+        case 0x50: return 0x25; /* Left */
+        case 0x51: return 0x28; /* Down */
+        case 0x52: return 0x26; /* Up */
+        case 0xE0: case 0xE4: return 0x11; /* Control */
+        case 0xE1: case 0xE5: return 0x10; /* Shift */
+        case 0xE2: case 0xE6: return 0x12; /* Alt */
+        default: return 0;
+    }
+}
+
 @implementation S2MetalView
+
+- (instancetype)initWithFrame:(CGRect)frame
+{
+    self = [super initWithFrame:frame];
+    if (self) self.multipleTouchEnabled = YES;
+    return self;
+}
+
+- (BOOL)canBecomeFirstResponder { return YES; }
 
 + (Class)layerClass
 {
     return [CAMetalLayer class];
+}
+
+- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
+{
+    (void)event;
+    for (UITouch *touch in touches) {
+        CGPoint point = [touch locationInView:self];
+        if (!self.primaryTouch) {
+            self.primaryTouch = touch;
+            self.lastPrimaryPoint = point;
+            int width = 0, height = 0;
+            if (s2_game_dimensions(&width, &height) && void_input_mouse_warp) {
+                CGPoint game = s2_game_point(self, point, width, height);
+                void_input_mouse_warp((int)game.x, (int)game.y);
+            }
+            if (void_input_mouse_button) void_input_mouse_button(0, 1);
+        } else if (!self.secondaryTouch) {
+            self.secondaryTouch = touch;
+            if (void_input_mouse_button) void_input_mouse_button(1, 1);
+        }
+    }
+}
+
+- (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
+{
+    (void)event;
+    if (!self.primaryTouch || !void_input_mouse_move) return;
+    for (UITouch *touch in touches) {
+        if (touch != self.primaryTouch) continue;
+        CGPoint point = [touch locationInView:self];
+        int width = 0, height = 0;
+        if (s2_game_dimensions(&width, &height)) {
+            int dx = (int)lround((point.x - self.lastPrimaryPoint.x) * width / MAX(self.bounds.size.width, 1.0));
+            int dy = (int)lround((point.y - self.lastPrimaryPoint.y) * height / MAX(self.bounds.size.height, 1.0));
+            if (dx || dy) void_input_mouse_move(dx, dy);
+        }
+        self.lastPrimaryPoint = point;
+    }
+}
+
+- (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
+{
+    (void)event;
+    for (UITouch *touch in touches) {
+        if (touch == self.primaryTouch) {
+            if (void_input_mouse_button) void_input_mouse_button(0, 0);
+            self.primaryTouch = nil;
+        }
+        if (touch == self.secondaryTouch) {
+            if (void_input_mouse_button) void_input_mouse_button(1, 0);
+            self.secondaryTouch = nil;
+        }
+    }
+}
+
+- (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
+{
+    (void)touches; (void)event;
+    if (self.primaryTouch && void_input_mouse_button) void_input_mouse_button(0, 0);
+    if (self.secondaryTouch && void_input_mouse_button) void_input_mouse_button(1, 0);
+    self.primaryTouch = nil;
+    self.secondaryTouch = nil;
+}
+
+- (void)pressesBegan:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event
+{
+    for (UIPress *press in presses) {
+        if (!press.key || !void_input_key) continue;
+        uint32_t vk = s2_vk_from_hid((uint16_t)press.key.keyCode);
+        if (vk) void_input_key(vk, 1);
+    }
+    [super pressesBegan:presses withEvent:event];
+}
+
+- (void)pressesEnded:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event
+{
+    for (UIPress *press in presses) {
+        if (!press.key || !void_input_key) continue;
+        uint32_t vk = s2_vk_from_hid((uint16_t)press.key.keyCode);
+        if (vk) void_input_key(vk, 0);
+    }
+    [super pressesEnded:presses withEvent:event];
+}
+
+- (void)pressesCancelled:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event
+{
+    for (UIPress *press in presses) {
+        if (!press.key || !void_input_key) continue;
+        uint32_t vk = s2_vk_from_hid((uint16_t)press.key.keyCode);
+        if (vk) void_input_key(vk, 0);
+    }
+    [super pressesCancelled:presses withEvent:event];
 }
 
 - (void)layoutSubviews
