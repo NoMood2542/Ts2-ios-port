@@ -1,6 +1,7 @@
 #import "S2TouchOverlay.h"
 #import <math.h>
 #import "S2NativeTouchBridge.h"
+#import "S2WorldTargetMenu.h"
 
 static const unsigned S2TouchOptions=2u, S2TouchCAS=4u, S2TouchLoading=16u,
  S2TouchLotInfo=32u, S2TouchTown=64u, S2TouchLive=128u, S2TouchBuy=256u, S2TouchBuild=512u, S2TouchTextFocus=1024u;
@@ -14,7 +15,7 @@ static const unsigned S2TouchBlockers=1u|S2TouchOptions|8u|S2TouchLoading|S2Touc
 @property (nonatomic,assign) NSInteger hitKind;
 @property (nonatomic,assign) unsigned originContext;
 @property (nonatomic,assign) uint64_t originTool,originSize,originEpoch;
-@property (nonatomic,assign) BOOL moved,multi,cameraActive,validOrigin,pairGestureActive,singleCameraContinuation;
+@property (nonatomic,assign) BOOL moved,multi,cameraActive,validOrigin,pairGestureActive,singleCameraContinuation;\n@property (nonatomic,strong) S2WorldTargetMenu *targetMenu;
 @end
 
 @implementation S2TouchOverlay
@@ -37,7 +38,7 @@ static const unsigned S2TouchBlockers=1u|S2TouchOptions|8u|S2TouchLoading|S2Touc
 - (void)endCameraContact {if(self.cameraActive){self.cameraActive=NO;s2i_touch_camera_contact(0);}}
 - (void)cancelActiveTouches {
     [self endCameraContact];s2i_touch_mouse_button(0,0);s2i_touch_stop_fling();
-    self.primary=nil;self.secondary=nil;self.validOrigin=NO;self.moved=self.multi=self.pairGestureActive=self.singleCameraContinuation=NO;self.accumulatedScroll=0;
+    self.primary=nil;self.secondary=nil;self.validOrigin=NO;self.targetMenu=nil;self.moved=self.multi=self.pairGestureActive=self.singleCameraContinuation=NO;self.accumulatedScroll=0;
 }
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     (void)event;
