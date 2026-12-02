@@ -1,0 +1,126 @@
+#import "S2TouchOverlay.h"
+#import <math.h>
+#import "S2NativeTouchBridge.h"
+
+static const unsigned S2TouchOptions=2u, S2TouchCAS=4u, S2TouchLoading=16u,
+ S2TouchLotInfo=32u, S2TouchTown=64u, S2TouchLive=128u, S2TouchTextFocus=1024u;
+static const unsigned S2TouchBlockers=1u|S2TouchOptions|8u|S2TouchLoading|S2TouchLotInfo;
+
+@interface S2TouchOverlay ()
+@property (nonatomic,strong) UITouch *primary;
+@property (nonatomic,strong) UITouch *secondary;
+@property (nonatomic,assign) CGPoint downPoint,lastPoint,pickedPoint,pairCenter;
+@property (nonatomic,assign) CGFloat pairDistance,pairAngle,accumulatedScroll;
+@property (nonatomic,assign) NSInteger hitKind;
+@property (nonatomic,assign) unsigned originContext;
+@property (nonatomic,assign) uint64_t originTool,originSize,originEpoch;
+@property (nonatomic,assign) BOOL moved,multi,cameraActive,validOrigin;
+@end
+
+@implementation S2TouchOverlay
+- (instancetype)initWithFrame:(CGRect)frame {
+    self=[super initWithFrame:frame];
+    if(self){self.multipleTouchEnabled=YES;self.backgroundColor=UIColor.clearColor;self.opaque=NO;self.userInteractionEnabled=YES;self.accessibilityElementsHidden=YES;}
+    return self;
+}
+- (BOOL)isNavigationContext:(unsigned)c tool:(uint64_t)t {
+    if(c&(S2TouchBlockers|S2TouchTextFocus))return NO;
+    if(c&(S2TouchTown|S2TouchCAS))return YES;
+    return t==1||((c&S2TouchLive)&&t==0);
+}
+- (BOOL)originStillValid {
+    return self.validOrigin&&self.bounds.size.width>0&&self.bounds.size.height>0&&
+      s2i_touch_context()==self.originContext&&s2i_touch_tool_token()==self.originTool&&
+      s2i_touch_game_size()==self.originSize&&s2i_touch_layout_epoch()==self.originEpoch;
+}
+- (void)endCameraContact {if(self.cameraActive){self.cameraActive=NO;s2i_touch_camera_contact(0);}}
+- (void)cancelActiveTouches {
+    [self endCameraContact];s2i_touch_mouse_button(0,0);s2i_touch_stop_fling();
+    self.primary=nil;self.secondary=nil;self.validOrigin=NO;self.moved=self.multi=NO;self.accumulatedScroll=0;
+}
+- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    (void)event;
+    if(!self.primary){
+        UITouch *t=touches.anyObject;if(!t)return;self.primary=t;
+        CGPoint p=[t locationInView:self];self.downPoint=self.lastPoint=p;
+        self.moved=self.multi=NO;self.accumulatedScroll=0;
+        self.originContext=s2i_touch_context();self.originTool=s2i_touch_tool_token();
+        self.originSize=s2i_touch_game_size();self.originEpoch=s2i_touch_layout_epoch();
+        self.validOrigin=self.originSize!=0;
+        int kind=0;float px=0,py=0;
+        CGFloat d=48.0*UIScreen.mainScreen.scale/MAX(self.bounds.size.width,1.0);
+        BOOL ok=s2i_touch_ui_pick((float)(p.x/self.bounds.size.width),(float)(p.y/self.bounds.size.height),
+          (float)d,(float)self.bounds.size.width,(float)self.bounds.size.height,&kind,&px,&py);
+        self.hitKind=ok?kind:0;self.pickedPoint=CGPointMake(px*self.bounds.size.width,py*self.bounds.size.height);
+        if(!ok||kind==0||![self originStillValid]){self.validOrigin=NO;return;}
+        if((kind&3)==2&&[self isNavigationContext:self.originContext tool:self.originTool]){
+            self.cameraActive=YES;s2i_touch_camera_contact(1);
+        }else{
+            s2i_touch_mouse_warp((float)(self.pickedPoint.x/self.bounds.size.width),(float)(self.pickedPoint.y/self.bounds.size.height),
+              (float)self.bounds.size.width,(float)self.bounds.size.height);
+        }
+    }else if(!self.secondary){
+        UITouch *t=touches.anyObject;if(!t||![self originStillValid]){[self cancelActiveTouches];return;}
+        self.secondary=t;self.multi=YES;self.moved=YES;
+        CGPoint a=[self.primary locationInView:self],b=[t locationInView:self];
+        CGFloat dx=b.x-a.x,dy=b.y-a.y;self.pairCenter=CGPointMake((a.x+b.x)*.5,(a.y+b.y)*.5);
+        self.pairDistance=MAX(hypot(dx,dy),1.0);self.pairAngle=atan2(dy,dx);
+        if(!(self.originContext&(S2TouchBlockers|S2TouchTextFocus))&&!self.cameraActive){self.cameraActive=YES;s2i_touch_camera_contact(1);}
+    }else [self cancelActiveTouches];
+}
+- (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    (void)event;if(![self originStillValid]){[self cancelActiveTouches];return;}
+    if(self.secondary){
+        CGPoint a=[self.primary locationInView:self],b=[self.secondary locationInView:self];
+        CGFloat dx=b.x-a.x,dy=b.y-a.y,dist=MAX(hypot(dx,dy),1.0),angle=atan2(dy,dx);
+        CGFloat turn=angle-self.pairAngle;if(turn>M_PI)turn-=2*M_PI;if(turn< -M_PI)turn+=2*M_PI;
+        CGFloat zoom=log(dist/self.pairDistance);CGPoint center=CGPointMake((a.x+b.x)*.5,(a.y+b.y)*.5);
+        CGFloat pitch=0;
+        if(!(self.originContext&(S2TouchCAS|S2TouchTextFocus))){
+            CGFloat vy=(center.y-self.pairCenter.y)/MAX(self.bounds.size.height,1.0)*M_PI;
+            CGFloat vx=(center.x-self.pairCenter.x)/MAX(self.bounds.size.width,1.0)*M_PI;
+            if(fabs(vy)>fabs(vx))pitch=MAX(-M_PI_2,MIN(M_PI_2,vy));
+            s2i_touch_camera(0,0,(float)turn,(float)MAX(-1.0,MIN(1.0,zoom)),(float)pitch);
+        }else if((self.originContext&S2TouchCAS)&&fabs(zoom)>.08){
+            s2i_touch_mouse_wheel(zoom>0?120:-120,(float)self.bounds.size.width,(float)self.bounds.size.height,
+              (float)self.bounds.size.width,(float)self.bounds.size.height);
+        }
+        self.pairCenter=center;self.pairDistance=dist;self.pairAngle=angle;return;
+    }
+    if(!self.primary||![touches containsObject:self.primary])return;
+    CGPoint p=[self.primary locationInView:self];CGFloat dx=p.x-self.lastPoint.x,dy=p.y-self.lastPoint.y;
+    if(hypot(p.x-self.downPoint.x,p.y-self.downPoint.y)>8.0)self.moved=YES;
+    if(!self.moved){self.lastPoint=p;return;}
+    if((self.hitKind&3)==2&&[self isNavigationContext:self.originContext tool:self.originTool]){
+        s2i_touch_pan((float)(self.lastPoint.x/self.bounds.size.width),(float)(self.lastPoint.y/self.bounds.size.height),
+          (float)(p.x/self.bounds.size.width),(float)(p.y/self.bounds.size.height));
+    }else if((self.hitKind&3)==1&&(self.hitKind&(S2TouchLotInfo|64))){
+        self.accumulatedScroll+=fabs(dx)>fabs(dy)?dx:dy;NSInteger steps=(NSInteger)(self.accumulatedScroll/36.0);
+        if(steps&&s2i_touch_scroll((float)(self.pickedPoint.x/self.bounds.size.width),(float)(self.pickedPoint.y/self.bounds.size.height),
+          (float)self.bounds.size.width,(float)self.bounds.size.height,(int)steps,self.originContext,self.originSize,(unsigned)self.originEpoch))
+          self.accumulatedScroll-=steps*36.0;
+    }else{
+        s2i_touch_mouse_move((float)(p.x/self.bounds.size.width),(float)(p.y/self.bounds.size.height),
+          (float)self.bounds.size.width,(float)self.bounds.size.height);
+    }
+    self.lastPoint=p;
+}
+- (void)finishTap {
+    if(!self.validOrigin||![self originStillValid]||self.moved||self.multi||self.hitKind==0)return;
+    s2i_touch_mouse_warp((float)(self.pickedPoint.x/self.bounds.size.width),(float)(self.pickedPoint.y/self.bounds.size.height),
+      (float)self.bounds.size.width,(float)self.bounds.size.height);
+    s2i_touch_mouse_button(0,1);s2i_touch_mouse_button(0,0);
+}
+- (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    (void)event;
+    if(self.secondary&&[touches containsObject:self.secondary]){
+        self.secondary=nil;[self endCameraContact];if(self.primary)self.lastPoint=[self.primary locationInView:self];return;
+    }
+    if(self.primary&&[touches containsObject:self.primary]){
+        [self finishTap];[self endCameraContact];s2i_touch_mouse_button(0,0);
+        self.primary=nil;self.validOrigin=NO;self.multi=NO;
+    }
+}
+- (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {(void)touches;(void)event;[self cancelActiveTouches];}
+- (void)layoutSubviews {[super layoutSubviews];if(self.primary&&![self originStillValid])[self cancelActiveTouches];}
+@end
