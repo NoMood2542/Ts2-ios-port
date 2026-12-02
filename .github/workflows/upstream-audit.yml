@@ -3,7 +3,7 @@ name: Upstream source audit
 on:
   workflow_dispatch:
   push:
-    branches: [work/ios-source-manifest, work/ios-object-build]
+    branches: [work/ios-source-manifest, work/ios-object-build, work/ios-moltenvk-build]
     paths:
       - '.github/workflows/upstream-audit.yml'
       - 'tools/ios_source_manifest.py'
@@ -17,6 +17,60 @@ permissions:
   contents: read
 
 jobs:
+  moltenvk-ios:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Checkout pinned MoltenVK
+        env:
+          MOLTENVK_SHA: 5189f8de86ec365860f63bf1da736815cfaea5cd
+        run: |
+          set -euo pipefail
+          git init MoltenVK
+          git -C MoltenVK remote add origin https://github.com/KhronosGroup/MoltenVK.git
+          git -C MoltenVK fetch --depth 1 origin "$MOLTENVK_SHA"
+          git -C MoltenVK checkout --detach FETCH_HEAD
+          test "$(git -C MoltenVK rev-parse HEAD)" = "$MOLTENVK_SHA"
+          ./MoltenVK/fetchDependencies --ios
+
+      - name: Build static MoltenVK iOS package
+        run: |
+          set -euo pipefail
+          xcodebuild build -quiet \
+            -project MoltenVK/MoltenVKPackaging.xcodeproj \
+            -scheme "MoltenVK Package (iOS only)" \
+            -configuration Release
+          echo "MoltenVK XCFrameworks:"
+          find MoltenVK/Package/Release -type d -name '*.xcframework' -print
+          find MoltenVK/Package/Release -type d -name 'MoltenVK.xcframework' -print -quit | grep -q .
+
+      - name: Record MoltenVK build metadata
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import json, subprocess
+          root = Path("MoltenVK")
+          frameworks = sorted(str(p) for p in (root / "Package/Release").rglob("MoltenVK.xcframework"))
+          assert frameworks, "MoltenVK.xcframework was not packaged"
+          print(json.dumps({
+              "upstream": "https://github.com/KhronosGroup/MoltenVK",
+              "commit": subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip(),
+              "frameworks": frameworks,
+              "scope": "static iOS XCFramework build; not yet linked into The Sims 2 renderer",
+          }, indent=2))
+          PY
+
+      - name: Upload MoltenVK iOS package
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: moltenvk-ios-static
+          path: |
+            MoltenVK/Package/Release/**
+          if-no-files-found: warn
+          retention-days: 14
+
   audit:
     # macos-15 is an Apple Silicon hosted runner. Private-repository Actions
     # usage consumes the account's included minutes and may incur charges.
