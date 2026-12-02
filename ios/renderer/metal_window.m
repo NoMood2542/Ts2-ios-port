@@ -4,22 +4,12 @@
 #include <stdint.h>
 #include <math.h>
 #include "metal_window.h"
-#include "game_coordinates.h"
 
 #if defined(S2_ENGINE_LINKED)
-extern void void_input_screen_size(int *w, int *h);
-extern void void_input_mouse_move(int dx, int dy);
-extern void void_input_mouse_warp(int x, int y);
-extern void void_input_mouse_button(int button, int down);
 extern void void_input_key(uint32_t vk, int down);
 #else
 /* Link-safe no-op input hooks for the launcher-only build. The real host
  * input.c definitions replace these weak symbols in the engine build. */
-__attribute__((weak)) void void_input_screen_size(int *w, int *h)
-{ if (w) *w = 0; if (h) *h = 0; }
-__attribute__((weak)) void void_input_mouse_move(int dx, int dy) { (void)dx; (void)dy; }
-__attribute__((weak)) void void_input_mouse_warp(int x, int y) { (void)x; (void)y; }
-__attribute__((weak)) void void_input_mouse_button(int button, int down) { (void)button; (void)down; }
 __attribute__((weak)) void void_input_key(uint32_t vk, int down) { (void)vk; (void)down; }
 #endif
 
@@ -58,27 +48,6 @@ static void unpublish_layer(CAMetalLayer *layer)
 
 @interface S2MetalView ()
 @end
-
-static BOOL s2_game_dimensions(int *width, int *height)
-{
-    if (!void_input_screen_size) return NO;
-    void_input_screen_size(width, height);
-    return *width > 0 && *height > 0;
-}
-
-/* Keep all touch paths on the exact Android-compatible viewport transform. */
-static BOOL s2_game_point(S2MetalView *view, CGPoint point, int width, int height, CGPoint *game)
-{
-    if (!view || !game) return NO;
-    float gx = 0.0f, gy = 0.0f;
-    int inside = s2_game_view_to_logical(
-        (float)point.x, (float)point.y,
-        (float)view.bounds.size.width, (float)view.bounds.size.height,
-        width, height, &gx, &gy);
-    game->x = gx;
-    game->y = gy;
-    return inside ? YES : NO;
-}
 
 static uint32_t s2_vk_from_hid(uint16_t usage)
 {
