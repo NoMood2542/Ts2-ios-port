@@ -1,6 +1,15 @@
 #import "S2WorldTargetMenu.h"
 #import <string.h>
 
+static int S2CompareTargets(const void *lhs,const void *rhs) {
+    const S2ITouchWorldTarget *a=lhs,*b=rhs;
+    if(a->key==UINT64_MAX&&b->key!=UINT64_MAX)return 1;
+    if(b->key==UINT64_MAX&&a->key!=UINT64_MAX)return -1;
+    if(a->anchor_y!=b->anchor_y)return a->anchor_y<b->anchor_y?-1:1;
+    if(a->anchor_x!=b->anchor_x)return a->anchor_x<b->anchor_x?-1:1;
+    return 0;
+}
+
 @interface S2WorldTargetMenu ()
 @property(nonatomic,strong) UIScrollView *list;
 @property(nonatomic,strong) NSArray<UIButton *> *rows;
@@ -22,7 +31,7 @@
     if(gw<=0||gh<=0)return nil;
     _count=count;_selection=[selection copy];
     NSMutableData *targetCopy=[NSMutableData dataWithLength:count*sizeof(*targets)];
-    memcpy(targetCopy.mutableBytes,targets,count*sizeof(*targets));_targetData=targetCopy;
+    memcpy(targetCopy.mutableBytes,targets,count*sizeof(*targets));\n    qsort(targetCopy.mutableBytes,count,sizeof(*targets),S2CompareTargets);_targetData=targetCopy;
     _anchorData=[NSMutableData dataWithLength:count*sizeof(CGPoint)];
     self.backgroundColor=[UIColor colorWithWhite:0 alpha:.12];
     self.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
@@ -62,7 +71,7 @@
     CGFloat leftSpace=leftmost-safeLeft,rightSpace=safeRight-rightmost;
     _listOnRight=rightSpace>=leftSpace;
     CGFloat listWidth=MIN(270,MIN(frame.size.width-24,MAX(150,MAX(leftSpace,rightSpace)-52)));
-    CGFloat listHeight=MIN(frame.size.height-self.safeAreaInsets.top-self.safeAreaInsets.bottom-32,
+    CGFloat listHeight=MIN(frame.size.height-MAX(24,self.safeAreaInsets.top+12)-MAX(24,self.safeAreaInsets.bottom+12)-32,
                            MAX(48,frame.size.height*.72));
     CGFloat x=_listOnRight?rightmost+16:leftmost-listWidth-16;
     x=MAX(safeLeft,MIN(safeRight-listWidth,x));
