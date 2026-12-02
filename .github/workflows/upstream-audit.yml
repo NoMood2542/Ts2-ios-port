@@ -8,6 +8,8 @@ on:
       - '.github/workflows/upstream-audit.yml'
       - 'tools/ios_source_manifest.py'
       - 'tools/ios_source_inventory.py'
+      - 'tools/ios_compile_candidates.py'
+      - 'tools/ios_patch_upstream.py'
       - 'ios/**'
 
 permissions:
