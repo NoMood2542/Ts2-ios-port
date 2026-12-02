@@ -762,6 +762,18 @@ vendor_lift_path.write_text(vendor_lift, encoding="utf-8", newline="\n")
 changes.append("Route indirect CALL and computed JMP memory operands through CheckedLifter scalar accessors")
 
 
+# The project-specific IAT-tail jump override also bypasses the vendor formatter.
+iat_anchor = """return ["{ uint32_t _rt = MEM32(esp);",
+                            f"  RECOMP_ITAIL(MEM32(0x{slot:08X}u));","""
+iat_replacement = """return [f"{{ uint32_t _rt = (uint32_t)void_guest_load(esp, 4u, 0x{instruction.address:08X}u);",
+                            f"  RECOMP_ITAIL((uint32_t)void_guest_load(0x{slot:08X}u, 4u, 0x{instruction.address:08X}u));","""
+if lift.count(iat_anchor) != 1:
+    raise SystemExit("liftlib.py: custom IAT-tail memory emitter anchor changed")
+lift = lift.replace(iat_anchor, iat_replacement, 1)
+lift_path.write_text(lift, encoding="utf-8", newline="\\n")
+changes.append("Route project-specific IAT tail-jump stack and slot reads through checked helpers")
+
+
 # Replace vendor x87 raw guest-pointer casts and direct MEM reads/writes.
 x87_replacements = [
     ('lines.append(f"fp_push(*(float*)&{val}); {comment}")',
