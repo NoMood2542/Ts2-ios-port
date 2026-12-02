@@ -10,6 +10,21 @@
 
 ## Latest verified update — 2 December 2026
 
+## Latest iOS source/host compile audit — 2 December 2026
+
+- Isolated implementation branch: [work/ios-source-manifest](https://github.com/NoMood2542/Ts2-ios-port/tree/work/ios-source-manifest).
+- Latest macOS 15 / Xcode 16.4 audit: [workflow run #20](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46793797229) — **success**.
+- Added `tools/ios_source_manifest.py`, which parses the pinned upstream `tools/build_android.py` source-selection rules and fails closed if the host/renderer builder expressions drift. The generated manifest classified 125 selected/supporting source candidates: 40 reuse candidates, 84 adaptation candidates and 1 explicit exclusion.
+- The manifest explicitly excludes `android/host/android_main.c` (Android lifecycle entry point), and classifies the upstream GLES 3.2 D3D9 implementation and Android audio output as replacement/adaptation work rather than pretending they are portable.
+- After guarded ephemeral Darwin patches, **47/47 selected non-GLES host translation units passed iOS ARM64 syntax compilation**. This includes the patched memory, core, thread, guest-jump, PE/shim registry, registry, file I/O, system, read-cache, extender and diagnostic units. The 47/47 result is a compile-only gate; it is not a linked engine.
+- iOS 16 ARM64 SDK probes passed. The synthetic Mach-O `__DATA,__void_shims` section and ld64 section-boundary link probe passed.
+- macOS runner page size measured **16,384 bytes**. The existing checked-memory prototype's cross-page test is still the only runtime evidence for its isolated design; production guest reservation/protection and full engine access coverage remain unverified.
+- The manifest/compile report is uploaded as the `sims2-ios-upstream-audit` artifact in the workflow run. Darwin patches are applied only to the ephemeral CI checkout; upstream sources are not modified.
+- **Still not built:** complete generated Sims2EP9 C corpus, full host/renderer object graph, MoltenVK/Metal WSI, UIKit app, CoreAudio output, Xcode app target, unsigned IPA, device installation or gameplay. The GLES 3.2 D3D9 path and Android AAudio backend are deliberately not treated as iOS-ready.
+
+**Current truthful status:** Darwin host syntax coverage has advanced to 47/47 selected non-GLES translation units. Full game-code generation, renderer replacement, iOS application/link, IPA and device gameplay remain open gates. Do not merge the isolated branch until the complete build and runtime gates are addressed.
+
+
 - Repository visibility: **public** (verified via GitHub API). Main branch remains at `e8c6e7572b10f992973c571e2f5ded892165c667`; no experimental code has been merged.
 - Isolated branch `experiment/guest-memory-accessors` reached commit `b5255cf69fcdc26f1ad86226cd1d470ce0f8e1b2` and passed:
   - [Guest memory accessor experiment](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46790923832)
