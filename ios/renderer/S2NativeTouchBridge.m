@@ -1,8 +1,60 @@
+#include "S2NativeTouchBridge.h"
+
+#ifdef S2_IOS_LAUNCHER_ONLY
+/* Link-only adapter for the launcher smoke build. The real engine build does
+ * not define this macro and compiles the native Android-engine bridge below. */
+unsigned s2i_touch_context(void) { return 0; }
+uint64_t s2i_touch_tool_token(void) { return 0; }
+uint64_t s2i_touch_layout_epoch(void) { return 0; }
+uint64_t s2i_touch_game_size(void) { return 0; }
+int s2i_touch_world_targets(float x,float y,int r,float w,float h,S2ITouchWorldTarget *t,unsigned n)
+{ (void)x;(void)y;(void)r;(void)w;(void)h;(void)t;(void)n;return 0; }
+int s2i_touch_world_confirm(int x,int y,uint64_t k) { (void)x;(void)y;(void)k;return 0; }
+int s2i_touch_hit_kind(float x,float y,float w,float h) { (void)x;(void)y;(void)w;(void)h;return 1; }
+void s2i_touch_mouse_warp(float x,float y,float w,float h) { (void)x;(void)y;(void)w;(void)h; }
+void s2i_touch_mouse_move(float x,float y,float w,float h) { (void)x;(void)y;(void)w;(void)h; }
+void s2i_touch_mouse_button(int b,int d) { (void)b;(void)d; }
+void s2i_touch_mouse_wheel(int d) { (void)d; }
+int s2i_touch_camera(float x,float y,float r,float z,float p) { (void)x;(void)y;(void)r;(void)z;(void)p;return 0; }
+void s2i_touch_camera_contact(int a) { (void)a; }
+void s2i_touch_camera_pointer_intent(void) {}
+int s2i_touch_pan(float a,float b,float c,float d) { (void)a;(void)b;(void)c;(void)d;return 0; }
+int s2i_touch_scroll(float x,float y,float w,float h,int a,unsigned c,uint64_t s,unsigned e)
+{ (void)x;(void)y;(void)w;(void)h;(void)a;(void)c;(void)s;(void)e;return 0; }
+uint64_t s2i_touch_scroll_owner(void) { return 0; }
+void s2i_touch_stop_fling(void) {}
+int s2i_touch_fling(float x,float y,float w,float h,int a,unsigned c,uint64_t s,unsigned e,uint64_t o)
+{ (void)x;(void)y;(void)w;(void)h;(void)a;(void)c;(void)s;(void)e;(void)o;return 0; }
+int s2i_touch_ui_pick(float x,float y,float d,float w,float h,int *k,float *px,float *py)
+{ (void)x;(void)y;(void)d;(void)w;(void)h;(void)k;(void)px;(void)py;return 0; }
+int s2i_touch_object_preview(uint64_t t) { (void)t;return 0; }
+int s2i_touch_object_cost(void) { return -1; }
+int s2i_touch_fill_kind(void) { return 0; }
+uint64_t s2i_touch_cheats_request(const char *c) { (void)c;return 0; }
+uint64_t s2i_touch_cheats_status(unsigned s) { (void)s;return 0; }
+void s2i_touch_cheats_cancel(void) {}
+int s2i_touch_testing_cheats(void) { return 0; }
+int s2i_touch_cheats_rows(unsigned s,unsigned *n) { (void)s;if(n)*n=0;return 0; }
+int s2i_touch_cheats_row(unsigned s,unsigned i,char *o,unsigned n)
+{ (void)s;(void)i;(void)o;(void)n;return 0; }
+void s2i_touch_key(unsigned k,int d) { (void)k;(void)d; }
+int s2i_touch_catalog_info(float x,float y,float w,float h,unsigned c,uint64_t s,unsigned e)
+{ (void)x;(void)y;(void)w;(void)h;(void)c;(void)s;(void)e;return 0; }
+int s2i_touch_clear_catalog(void) { return 0; }
+int s2i_touch_object_height_capable(uint64_t t) { (void)t;return 0; }
+uint64_t s2i_touch_rotate_object(float x,float y,float w,float h,uint64_t t,unsigned c,uint64_t s,unsigned e,int d)
+{ (void)x;(void)y;(void)w;(void)h;(void)t;(void)c;(void)s;(void)e;(void)d;return 0; }
+uint64_t s2i_touch_rotate_object_status(unsigned s) { (void)s;return 0; }
+uint64_t s2i_touch_height_object(float x,float y,float w,float h,uint64_t t,unsigned c,uint64_t s,unsigned e,int d)
+{ (void)x;(void)y;(void)w;(void)h;(void)t;(void)c;(void)s;(void)e;(void)d;return 0; }
+uint64_t s2i_touch_fill_room(float x,float y,float w,float h,uint64_t t,unsigned c,uint64_t s,unsigned e)
+{ (void)x;(void)y;(void)w;(void)h;(void)t;(void)c;(void)s;(void)e;return 0; }
+uint64_t s2i_touch_fill_room_status(unsigned s) { (void)s;return 0; }
+#else
 #import <Foundation/Foundation.h>
 #include <math.h>
 #include <stdlib.h>
 #include <stdint.h>
-#include "S2NativeTouchBridge.h"
 #include "sims2_settings.h"
 #include "sims2_cheats.h"
 #include "input.h"
@@ -253,3 +305,4 @@ int s2i_touch_ui_pick(float x, float y, float diameter, float vw, float vh,
     *picked_y = (((uint32_t)(point >> 32) * scale) + (vh - h * scale) * .5f) / vh;
     return 1;
 }
+#endif /* S2_IOS_LAUNCHER_ONLY */
