@@ -797,6 +797,33 @@ host = host.replace(host_byte_anchor, host_byte_addition, 1)
 host_path.write_text(host, encoding="utf-8", newline="\n")
 changes.append("Add checked arbitrary-width byte transfers for SIMD and x87 operands")
 
+
+fill_anchor = """void void_guest_write_bytes(uint32_t address, const void *data, uint32_t size, uint32_t pc)
+{
+    if (!size || !data || !void_vm_write_checked(address, data, size))
+        void_guest_memory_fault(pc, address, size, 1);
+}"""
+fill_addition = fill_anchor + """
+
+void void_guest_fill_bytes(uint32_t address, int value, uint32_t size, uint32_t pc)
+{
+    if (!size || !void_vm_fill_checked(address, value, size))
+        void_guest_memory_fault(pc, address, size, 1);
+}"""
+if source.count(fill_anchor) != 1:
+    raise SystemExit("memory.c: checked byte write anchor changed")
+source = source.replace(fill_anchor, fill_addition, 1)
+host_fill_anchor = """void void_guest_write_bytes(uint32_t address, const void *data, uint32_t size, uint32_t pc);
+int void_vm_find"""
+host_fill_addition = """void void_guest_write_bytes(uint32_t address, const void *data, uint32_t size, uint32_t pc);
+void void_guest_fill_bytes(uint32_t address, int value, uint32_t size, uint32_t pc);
+int void_vm_find"""
+if host.count(host_fill_anchor) != 1:
+    raise SystemExit("host.h: checked byte fill declaration anchor changed")
+host = host.replace(host_fill_anchor, host_fill_addition, 1)
+host_path.write_text(host, encoding="utf-8", newline="\\n")
+changes.append("Add checked arbitrary-width guest fill helper for x87 environment stores")
+
 # SIMD's central 128-bit memory accessors use checked copies, not raw ADDR memcpy.
 xmm_anchor = """static inline xmm_t xmm_ld(uint32_t a) { xmm_t v; memcpy(&v, (const void*)ADDR(a), 16); return v; }
 static inline void  xmm_st(uint32_t a, xmm_t v) { memcpy((void*)ADDR(a), &v, 16); }"""
