@@ -23,8 +23,19 @@ changes.append("Guard Linux-only sys/prctl.h include")
 anchor = "#include <sys/mman.h>\n"
 addition = """#include <sys/mman.h>
 #if defined(__APPLE__)
+#include <TargetConditionals.h>
 #include <mach/mach.h>
+#if TARGET_OS_IPHONE
+/* mach/mach_vm.h is intentionally unavailable in the iOS SDK. */
+#include <mach/vm_map.h>
+typedef vm_address_t mach_vm_address_t;
+typedef vm_size_t mach_vm_size_t;
+#define mach_vm_allocate vm_allocate
+#define mach_vm_deallocate vm_deallocate
+#define mach_vm_protect vm_protect
+#else
 #include <mach/mach_vm.h>
+#endif
 #endif
 /* Darwin has no MAP_NORESERVE; its VM policy already decides backing lazily. */
 #ifndef MAP_NORESERVE
