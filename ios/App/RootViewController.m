@@ -1,5 +1,6 @@
 #import "RootViewController.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#import "Sims2iOS-Swift.h"
 #import "metal_window.h"
 #import "s2r_ios_bridge.h"
 
@@ -102,7 +103,7 @@ static NSURL *S2ApplicationSupportDirectory(void)
 
     self.importButton = [UIButton buttonWithType:UIButtonTypeSystem];
     self.importButton.translatesAutoresizingMaskIntoConstraints = NO;
-    [self.importButton setTitle:@"Import game folder" forState:UIControlStateNormal];
+    [self.importButton setTitle:@"Import game folder or ZIP" forState:UIControlStateNormal];
     self.importButton.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
     self.importButton.backgroundColor = UIColor.systemBlueColor;
     [self.importButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
@@ -185,9 +186,28 @@ static NSURL *S2ApplicationSupportDirectory(void)
     return valid;
 }
 
+- (NSURL *)findGameRootUnder:(NSURL *)root
+{
+    if ([self verifyGameAtRoot:root showErrors:NO]) return root;
+    NSFileManager *fm = NSFileManager.defaultManager;
+    NSDirectoryEnumerator<NSURL *> *enumerator = [fm enumeratorAtURL:root
+        includingPropertiesForKeys:@[NSURLIsDirectoryKey]
+        options:NSDirectoryEnumerationSkipsHiddenFiles
+        errorHandler:^BOOL(NSURL *url, NSError *error) { return YES; }];
+    NSUInteger visited = 0;
+    for (NSURL *candidate in enumerator) {
+        if (++visited > 20000) break;
+        if ([self verifyGameAtRoot:candidate showErrors:NO]) return candidate;
+        NSNumber *isDirectory = nil;
+        [candidate getResourceValue:&isDirectory forKey:NSURLIsDirectoryKey error:nil];
+        if (!isDirectory.boolValue) [enumerator skipDescendants];
+    }
+    return nil;
+}
+
 - (void)importGameFolder
 {
-    UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeFolder] asCopy:NO];
+    UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeFolder, UTType.zip] asCopy:NO];
     picker.delegate = self;
     picker.allowsMultipleSelection = NO;
     [self presentViewController:picker animated:YES completion:nil];
@@ -200,16 +220,47 @@ static NSURL *S2ApplicationSupportDirectory(void)
     if (!source) return;
     BOOL scoped = [source startAccessingSecurityScopedResource];
     @try {
-        if (![self verifyGameAtRoot:source showErrors:YES]) return;
         NSURL *parent = S2ApplicationSupportDirectory();
         NSURL *destination = [parent URLByAppendingPathComponent:@"Game" isDirectory:YES];
         NSFileManager *fm = NSFileManager.defaultManager;
         NSURL *staging = [parent URLByAppendingPathComponent:@"Game.importing" isDirectory:YES];
         [fm removeItemAtURL:staging error:nil];
         NSError *error = nil;
-        if (![fm copyItemAtURL:source toURL:staging error:&error]) {
-            [self showMessage:@"Import failed" message:error.localizedDescription ?: @"The selected folder could not be copied."];
-            return;
+        BOOL isDirectory = NO;
+        [fm fileExistsAtPath:source.path isDirectory:&isDirectory];
+        if (isDirectory) {
+            if (![self verifyGameAtRoot:source showErrors:YES]) return;
+            if (![fm copyItemAtURL:source toURL:staging error:&error]) {
+                [self showMessage:@"Import failed" message:error.localizedDescription ?: @"The selected folder could not be copied."];
+                return;
+            }
+        } else {
+            if (![source.pathExtension.lowercaseString isEqualToString:@"zip"]) {
+                [self showMessage:@"Unsupported file" message:@"Choose a game data folder or a .zip archive."];
+                return;
+            }
+            if (![S2ZipImporter extractArchiveAtURL:source toURL:staging error:&error]) {
+                [fm removeItemAtURL:staging error:nil];
+                [self showMessage:@"ZIP import failed" message:error.localizedDescription ?: @"The archive could not be safely extracted."];
+                return;
+            }
+            NSURL *foundRoot = [self findGameRootUnder:staging];
+            if (!foundRoot) {
+                [fm removeItemAtURL:staging error:nil];
+                [self showMessage:@"Game data not recognized" message:@"The ZIP must contain Base/TSData/, EP9/TSData/, and EP9/TSData/Res/Config/globalProps.xml under one game folder."];
+                return;
+            }
+            if (![foundRoot isEqual:staging]) {
+                NSURL *normalized = [parent URLByAppendingPathComponent:@"Game.normalized" isDirectory:YES];
+                [fm removeItemAtURL:normalized error:nil];
+                if (![fm moveItemAtURL:foundRoot toURL:normalized error:&error]) {
+                    [fm removeItemAtURL:staging error:nil];
+                    [self showMessage:@"ZIP import failed" message:error.localizedDescription ?: @"Could not normalize the game folder."];
+                    return;
+                }
+                [fm removeItemAtURL:staging error:nil];
+                staging = normalized;
+            }
         }
         if (![self verifyGameAtRoot:staging showErrors:YES]) {
             [fm removeItemAtURL:staging error:nil];
