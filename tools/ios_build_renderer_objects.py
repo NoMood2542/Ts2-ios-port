@@ -49,6 +49,10 @@ HOST_EXTRA_SOURCES = [
     "android/host/audio.c",
 ]
 
+IOS_COMPAT_SOURCES = [
+    "ios/renderer/d3d9_gl_compat.c",
+]
+
 MOJO_SOURCES = [
     "mojoshader.c",
     "mojoshader_common.c",
@@ -122,8 +126,10 @@ def main() -> int:
     results: list[dict[str, object]] = []
     object_paths: list[Path] = []
 
-    for relative in D3D9_SOURCES + HOST_EXTRA_SOURCES + RENDER_SOURCES:
-        source = UPSTREAM / relative
+    source_rows = [(UPSTREAM / relative, relative)
+                   for relative in D3D9_SOURCES + HOST_EXTRA_SOURCES + RENDER_SOURCES]
+    source_rows += [(ROOT / relative, relative) for relative in IOS_COMPAT_SOURCES]
+    for source, relative in source_rows:
         if not source.is_file():
             raise SystemExit(f"required upstream source missing: {relative}")
         obj = OUT / "objects" / (relative.replace("/", "__") + ".o")
