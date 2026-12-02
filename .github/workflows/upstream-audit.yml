@@ -26,76 +26,6 @@ permissions:
   contents: read
 
 jobs:
-  ios-app:
-    needs: moltenvk-ios
-    runs-on: macos-15
-    timeout-minutes: 20
-    steps:
-      - name: Checkout port workspace
-        uses: actions/checkout@v4
-
-      - name: Download pinned MoltenVK iOS static package
-        uses: actions/download-artifact@v4
-        with:
-          name: moltenvk-ios-static
-          run-id: 46794433190
-          github-token: ${{ github.token }}
-          path: MoltenVK/Package/Release
-
-      - name: Download iOS glslang static archive
-        uses: actions/download-artifact@v4
-        with:
-          name: sims2-ios-glslang-static
-          path: build/ios-glslang
-
-      - name: Generate native Xcode project
-        run: |
-          set -euo pipefail
-          brew install xcodegen
-          xcodegen generate --spec ios/App/project.yml --project ios/App/Sims2iOS.xcodeproj
-          plutil -lint ios/App/Sims2iOS.xcodeproj/project.pbxproj
-          echo "Generated Xcode target linker settings:"
-          grep -n -A3 -B2 'OTHER_LDFLAGS' ios/App/Sims2iOS.xcodeproj/project.pbxproj || true
-          xcodebuild -project ios/App/Sims2iOS.xcodeproj -scheme Sims2iOS -configuration Release -showBuildSettings | grep -E '^[[:space:]]+(OTHER_LDFLAGS|HEADER_SEARCH_PATHS) ='
-          test -f MoltenVK/Package/Release/MoltenVK/static/MoltenVK.xcframework/ios-arm64/libMoltenVK.a
-
-      - name: Build unsigned UIKit launcher
-        run: |
-          set -euo pipefail
-          xcodebuild \
-            -project ios/App/Sims2iOS.xcodeproj \
-            -scheme Sims2iOS \
-            -configuration Release \
-            -sdk iphoneos \
-            -derivedDataPath build/ios-app \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            OTHER_LDFLAGS='$(inherited) $(SRCROOT)/../../MoltenVK/Package/Release/MoltenVK/static/MoltenVK.xcframework/ios-arm64/libMoltenVK.a -Wl,-force_load,$(SRCROOT)/../../build/ios-glslang/libS2Glslang.a -framework Metal -framework Foundation -framework QuartzCore -framework CoreGraphics -framework IOSurface -framework UIKit -framework OpenGLES -framework AVFAudio -framework AudioToolbox -lc++' \
-            build
-          APP="build/ios-app/Build/Products/Release-iphoneos/Sims2iOS.app"
-          test -d "$APP"
-          test -f "$APP/Info.plist"
-          file "$APP/Sims2iOS"
-          nm "$APP/Sims2iOS" > build/ios-app-symbols.txt
-          grep -q 'vkGetInstanceProcAddr' build/ios-app-symbols.txt
-          grep -q 's2r_glslang_compile' build/ios-app-symbols.txt
-          mkdir -p build/ios-ipa/Payload
-          ditto "$APP" build/ios-ipa/Payload/Sims2iOS.app
-          ditto -c -k --sequesterRsrc --keepParent build/ios-ipa/Payload build/Sims2iOS-unsigned.ipa
-          test -s build/Sims2iOS-unsigned.ipa
-
-      - name: Upload unsigned iOS launcher package
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: sims2-ios-unsigned-launcher
-          path: |
-            build/ios-app/Build/Products/Release-iphoneos/Sims2iOS.app/**
-            build/Sims2iOS-unsigned.ipa
-          if-no-files-found: warn
-          retention-days: 14
-
   moltenvk-ios:
     runs-on: macos-15
     timeout-minutes: 20
@@ -330,6 +260,57 @@ jobs:
             build/ios-app/Build/Products/Release-iphoneos/Sims2iOS.app/**
             build/Sims2iOS-unsigned.ipa
             MoltenVK/Package/Release/MoltenVK/static/MoltenVK.xcframework/Info.plist
+          if-no-files-found: warn
+          retention-days: 14
+
+      # Build the launcher on the same macOS worker that produced its pinned
+      # MoltenVK and glslang dependencies. This avoids queuing a third macOS job.
+      - name: Generate native Xcode project
+        run: |
+          set -euo pipefail
+          brew install xcodegen
+          xcodegen generate --spec ios/App/project.yml --project ios/App/Sims2iOS.xcodeproj
+          plutil -lint ios/App/Sims2iOS.xcodeproj/project.pbxproj
+          echo "Generated Xcode target linker settings:"
+          grep -n -A3 -B2 'OTHER_LDFLAGS' ios/App/Sims2iOS.xcodeproj/project.pbxproj || true
+          xcodebuild -project ios/App/Sims2iOS.xcodeproj -scheme Sims2iOS -configuration Release -showBuildSettings | grep -E '^[[:space:]]+(OTHER_LDFLAGS|HEADER_SEARCH_PATHS) ='
+          test -f MoltenVK/Package/Release/MoltenVK/static/MoltenVK.xcframework/ios-arm64/libMoltenVK.a
+          test -f build/ios-glslang/libS2Glslang.a
+
+      - name: Build unsigned UIKit launcher
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project ios/App/Sims2iOS.xcodeproj \
+            -scheme Sims2iOS \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/ios-app \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            OTHER_LDFLAGS='$(inherited) $(SRCROOT)/../../MoltenVK/Package/Release/MoltenVK/static/MoltenVK.xcframework/ios-arm64/libMoltenVK.a -Wl,-force_load,$(SRCROOT)/../../build/ios-glslang/libS2Glslang.a -framework Metal -framework Foundation -framework QuartzCore -framework CoreGraphics -framework IOSurface -framework UIKit -framework OpenGLES -framework AVFAudio -framework AudioToolbox -lc++' \
+            build
+          APP="build/ios-app/Build/Products/Release-iphoneos/Sims2iOS.app"
+          test -d "$APP"
+          test -f "$APP/Info.plist"
+          file "$APP/Sims2iOS"
+          nm "$APP/Sims2iOS" > build/ios-app-symbols.txt
+          grep -q 'vkGetInstanceProcAddr' build/ios-app-symbols.txt
+          grep -q 's2r_glslang_compile' build/ios-app-symbols.txt
+          mkdir -p build/ios-ipa/Payload
+          ditto "$APP" build/ios-ipa/Payload/Sims2iOS.app
+          ditto -c -k --sequesterRsrc --keepParent build/ios-ipa/Payload build/Sims2iOS-unsigned.ipa
+          test -s build/Sims2iOS-unsigned.ipa
+
+      - name: Upload unsigned iOS launcher package
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sims2-ios-unsigned-launcher
+          path: |
+            build/ios-app/Build/Products/Release-iphoneos/Sims2iOS.app/**
+            build/Sims2iOS-unsigned.ipa
           if-no-files-found: warn
           retention-days: 14
 
