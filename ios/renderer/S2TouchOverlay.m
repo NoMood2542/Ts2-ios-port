@@ -49,7 +49,7 @@ static const unsigned S2TouchBlockers=1u|S2TouchOptions|8u|S2TouchLoading|S2Touc
         self.originSize=s2i_touch_game_size();self.originEpoch=s2i_touch_layout_epoch();
         self.validOrigin=self.originSize!=0;
         int kind=0;float px=0,py=0;
-        CGFloat d=48.0*UIScreen.mainScreen.scale/MAX(self.bounds.size.width,1.0);
+        CGFloat d=48.0/MAX(self.bounds.size.width,1.0);
         BOOL ok=s2i_touch_ui_pick((float)(p.x/self.bounds.size.width),(float)(p.y/self.bounds.size.height),
           (float)d,(float)self.bounds.size.width,(float)self.bounds.size.height,&kind,&px,&py);
         self.hitKind=ok?kind:0;self.pickedPoint=CGPointMake(px*self.bounds.size.width,py*self.bounds.size.height);
