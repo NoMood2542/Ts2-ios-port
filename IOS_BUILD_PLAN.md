@@ -44,6 +44,10 @@ The inventory correctly exposes the upstream host glob, but that glob includes `
 
 The upstream builder compiles render `*.c` files, and separately compiles `s2r_glslang.cpp` plus the explicit glslang list. It does not compile every renderer `.cpp` by a generic glob. It also applies `override_source()` transformations to lifted sources; bypassing that stage would not reproduce the known Android build.
 
+## Android APK UX/UI and touch-control gate
+
+The pinned Android APK already has a context-sensitive touch state machine, a world-target chooser, Buy/Build object controls, camera gestures and an in-game utility overlay. The iOS port must preserve that behavior. See [IOS_ANDROID_REFERENCE_AUDIT.md](IOS_ANDROID_REFERENCE_AUDIT.md) for the source-by-source audit and acceptance tests. Do not treat a basic UIKit tap handler as completion of the touch port.
+
 ## First implementation gates
 
 1. Generate a machine-readable source manifest from the upstream builder rules and pinned module reports. Each source must be tagged `portable`, `replace`, or `exclude`, with a reason.
