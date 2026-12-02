@@ -75,6 +75,8 @@ def main():
         "void_ios_metal_window_release(first);", "release initial retained CAMetalLayer")
     vulkan = replace_once(vulkan, "vkCreateAndroidSurfaceKHR failed",
         "vkCreateMetalSurfaceEXT failed", "update Metal surface diagnostics")
+    vulkan = replace_once(vulkan, 'V.sc_failed = "vkCreateAndroidSurfaceKHR";',
+        'V.sc_failed = "vkCreateMetalSurfaceEXT";', "update stored Metal surface failure name")
 
     # Enable portability enumeration only when the loader advertises it.
     old = """    const char *iext[2] = { VK_KHR_SURFACE_EXTENSION_NAME, VK_EXT_METAL_SURFACE_EXTENSION_NAME };
