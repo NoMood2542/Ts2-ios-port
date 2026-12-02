@@ -1,16 +1,17 @@
 #import "S2WorldTargetMenu.h"
 #import <math.h>
+#import <string.h>
 
 @interface S2WorldTargetMenu ()
 @property(nonatomic,strong) UIControl *dismissSurface;
 @property(nonatomic,strong) UIView *list;
 @property(nonatomic,strong) NSArray<UIButton *> *rows;
-@property(nonatomic,assign) CGPoint anchors[ S2I_WORLD_TARGET_LIMIT ];
+@property(nonatomic,strong) NSData *anchorData;
 @property(nonatomic,assign) CGPoint listOrigin;
 @property(nonatomic,assign) CGFloat rowHeight;
 @property(nonatomic,assign) BOOL listOnRight;
 @property(nonatomic,assign) NSUInteger count;
-@property(nonatomic,assign) S2ITouchWorldTarget targets[S2I_WORLD_TARGET_LIMIT];
+@property(nonatomic,strong) NSData *targetData;
 @property(nonatomic,copy) S2WorldTargetSelection selection;
 @end
 
@@ -22,7 +23,7 @@
     if(!self)return nil;
     if(!targets||count<2||count>S2I_WORLD_TARGET_LIMIT||!gameSize)return nil;
     _count=count;_selection=[selection copy];_rowHeight=48.0;
-    memcpy(_targets,targets,count*sizeof(*targets));
+    NSMutableData *targetCopy=[NSMutableData dataWithLength:count*sizeof(*targets)];\n    memcpy(targetCopy.mutableBytes,targets,count*sizeof(*targets));_targetData=targetCopy;\n    NSMutableData *anchorCopy=[NSMutableData dataWithLength:count*sizeof(CGPoint)];_anchorData=anchorCopy;
     self.backgroundColor=UIColor.clearColor;
     self.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
     _dismissSurface=[[UIControl alloc]initWithFrame:self.bounds];
@@ -37,9 +38,9 @@
     CGFloat leftmost=frame.size.width,rightmost=0,topmost=frame.size.height,bottommost=0;
     NSMutableArray<UIButton *> *buttons=[NSMutableArray arrayWithCapacity:count];
     for(NSUInteger i=0;i<count;i++){
-        S2ITouchWorldTarget t=_targets[i];
+        S2ITouchWorldTarget t=((const S2ITouchWorldTarget *)_targetData.bytes)[i];
         CGPoint a=CGPointMake(ox+t.anchor_x*scale,oy+t.anchor_y*scale);
-        _anchors[i]=a;leftmost=MIN(leftmost,a.x);rightmost=MAX(rightmost,a.x);
+        ((CGPoint *)_anchorData.mutableBytes)[i]=a;leftmost=MIN(leftmost,a.x);rightmost=MAX(rightmost,a.x);
         topmost=MIN(topmost,a.y);bottommost=MAX(bottommost,a.y);
         UIButton *b=[UIButton buttonWithType:UIButtonTypeSystem];
         NSString *label=nil;
@@ -81,7 +82,7 @@
 - (void)selectRow:(UIButton *)sender {
     NSUInteger i=(NSUInteger)sender.tag;
     if(i>=self.count)return;
-    S2ITouchWorldTarget target=self.targets[i];
+    S2ITouchWorldTarget target=((const S2ITouchWorldTarget *)self.targetData.bytes)[i];
     S2WorldTargetSelection callback=self.selection;
     [self removeFromSuperview];
     if(callback)callback(target);
@@ -91,7 +92,7 @@
     CGContextRef c=UIGraphicsGetCurrentContext();if(!c)return;
     for(NSUInteger i=0;i<self.count;i++){
         UIButton *b=self.rows[i];if(b.hidden)continue;
-        CGPoint a=self.anchors[i];
+        CGPoint a=((const CGPoint *)self.anchorData.bytes)[i];
         CGPoint edge=CGPointMake(self.listOnRight?CGRectGetMinX(b.frame):CGRectGetMaxX(b.frame),CGRectGetMidY(b.frame));
         CGContextMoveToPoint(c,edge.x,edge.y);
         CGContextAddLineToPoint(c,edge.x+(a.x-edge.x)*.25,edge.y);
