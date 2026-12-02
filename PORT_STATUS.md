@@ -457,3 +457,16 @@ Next: compile the target, test crash/rotation cases, then implement manifest-bac
 - Added push triggering to the branch's upstream audit workflow and allowed this branch in the default-branch workflow's branch filter. The Codemagic full-engine workflow already has a push trigger for this branch.
 - Commits: `9752fe3` generator syntax/runtime corrections; `4fc2411` branch audit push trigger; main workflow allowlist commit `f0c5cbc`.
 - Next gate: inspect the newly triggered audit/full-engine run. Required pass evidence is patch generator completion, Python syntax checks, generated-C raw-access audit, iOS ARM64 engine compile/link and an unsigned IPA. No such new run result is asserted yet.
+
+
+
+## Phase 18 — iOS VM compatibility and audit pass
+
+- Fixed the iOS SDK incompatibility: `mach/mach_vm.h` is unavailable on iOS. The iOS host now uses `mach/vm_map.h` with `vm_allocate`, `vm_protect`, and `vm_deallocate`; macOS retains `mach_vm_*`.
+- Corrected the iOS ARM64 guest window base from the upstream 128 GiB default to 32 GiB, because the old base exceeded the iOS ARM64 user VM ceiling. Android and macOS retain the original default. The 4 GiB span now occupies 32–36 GiB.
+- Added an iOS SDK compile probe for the vm_map APIs and updated the Darwin fixed-window probe to test the 32 GiB base.
+- **GitHub Actions run #213 PASS** (`a26a7eec`): renderer and glslang builds PASS; unsigned UIKit launcher IPA build/upload PASS; iOS SDK probes PASS; selected host source compile PASS including `android/host/memory.c`; combined symbol audit PASS; 16 KiB Darwin exact 4 GiB fixed-window probe PASS.
+- The launcher smoke build uses `S2_IOS_LAUNCHER_ONLY=1` and no-op touch-bridge stubs solely for the launcher-only link. Codemagic full-engine build leaves this macro undefined and compiles the real native touch bridge.
+- **Still not done:** GitHub audit steps for private game-source generation and final native engine link were skipped. No full Sims 2 engine link, final game-enabled IPA, or iPhone runtime test is verified yet. Codemagic full-engine pipeline must complete those gates.
+- Key commits: `a01d893` iOS vm_map API path; `c554c52` scope mmap result to non-Apple; `5050bbf` iOS 32 GiB guest base; `a26a7ee` fixed-window probe base; `11f3e55` report policy clarification.
+- Draft integration PR: #4, “WIP: Sims 2 iOS renderer, checked guest memory and engine integration”.
