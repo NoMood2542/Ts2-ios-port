@@ -59,6 +59,17 @@ Additional wrappers cover object cost/preview, height capability, fill kind, scr
 
 The JNI bridge uses `view_to_game` to map normalized Android surface coordinates into the engine's logical game coordinates using the presentation fit (uniform scale plus centered letterbox offsets). The iOS bridge must preserve that transform using the actual Metal surface bounds and `void_input_screen_size`; UIKit point coordinates must first be converted to the overlay's local coordinate space. Do not approximate this with independent X/Y scaling.
 
+### Native hit-test contract
+
+The native API already publishes context and hit-result bitfields. The iOS controller must preserve them instead of inventing its own hit categories:
+
+- Context flags: modal, options, CAS, chooser, loading, lot-info, town, live, buy, build and focused-text.
+- Hit result low bits: scene, UI or unavailable.
+- Additional hit flags identify sliders, scrollable areas, text fields, Grid2 page commands, catalog thumbnails, horizontal time swipes, vertical widget swipes and valid time-speed controls.
+- A time-speed hit also encodes pause/1x/2x/3x in its designated bits.
+- The controller must snapshot and revalidate context, logical game size, layout epoch and tool token around asynchronous actions. If any changes, cancel the stale gesture/receipt rather than applying it to the new UI state.
+- Use the native scroll-owner and slider/command receipt APIs to arbitrate fling and object operations; do not retry an operation while its receipt is in progress.
+
 ### Required input behavior
 
 - Tap-to-select and tap-to-activate, using native hit-test results rather than screen-coordinate guesses.
