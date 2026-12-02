@@ -117,7 +117,7 @@ void void_ios_audio_render(int16_t *out, uint32_t frames)
 #endif
 }
 
-/* The stream's life, run by the producer with the machine released. Returns"""
+static void summary(int64_t now)"""
     service_replacement = """#elif defined(VOID_IOS_APP)
     extern int void_ios_audio_is_running(void);
     extern int void_ios_audio_take_reopen_request(void);
