@@ -583,6 +583,60 @@ host = host.replace(host_anchor, host_addition, 1)
 host_path.write_text(host, encoding="utf-8", newline="\n")
 changes.append("Declare checked guest-memory transfer API for host runtime and generated-code integration")
 
+
+# Scalar guest-memory operand accessors. Fail closed with the exact guest VA,
+# width, direction and lifted instruction address when metadata denies access.
+access_impl_anchor = """int void_vm_fill_checked(uint32_t destination, int value, uint32_t size)
+{
+    if (!size) return 1;
+    pthread_mutex_lock(&vm_lock);
+    int ok = range_access(destination, size, 1);
+    if (ok) memset(GPTR(destination), value, size);
+    pthread_mutex_unlock(&vm_lock);
+    return ok;
+}"""
+access_impl_addition = access_impl_anchor + """
+
+_Noreturn void void_guest_memory_fault(uint32_t pc, uint32_t address,
+                                       uint32_t width, int write)
+{
+    void_fatal("[guest memory] %s fault pc=%08X va=%08X width=%u",
+               write ? "write" : "read", pc, address, width);
+}
+
+uint64_t void_guest_load(uint32_t address, uint32_t width, uint32_t pc)
+{
+    uint64_t value = 0;
+    if ((width != 1 && width != 2 && width != 4 && width != 8) ||
+        !void_vm_read_checked(address, &value, width))
+        void_guest_memory_fault(pc, address, width, 0);
+    return value;
+}
+
+void void_guest_store(uint32_t address, uint64_t value, uint32_t width, uint32_t pc)
+{
+    if ((width != 1 && width != 2 && width != 4 && width != 8) ||
+        !void_vm_write_checked(address, &value, width))
+        void_guest_memory_fault(pc, address, width, 1);
+}"""
+if source.count(access_impl_anchor) != 1:
+    raise SystemExit("memory.c: checked fill implementation anchor changed")
+source = source.replace(access_impl_anchor, access_impl_addition, 1)
+changes.append("Add fail-closed scalar guest load/store accessors with PC, VA, width and direction diagnostics")
+
+host_scalar_anchor = """int void_vm_fill_checked(uint32_t destination, int value, uint32_t size);
+int void_vm_find"""
+host_scalar_addition = """int void_vm_fill_checked(uint32_t destination, int value, uint32_t size);
+uint64_t void_guest_load(uint32_t address, uint32_t width, uint32_t pc);
+void void_guest_store(uint32_t address, uint64_t value, uint32_t width, uint32_t pc);
+_Noreturn void void_guest_memory_fault(uint32_t pc, uint32_t address, uint32_t width, int write);
+int void_vm_find"""
+if host.count(host_scalar_anchor) != 1:
+    raise SystemExit("host.h: scalar accessor declaration anchor changed")
+host = host.replace(host_scalar_anchor, host_scalar_addition, 1)
+host_path.write_text(host, encoding="utf-8", newline="\n")
+changes.append("Declare fail-closed scalar guest-memory accessors")
+
 path.write_text(source, encoding="utf-8", newline="\n")
 report = {
     "scope": "ephemeral Darwin compatibility patch to the pinned upstream checkout; guest-window reservation and 16 KiB mapping behavior still require runtime validation",
