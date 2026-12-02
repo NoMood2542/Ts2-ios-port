@@ -495,7 +495,7 @@ void s2r_process_end(void)
         "upstream": "phys-winner/pc_decomp_ts2",
         "scope": "ephemeral CI checkout only; Android Vulkan WSI replaced by VK_EXT_metal_surface, with portability extension handling and iOS-safe DXT fallback",
         "changes": changes,
-        "renderer_files": ["android/render/s2r_vulkan.c", "android/render/s2r_vkdriver.c", "android/render/s2r_process.c"],
+        "renderer_files": ["android/render/s2r_vulkan.c", "android/render/s2r_vkdriver.c", "android/render/s2r_process.c", "android/host/d3d9_texcache.c"],
         "not_implemented": [
             "UIKit lifecycle and renderer-thread synchronization validation on a physical device",
             "VK_KHR_portability_subset capability/property and feature behavior validation on iOS hardware",
