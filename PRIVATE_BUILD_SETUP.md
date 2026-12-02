@@ -1,39 +1,35 @@
-# Private iOS engine build setup
+# Full iOS engine build
 
-The public `Ts2-ios-port` repository contains the iOS porting code, build scripts and non-game-bearing audit checks. It must not contain the lifted game C corpus, original PE images or a game-bearing IPA.
+The full engine build no longer requires a separate private generated-source repository, GitHub token, or Codemagic secret group.
 
-The generated C source is stored separately in a private repository. The Codemagic full-build workflow can generate it from the pinned Android APK release; no full game installation or TSData upload is required for developer-side generation.
+## Build behavior
 
-## One-time setup
+The Codemagic workflow `ios-full-engine-build`:
 
-1. Create a **private** GitHub repository, for example `NoMood2542/Ts2-ios-generated-source`. Initialize it with a README so it has a default branch.
-2. Create a fine-grained GitHub token with **Contents: Read and write** access to that private repository. Do not paste the token into chat or commit it.
-3. In Codemagic, create an environment variable group named `sims2_ios_private`.
-4. Add these variables to that group:
-   - `S2_GENERATED_SOURCE_REPO` — ordinary variable, value `NoMood2542/Ts2-ios-generated-source` (use the actual owner/repository).
-   - `S2_GENERATED_SOURCE_TOKEN` — secret variable, value is the fine-grained token from step 2.
-5. Open the Codemagic app connected to `NoMood2542/Ts2-ios-port`, select branch `work/ios-renderer-link-audit`, choose workflow **Sims 2 iOS — Full Private Engine and Unsigned IPA**, then start the build.
+1. Checks out the pinned upstream source and verifies its commit.
+2. Downloads the pinned Android APK and verifies its SHA-256.
+3. Extracts and verifies the APK-owned runtime archive and the two pinned PE inputs used only by the source lifter.
+4. Generates the game-derived C source bundle inside the ephemeral Codemagic build workspace.
+5. Builds MoltenVK, glslang, host objects, renderer objects and the generated game engine.
+6. Links the native iOS app, embeds the APK-owned runtime resources and packages an unsigned IPA.
+7. Deletes the original PE inputs before the final build completes. The generated C bundle and game-bearing app are not uploaded to the public GitHub repository.
 
-The workflow is manual by design. It can take up to 120 minutes on the macOS M2 runner.
+The generated C corpus exists only inside the isolated build workspace for that build. It is not pushed to a separate repository or attached as a public artifact. The unsigned IPA is retained as a Codemagic build artifact in the user's Codemagic account.
 
-## What the Codemagic workflow does
+## Starting the build
 
-- Checkout the pinned upstream source and submodules.
-- Download the pinned Android APK and verify its SHA-256.
-- Extract `assets/runtime.zip` and `assets/runtime.version`; verify the runtime archive hash.
-- If the private repository does not yet contain `sims2-ios-generated-source.zip`, extract the pinned `Sims2EP9.exe` and `ijl15.dll` build inputs from `runtime.zip`, verify their hashes, run the upstream lifter and push the generated C source bundle to the private repository using Git LFS.
-- Reuse the private generated-source bundle on later builds.
-- Build the pinned MoltenVK static iOS package, glslang, selected host objects and renderer objects.
-- Link the generated game engine, install the APK-owned runtime resources into the app bundle, and build an unsigned iOS IPA with `S2_ENGINE_LINKED=1`.
+The workflow is configured to trigger on pushes to `work/ios-renderer-link-audit`.
 
-The player's game-data import remains a separate in-app operation. The app imports the player's `Base` / `EP9` TSData from a selected folder or ZIP; the player does not need to upload their game files to the developer build pipeline.
+For automatic triggering, the repository must already be connected to the user's Codemagic app and the GitHub webhook must be active. If the commit does not start a build, open the Codemagic app for `Ts2-ios-port`, check **Webhooks → Recent Deliveries**, and confirm the push event was received. The workflow can also be started manually from **Start new build** by selecting branch `work/ios-renderer-link-audit` and workflow **Sims 2 iOS — Full Engine and Unsigned IPA**.
 
-## GitHub Actions fallback
+No API token, GitHub secret, or game-data upload is required for this workflow.
 
-The public repository also retains the manual GitHub Actions source-generation path. If using that instead of Codemagic, add repository variable `S2_GENERATED_SOURCE_REPO` and repository secret `S2_GENERATED_SOURCE_TOKEN` under **Settings → Secrets and variables → Actions**, then run the **Upstream source audit** workflow on branch `work/ios-renderer-link-audit` with `generate_private_source` enabled. Codemagic is the primary full-build path to avoid relying on GitHub Actions macOS minutes.
+## Player data import
+
+The player imports their own Legacy game-data folder or ZIP from inside the app. The developer build process does not require uploading the full game installation or TSData.
 
 ## Privacy boundary
 
-- Public: port source, renderer/host code, build scripts, source audits and non-game-bearing launcher checks.
-- Private: generated C corpus, original PE inputs, APK-derived runtime assets in the final app, and the final game-bearing IPA.
-- Do not upload the generated C bundle or engine-bearing app as public GitHub artifacts.
+- Public GitHub repository: iOS port source, build scripts, audits and non-game-bearing checks.
+- Ephemeral Codemagic workspace: APK-derived build inputs and generated C source needed to compile the game engine.
+- Codemagic build artifacts: the unsigned game-bearing IPA and app bundle, accessible through the user's Codemagic account.
