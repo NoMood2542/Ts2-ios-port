@@ -27,6 +27,38 @@ The iOS port should preserve this division: native game HUD/rendering remains in
 
 The overlay must not obscure or replace the original game HUD. It should intercept only the gestures and control areas that the Android touch layer handles.
 
+## Native API reuse
+
+The Android JNI wrappers live in upstream `android/host/android_main.c`; the game-facing C API is already declared in `android/host/sims2_settings.h`. The iOS port should call those C APIs directly and port the JNI wrapper behavior, not reimplement the game-side hit testing.
+
+Key mappings confirmed from the pinned source:
+
+| Android Java native wrapper | Existing upstream C API |
+|---|---|
+| `nativeTouchContext` | `s2_touch_context` |
+| `nativeTouchHitKind` | `s2_touch_pick` after `view_to_game` |
+| `nativeTouchUiPick` | `s2_touch_ui_pick` after `view_to_game` |
+| `nativeTouchTargets` / `nativeTouchConfirmTarget` | `s2_touch_world_targets` / `s2_touch_world_confirm` |
+| `nativeTouchToolToken` / `nativeTouchLayoutEpoch` | `s2_touch_tool_token` / `s2_touch_layout_epoch` |
+| `nativeTouchCamera` / `nativeTouchPan` | `s2_touch_camera` / `s2_touch_pan` |
+| `nativeTouchCameraContact` | `s2_touch_camera_contact` |
+| `nativeTouchScroll` / `nativeTouchFling` | `s2_touch_scroll` / `s2_touch_fling` |
+| `nativeTouchCatalogInfo` / `nativeTouchClearCatalog` | `s2_touch_catalog_info` / `s2_touch_ui_command(S2_UI_CLEAR_CATALOG, 0)` |
+| `nativeTouchToolMenu` | `s2_touch_tool_menu` |
+| `nativeTouchRotateObject` / `nativeTouchHeightObject` | `s2_touch_rotate_object` / `s2_touch_height_object` |
+| `nativeTouchFillRoom` | `s2_touch_fill_room` |
+| `nativeTouchRotateObjectStatus` / `nativeTouchFillRoomStatus` | `s2_touch_slider_status` |
+| `nativeTouchReadText` / `nativeTouchReplaceText` / `nativeTouchCancelText` | `s2_touch_text_read` / `s2_touch_text_replace` / `s2_touch_cancel_text` |
+| `nativeTouchSwipeFeedback` / `nativeTouchFloorButtonUsed` | `s2_touch_swipe_feedback` / `s2_touch_floor_button_used` |
+| `nativeTouchUiScale` / `nativeTouchSetUiScale` | `s2_ui_scale` / `s2_touch_ui_command(S2_UI_SCALE, value)` |
+| `nativeMouseMove` / `nativeMouseButton` / `nativeMouseWheel` / `nativeKey` | `void_input_mouse_move` / `void_input_mouse_button` / `void_input_mouse_wheel` / `void_input_key` |
+
+Additional wrappers cover object cost/preview, height capability, fill kind, scroll ownership, text receipts, frame timing, HUD state, and renderer status. Port the exact wrapper semantics from `android_main.c`, including range checks and receipt polling.
+
+### Coordinate conversion
+
+The JNI bridge uses `view_to_game` to map normalized Android surface coordinates into the engine's logical game coordinates using the presentation fit (uniform scale plus centered letterbox offsets). The iOS bridge must preserve that transform using the actual Metal surface bounds and `void_input_screen_size`; UIKit point coordinates must first be converted to the overlay's local coordinate space. Do not approximate this with independent X/Y scaling.
+
 ### Required input behavior
 
 - Tap-to-select and tap-to-activate, using native hit-test results rather than screen-coordinate guesses.
