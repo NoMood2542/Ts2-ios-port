@@ -30,6 +30,13 @@ jobs:
       - name: Checkout port workspace
         uses: actions/checkout@v4
 
+      - name: Generate native Xcode project
+        run: |
+          set -euo pipefail
+          brew install xcodegen
+          xcodegen generate --spec ios/App/project.yml --project ios/App/Sims2iOS.xcodeproj
+          plutil -lint ios/App/Sims2iOS.xcodeproj/project.pbxproj
+
       - name: Build unsigned UIKit launcher
         run: |
           set -euo pipefail
