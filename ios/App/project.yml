@@ -1,0 +1,47 @@
+name: Sims2iOS
+options:
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SDKROOT: iphoneos
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    CODE_SIGNING_ALLOWED: NO
+    CODE_SIGNING_REQUIRED: NO
+    CLANG_ENABLE_MODULES: YES
+    CLANG_ENABLE_OBJC_ARC: YES
+
+targets:
+  Sims2iOS:
+    type: application
+    platform: iOS
+    dependencies:
+      - sdk: UIKit.framework
+      - sdk: Foundation.framework
+      - sdk: QuartzCore.framework
+      - sdk: Metal.framework
+      - sdk: UniformTypeIdentifiers.framework
+      - sdk: CoreGraphics.framework
+    sources:
+      - path: main.m
+      - path: AppDelegate.m
+      - path: RootViewController.m
+      - path: ../renderer/metal_window.m
+    info:
+      path: Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nomood2542.sims2ios
+        PRODUCT_NAME: Sims2iOS
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        HEADER_SEARCH_PATHS:
+          - "$(inherited)"
+          - "$(SRCROOT)/../renderer"
+          - "$(SRCROOT)"
+          - "$(SRCROOT)/../../MoltenVK/Package/Release/MoltenVK/include"
+        OTHER_LDFLAGS: "$(inherited) $(SRCROOT)/../../MoltenVK/Package/Release/MoltenVK/static/MoltenVK.xcframework/ios-arm64/libMoltenVK.a -framework Metal -framework Foundation -framework QuartzCore -framework CoreGraphics -framework IOSurface -framework UIKit -lc++"

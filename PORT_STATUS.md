@@ -8,30 +8,20 @@
 - Pinned upstream commit: `3bebe11e1067af564a3e43e3b943a6a8ed82413b`
 - Intended deliverable: unsigned iOS ARM64 IPA, minimum iOS 16.
 
-## Latest verified update — 2 December 2026
+## Latest verified update — 2 December 2026 (CI run #46808393603)
 
-## Additional verified milestones — 2 December 2026
+- **CI run #46808393603: success** on macOS 15 / Apple Silicon / Xcode 16.4: [workflow run](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46808393603).
+- The native XcodeGen UIKit app builds for iOS ARM64 and packages an unsigned IPA. The recovered IPA is 1,457,856 bytes; SHA-256: `494d06e02b0827f4bdb6515cbf05d23e89a648ba8f4ac3918264c2e874994001`. The app executable is 4,931,824 bytes.
+- The app target now statically links the pinned MoltenVK iOS ARM64 library. CI checks that `vkGetInstanceProcAddr` is present in the final executable using `nm`. This proves loader linkage, **not** renderer initialization or gameplay.
+- The app shell contains UIKit lifecycle/UI, a `CAMetalLayer` view, a document-folder importer and SHA-256 verification for the pinned Legacy Collection executable and `ijl15.dll`. It does not bundle EA game files.
+- The separate Metal WSI job compiles the iOS `CAMetalLayer` window adapter and `VkMetalSurfaceCreateInfoEXT` adapter, then links a probe against the pinned static MoltenVK archive. The patched upstream Vulkan renderer, Vulkan driver and shared renderer core pass iOS ARM64 syntax compilation.
+- Additional iOS ARM64 syntax probes pass for these pinned upstream D3D9/renderer support sources: `d3d9_device.c`, `d3d9_format.c`, `d3d9_atc.c`, `d3d9_texel.c`, `d3d9_thread.c`, `d3d9_texcache.c`, `d3d9_ff.c`, `d3d9_filter.c`, `d3d9_shader.c`, `s2r_translate.c`, `s2r_shaderlib.c`, `s2r_draw.c`, `s2r_present.c`, `s2r_filter.c`, `s2r_format.c`, `s2r_texcache.c` and `s2r_uifilter.c`. The upstream builtin shader include is generated from the pinned builder before these probes.
+- The 47/47 selected non-GLES host translation-unit object build and Darwin compatibility probes also pass in the same run. The 47/47 result remains compile-only.
+- Darwin and Metal patches are applied to an ephemeral pinned upstream checkout in CI; upstream source is not modified.
 
-- [PR #2](https://github.com/NoMood2542/Ts2-ios-port/pull/2) merged the iOS ARM64 host object-generation gate. [Run 46794030750](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46794030750) passed: 47/47 selected Darwin-patched, non-GLES host translation units produced actual Mach-O object files. The `ios-host-object-report.json` and object files were uploaded as an artifact. This is object compilation only, not a full link.
-- [MoltenVK iOS package build](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46794433190) passed on the pinned upstream commit `5189f8de86ec365860f63bf1da736815cfaea5cd`. It produced static and dynamic iOS ARM64 XCFrameworks. The static archive was verified at `MoltenVK/static/MoltenVK.xcframework/ios-arm64/libMoltenVK.a`.
-- Isolated branch [work/ios-moltenvk-build](https://github.com/NoMood2542/Ts2-ios-port/tree/work/ios-moltenvk-build) contains an initial UIKit `CAMetalLayer` view/window adapter and `VK_EXT_metal_surface` helper. Compilation and static-link validation against the pinned MoltenVK artifact are pending in hosted CI. These files are not merged.
-- The renderer adaptation still requires patching upstream `s2r_vulkan.c` Android WSI and `s2r_vkdriver.c` Android dynamic-driver loading, handling `VK_KHR_portability_subset`, and validating the shared D3D9 front end. No renderer or engine link is yet claimed.
+**Still not complete:** the generated Sims2EP9 C corpus, complete host/renderer object graph, full engine link into the app, iOS audio backend, final input integration, Vulkan renderer initialization from the app, device installation and actual gameplay. The current IPA is an **unsigned launcher with MoltenVK linked**, not a playable Sims 2 port. The app deliberately reports that the native runtime is not linked.
 
-
-## Latest iOS source/host compile audit — 2 December 2026
-
-- Isolated implementation branch: [work/ios-source-manifest](https://github.com/NoMood2542/Ts2-ios-port/tree/work/ios-source-manifest).
-- Latest macOS 15 / Xcode 16.4 audit: [workflow run #20](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46793797229) — **success**.
-- Added `tools/ios_source_manifest.py`, which parses the pinned upstream `tools/build_android.py` source-selection rules and fails closed if the host/renderer builder expressions drift. The generated manifest classified 125 selected/supporting source candidates: 40 reuse candidates, 84 adaptation candidates and 1 explicit exclusion.
-- The manifest explicitly excludes `android/host/android_main.c` (Android lifecycle entry point), and classifies the upstream GLES 3.2 D3D9 implementation and Android audio output as replacement/adaptation work rather than pretending they are portable.
-- After guarded ephemeral Darwin patches, **47/47 selected non-GLES host translation units passed iOS ARM64 syntax compilation**. This includes the patched memory, core, thread, guest-jump, PE/shim registry, registry, file I/O, system, read-cache, extender and diagnostic units. The 47/47 result is a compile-only gate; it is not a linked engine.
-- iOS 16 ARM64 SDK probes passed. The synthetic Mach-O `__DATA,__void_shims` section and ld64 section-boundary link probe passed.
-- macOS runner page size measured **16,384 bytes**. The existing checked-memory prototype's cross-page test is still the only runtime evidence for its isolated design; production guest reservation/protection and full engine access coverage remain unverified.
-- The manifest/compile report is uploaded as the `sims2-ios-upstream-audit` artifact in the workflow run. Darwin patches are applied only to the ephemeral CI checkout; upstream sources are not modified.
-- **Still not built:** complete generated Sims2EP9 C corpus, full host/renderer object graph, MoltenVK/Metal WSI, UIKit app, CoreAudio output, Xcode app target, unsigned IPA, device installation or gameplay. The GLES 3.2 D3D9 path and Android AAudio backend are deliberately not treated as iOS-ready.
-
-**Current truthful status:** Darwin host syntax coverage has advanced to 47/47 selected non-GLES translation units. Full game-code generation, renderer replacement, iOS application/link, IPA and device gameplay remain open gates. Do not merge the isolated branch until the complete build and runtime gates are addressed.
-
+**Next engineering gate:** obtain the exact locally owned game inputs, generate and validate the private lifted C corpus, then compile/link the full host + Vulkan renderer + shader compiler + game corpus into the iOS app. Keep generated game-derived code and original binaries out of this public repository.
 
 - Repository visibility: **public** (verified via GitHub API). Main branch remains at `e8c6e7572b10f992973c571e2f5ded892165c667`; no experimental code has been merged.
 - Isolated branch `experiment/guest-memory-accessors` reached commit `b5255cf69fcdc26f1ad86226cd1d470ce0f8e1b2` and passed:
@@ -40,7 +30,7 @@
 - The experiment's native macOS 15 runtime test measured 16,384-byte host pages and passed checked 4 KiB guest-page cross-boundary permission tests, denied-write atomicity, SIMD-sized and x87-sized accesses, bulk copy/fill, bit operations, and concurrent protect/access serialization.
 - The same experiment passed the actual pinned pcrecomp Lifter, SSE extension and production liftlib adapter integration tests, plus iOS ARM64 syntax compilation of the checked runtime and representative emitted access expressions.
 - Scope: this is still isolated experimental code, not merged into main. The native test uses a macOS-accepted guest-base override; production guest-window reservation at the intended address remains unresolved. Full game-corpus regeneration/scanning, performance benchmarking, full engine build/link, Metal/MoltenVK WSI, UIKit/audio/input integration, IPA packaging, device installation and gameplay remain unverified.
-- Repository inspection confirms there is currently no `.xcodeproj`, `.xcworkspace`, iOS app `Info.plist`, UIKit app entry point or Metal/MoltenVK integration.
+- At the initial baseline inspection there was no `.xcodeproj`, `.xcworkspace`, iOS app `Info.plist`, UIKit app entry point or Metal/MoltenVK integration; the current branch now has a generated XcodeGen project and launcher shell.
 - Reviewed the complete pinned upstream repository and latest `0.4-dev` release. It already contains a substantial Android implementation (static lifter, Win32 host, custom GLES/Vulkan renderers, Java launcher, touch/gamepad, audio, asset/archive handling and packaging). This is useful source material, but Android Activity/SurfaceView/JNI/AAudio/Android WSI cannot be reused as iOS app glue. A detailed source-by-source reuse and adaptation plan is in [UPSTREAM_REUSE_AUDIT.md](UPSTREAM_REUSE_AUDIT.md). Existing `codemagic.yaml` runs a source audit only; it does not produce an IPA.
 - The repository also contains no `port.json`, `original/` game binaries or `generated/` C corpus. The pinned upstream lifter requires the user's legally owned Sims 2 executable/DLL inputs and a matching port configuration to generate the game code. Those copyrighted binaries must not be committed to this public repository; a private, controlled input channel is required before a full game build can be attempted.
 - Detailed experimental evidence and next gates: [RUN_2026-12-02.md](https://github.com/NoMood2542/Ts2-ios-port/blob/experiment/guest-memory-accessors/ios/experiments/guest-memory-accessors/RUN_2026-12-02.md).

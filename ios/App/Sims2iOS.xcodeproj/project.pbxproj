@@ -1,0 +1,260 @@
+// !$*UTF8*$!
+{
+  archiveVersion = 1;
+  classes = {};
+  objectVersion = 56;
+  objects = {
+
+/* Begin PBXBuildFile section */
+    A10000000000000000000001 /* main.m in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001 /* main.m */; };
+    A10000000000000000000002 /* AppDelegate.m in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* AppDelegate.m */; };
+    A10000000000000000000003 /* RootViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* RootViewController.m */; };
+    A10000000000000000000004 /* metal_window.m in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* metal_window.m */; };
+    A10000000000000000000005 /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A20000000000000000000005 /* UIKit.framework */; };
+    A10000000000000000000006 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A20000000000000000000006 /* Foundation.framework */; };
+    A10000000000000000000007 /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A20000000000000000000007 /* QuartzCore.framework */; };
+    A10000000000000000000008 /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A20000000000000000000008 /* Metal.framework */; };
+    A10000000000000000000009 /* UniformTypeIdentifiers.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A20000000000000000000009 /* UniformTypeIdentifiers.framework */; };
+    A1000000000000000000000A /* CoreGraphics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000A /* CoreGraphics.framework */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+    A20000000000000000000001 /* main.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = main.m; sourceTree = "<group>"; };
+    A20000000000000000000002 /* AppDelegate.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = AppDelegate.m; sourceTree = "<group>"; };
+    A20000000000000000000003 /* RootViewController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RootViewController.m; sourceTree = "<group>"; };
+    A20000000000000000000004 /* metal_window.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = metal_window.m; sourceTree = "<group>"; };
+    A20000000000000000000005 /* UIKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UIKit.framework; path = System/Library/Frameworks/UIKit.framework; sourceTree = SDKROOT; };
+    A20000000000000000000006 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
+    A20000000000000000000007 /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; };
+    A20000000000000000000008 /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; };
+    A20000000000000000000009 /* UniformTypeIdentifiers.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UniformTypeIdentifiers.framework; path = System/Library/Frameworks/UniformTypeIdentifiers.framework; sourceTree = SDKROOT; };
+    A2000000000000000000000A /* CoreGraphics.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreGraphics.framework; path = System/Library/Frameworks/CoreGraphics.framework; sourceTree = SDKROOT; };
+    A2000000000000000000000B /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+    A2000000000000000000000C /* Sims2iOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Sims2iOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+    A30000000000000000000001 /* Frameworks */ = {
+      isa = PBXFrameworksBuildPhase;
+      buildActionMask = 2147483647;
+      files = (
+        A10000000000000000000005 /* UIKit.framework in Frameworks */,
+        A10000000000000000000006 /* Foundation.framework in Frameworks */,
+        A10000000000000000000007 /* QuartzCore.framework in Frameworks */,
+        A10000000000000000000008 /* Metal.framework in Frameworks */,
+        A10000000000000000000009 /* UniformTypeIdentifiers.framework in Frameworks */,
+        A1000000000000000000000A /* CoreGraphics.framework in Frameworks */,
+      );
+      runOnlyForDeploymentPostprocessing = 0;
+    };
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+    A40000000000000000000001 = {
+      isa = PBXGroup;
+      children = (
+        A40000000000000000000002 /* App */,
+        A40000000000000000000003 /* Renderer */,
+        A40000000000000000000004 /* Frameworks */,
+        A40000000000000000000005 /* Products */,
+      );
+      sourceTree = "<group>";
+    };
+    A40000000000000000000002 /* App */ = {
+      isa = PBXGroup;
+      children = (
+        A20000000000000000000001 /* main.m */,
+        A20000000000000000000002 /* AppDelegate.m */,
+        A20000000000000000000003 /* RootViewController.m */,
+        A2000000000000000000000B /* Info.plist */,
+      );
+      path = ".";
+      sourceTree = SOURCE_ROOT;
+    };
+    A40000000000000000000003 /* Renderer */ = {
+      isa = PBXGroup;
+      children = (
+        A20000000000000000000004 /* metal_window.m */,
+      );
+      path = "../renderer";
+      sourceTree = SOURCE_ROOT;
+    };
+    A40000000000000000000004 /* Frameworks */ = {
+      isa = PBXGroup;
+      children = (
+        A20000000000000000000005 /* UIKit.framework */,
+        A20000000000000000000006 /* Foundation.framework */,
+        A20000000000000000000007 /* QuartzCore.framework */,
+        A20000000000000000000008 /* Metal.framework */,
+        A20000000000000000000009 /* UniformTypeIdentifiers.framework */,
+        A2000000000000000000000A /* CoreGraphics.framework */,
+      );
+      name = Frameworks;
+      sourceTree = "<group>";
+    };
+    A40000000000000000000005 /* Products */ = {
+      isa = PBXGroup;
+      children = (
+        A2000000000000000000000C /* Sims2iOS.app */,
+      );
+      name = Products;
+      sourceTree = "<group>";
+    };
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+    A50000000000000000000001 /* Sims2iOS */ = {
+      isa = PBXNativeTarget;
+      buildConfigurationList = A60000000000000000000002 /* Build configuration list for PBXNativeTarget "Sims2iOS" */;
+      buildPhases = (
+        A30000000000000000000002 /* Sources */,
+        A30000000000000000000001 /* Frameworks */,
+        A30000000000000000000003 /* Resources */,
+      );
+      buildRules = ();
+      dependencies = ();
+      name = Sims2iOS;
+      productName = Sims2iOS;
+      productReference = A2000000000000000000000C /* Sims2iOS.app */;
+      productType = "com.apple.product-type.application";
+    };
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+    A50000000000000000000002 /* Project object */ = {
+      isa = PBXProject;
+      attributes = {
+        BuildIndependentTargetsInParallel = 1;
+        LastUpgradeCheck = 1640;
+        TargetAttributes = {
+          A50000000000000000000001 = {CreatedOnToolsVersion = 16.4; };
+        };
+      };
+      buildConfigurationList = A60000000000000000000001 /* Build configuration list for PBXProject "Sims2iOS" */;
+      compatibilityVersion = "Xcode 14.0";
+      developmentRegion = en;
+      hasScannedForEncodings = 0;
+      knownRegions = (en, Base);
+      mainGroup = A40000000000000000000001;
+      productRefGroup = A40000000000000000000005;
+      projectDirPath = "";
+      projectRoot = "";
+      targets = (
+        A50000000000000000000001 /* Sims2iOS */,
+      );
+    };
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+    A30000000000000000000003 /* Resources */ = {
+      isa = PBXResourcesBuildPhase;
+      buildActionMask = 2147483647;
+      files = ();
+      runOnlyForDeploymentPostprocessing = 0;
+    };
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+    A30000000000000000000002 /* Sources */ = {
+      isa = PBXSourcesBuildPhase;
+      buildActionMask = 2147483647;
+      files = (
+        A10000000000000000000001 /* main.m in Sources */,
+        A10000000000000000000002 /* AppDelegate.m in Sources */,
+        A10000000000000000000003 /* RootViewController.m in Sources */,
+        A10000000000000000000004 /* metal_window.m in Sources */,
+      );
+      runOnlyForDeploymentPostprocessing = 0;
+    };
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+    A60000000000000000000001 /* Build configuration list for PBXProject "Sims2iOS" */ = {
+      isa = XCConfigurationList;
+      buildConfigurations = (
+        A70000000000000000000001 /* Debug */,
+        A70000000000000000000002 /* Release */,
+      );
+      defaultConfigurationIsVisible = 0;
+      defaultConfigurationName = Release;
+    };
+    A60000000000000000000002 /* Build configuration list for PBXNativeTarget "Sims2iOS" */ = {
+      isa = XCConfigurationList;
+      buildConfigurations = (
+        A70000000000000000000003 /* Debug */,
+        A70000000000000000000004 /* Release */,
+      );
+      defaultConfigurationIsVisible = 0;
+      defaultConfigurationName = Release;
+    };
+    A70000000000000000000001 /* Debug */ = {
+      isa = XCBuildConfiguration;
+      buildSettings = {
+        CLANG_ENABLE_MODULES = YES;
+        CLANG_ENABLE_OBJC_ARC = YES;
+        IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+        SDKROOT = iphoneos;
+      };
+      name = Debug;
+    };
+    A70000000000000000000002 /* Release */ = {
+      isa = XCBuildConfiguration;
+      buildSettings = {
+        CLANG_ENABLE_MODULES = YES;
+        IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+        SDKROOT = iphoneos;
+      };
+      name = Release;
+    };
+    A70000000000000000000003 /* Debug */ = {
+      isa = XCBuildConfiguration;
+      buildSettings = {
+        CODE_SIGNING_ALLOWED = NO;
+        CLANG_ENABLE_OBJC_ARC = YES;
+        CURRENT_PROJECT_VERSION = 1;
+        GENERATE_INFOPLIST_FILE = NO;
+        HEADER_SEARCH_PATHS = (
+          "$(SRCROOT)/../renderer",
+          "$(SRCROOT)",
+        );
+        INFOPLIST_FILE = "$(SRCROOT)/Info.plist";
+        IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+        LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+        MARKETING_VERSION = 0.1.0;
+        PRODUCT_BUNDLE_IDENTIFIER = com.nomood2542.sims2ios;
+        PRODUCT_NAME = "$(TARGET_NAME)";
+        SDKROOT = iphoneos;
+        SUPPORTED_PLATFORMS = iphoneos;
+        SWIFT_VERSION = 5.0;
+        TARGETED_DEVICE_FAMILY = "1,2";
+      };
+      name = Debug;
+    };
+    A70000000000000000000004 /* Release */ = {
+      isa = XCBuildConfiguration;
+      buildSettings = {
+        CODE_SIGNING_ALLOWED = NO;
+        CLANG_ENABLE_OBJC_ARC = YES;
+        CURRENT_PROJECT_VERSION = 1;
+        GENERATE_INFOPLIST_FILE = NO;
+        HEADER_SEARCH_PATHS = (
+          "$(SRCROOT)/../renderer",
+          "$(SRCROOT)",
+        );
+        INFOPLIST_FILE = "$(SRCROOT)/Info.plist";
+        IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+        LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+        MARKETING_VERSION = 0.1.0;
+        PRODUCT_BUNDLE_IDENTIFIER = com.nomood2542.sims2ios;
+        PRODUCT_NAME = "$(TARGET_NAME)";
+        SDKROOT = iphoneos;
+        SUPPORTED_PLATFORMS = iphoneos;
+        SWIFT_VERSION = 5.0;
+        TARGETED_DEVICE_FAMILY = "1,2";
+      };
+      name = Release;
+    };
+/* End XCBuildConfiguration section */
+  };
+  rootObject = A50000000000000000000002 /* Project object */;
+}
