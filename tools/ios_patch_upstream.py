@@ -55,7 +55,6 @@ old_reserve = """    void *want = (void *)(uintptr_t)VOID_GUEST_BASE;
         return 0;
     }"""
 new_reserve = """    void *want = (void *)(uintptr_t)VOID_GUEST_BASE;
-    void *got = MAP_FAILED;
 #if defined(__APPLE__)
     /* Darwin treats mmap address as a hint; reserve the exact guest VA without
      * overwriting any existing mapping. */
@@ -91,7 +90,7 @@ new_reserve = """    void *want = (void *)(uintptr_t)VOID_GUEST_BASE;
     }
 #endif
 #else
-    got = mmap(want, VOID_GUEST_SPAN, PROT_NONE,
+    void *got = mmap(want, VOID_GUEST_SPAN, PROT_NONE,
         MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
     if (got == MAP_FAILED) {
         void_log("[void] guest window reservation failed: %s", strerror(errno));
