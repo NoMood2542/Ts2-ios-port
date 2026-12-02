@@ -25,11 +25,13 @@ targets:
       - sdk: Metal.framework
       - sdk: UniformTypeIdentifiers.framework
       - sdk: CoreGraphics.framework
+      - sdk: OpenGLES.framework
     sources:
       - path: main.m
       - path: AppDelegate.m
       - path: RootViewController.m
       - path: ../renderer/metal_window.m
+      - path: ../renderer/process_context.m
     info:
       path: Info.plist
     settings:

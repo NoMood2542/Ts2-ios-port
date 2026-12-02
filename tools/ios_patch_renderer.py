@@ -279,6 +279,30 @@ void s2r_ios_renderer_init(const char *cache)
     core_path.write_text(core, encoding="utf-8", newline="\n")
     changes.append("Adapt shared renderer core: default MoltenVK backend, iOS property bridge and JNI-free initialization")
 
+    process_path = root / "android/render/s2r_process.c"
+    process = process_path.read_text(encoding="utf-8")
+    process = replace_once(process, "#include <EGL/egl.h>\n#include <EGL/eglext.h>",
+        "/* iOS uses an EAGL ES 3 context for the Vulkan ProcessVertices compatibility path. */",
+        "remove Android EGL headers from ProcessVertices context adapter")
+    process_start = "static EGLDisplay own_display = EGL_NO_DISPLAY;"
+    if process.count(process_start) != 1 or "eglGetCurrentContext()" not in process or "eglMakeCurrent(" not in process:
+        raise SystemExit("s2r_process.c: pinned EGL context implementation changed")
+    process = process[:process.index(process_start)] + """extern int void_ios_process_context_begin(void);
+extern void void_ios_process_context_end(void);
+
+int s2r_process_begin(void)
+{
+    return void_ios_process_context_begin();
+}
+
+void s2r_process_end(void)
+{
+    void_ios_process_context_end();
+}
+"""
+    process_path.write_text(process, encoding="utf-8", newline="\n")
+    changes.append("Replace Android EGL ProcessVertices context with native iOS EAGL wrapper")
+
     thread_path = root / "android/host/d3d9_thread.c"
     thread = thread_path.read_text(encoding="utf-8")
     thread = replace_once(thread, '#include "d3d9_rt_cores.inc"',
@@ -350,7 +374,7 @@ void s2r_ios_renderer_init(const char *cache)
         "upstream": "phys-winner/pc_decomp_ts2",
         "scope": "ephemeral CI checkout only; Android Vulkan WSI replaced by VK_EXT_metal_surface, with portability extension handling",
         "changes": changes,
-        "renderer_files": ["android/render/s2r_vulkan.c", "android/render/s2r_vkdriver.c"],
+        "renderer_files": ["android/render/s2r_vulkan.c", "android/render/s2r_vkdriver.c", "android/render/s2r_process.c"],
         "not_implemented": [
             "UIKit lifecycle and renderer-thread synchronization validation on a physical device",
             "VK_KHR_portability_subset capability/property and feature behavior validation on iOS hardware",

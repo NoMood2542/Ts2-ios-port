@@ -181,7 +181,7 @@ jobs:
           import json
           from pathlib import Path
           report = json.loads(Path("ios-renderer-patch-report.json").read_text())
-          assert report["renderer_files"] == ["android/render/s2r_vulkan.c", "android/render/s2r_vkdriver.c"]
+          assert report["renderer_files"] == ["android/render/s2r_vulkan.c", "android/render/s2r_vkdriver.c", "android/render/s2r_process.c"]
           assert "VK_EXT_METAL_SURFACE_EXTENSION_NAME" in Path("upstream/android/render/s2r_vulkan.c").read_text()
           print("PASS: Android Vulkan WSI adapted to Metal and portability extensions")
           PY
@@ -199,6 +199,10 @@ jobs:
           print(f"Generated upstream builtin renderer shader include: {generated}")
           PY
           mkdir -p build/ios-frontend-probes
+          xcrun --sdk iphoneos clang -x objective-c \
+            -target arm64-apple-ios16.0 -isysroot "$SDK" -fobjc-arc \
+            -Wall -Wno-unused-variable -fsyntax-only ios/renderer/process_context.m
+          echo "PASS: ios/renderer/process_context.m (EAGL ES 3 context adapter)"
           INCLUDES=(
             -Iupstream/android/host
             -Iupstream/android/runtime
@@ -227,6 +231,7 @@ jobs:
             upstream/android/render/s2r_shaderlib.c \
             upstream/android/render/s2r_draw.c \
             upstream/android/render/s2r_present.c \
+            upstream/android/render/s2r_process.c \
             upstream/android/render/s2r_filter.c \
             upstream/android/render/s2r_format.c \
             upstream/android/render/s2r_texcache.c \
