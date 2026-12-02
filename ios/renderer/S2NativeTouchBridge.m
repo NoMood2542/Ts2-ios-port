@@ -4,23 +4,23 @@
 #include <stdint.h>
 #include "S2NativeTouchBridge.h"
 #include "sims2_settings.h"
+#include "input.h"
 #include "game_coordinates.h"
 
-extern void void_input_screen_size(int *w, int *h);
-extern void void_input_mouse_move(int dx, int dy);
-extern void void_input_mouse_warp(int x, int y);
-extern void void_input_mouse_button(int button, int down);
-extern void void_input_mouse_wheel(int delta);
 
 static int s2i_point(float x, float y, float vw, float vh, int *gx, int *gy)
 {
     int w = 0, h = 0;
+    float fx = 0.0f, fy = 0.0f;
     *gx = *gy = -1;
     if (!isfinite(x) || !isfinite(y) || !isfinite(vw) || !isfinite(vh) ||
         vw <= 0 || vh <= 0) return 0;
     void_input_screen_size(&w, &h);
     if (w <= 0 || h <= 0) return 0;
-    return s2_game_view_to_logical(x * vw, y * vh, vw, vh, w, h, gx, gy);
+    int inside = s2_game_view_to_logical(x * vw, y * vh, vw, vh, w, h, &fx, &fy);
+    *gx = (int)lroundf(fx);
+    *gy = (int)lroundf(fy);
+    return inside;
 }
 
 unsigned s2i_touch_context(void) { return s2_touch_context(); }
