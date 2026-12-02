@@ -152,6 +152,94 @@ def main():
     driver_path.write_text(driver, encoding="utf-8", newline="\n")
     changes.append("Resolve vkGetInstanceProcAddr directly from statically linked MoltenVK on iOS")
 
+    core_path = root / "android/render/s2r_core.c"
+    core = core_path.read_text(encoding="utf-8")
+    core = replace_once(core, "#include <jni.h>",
+        "#if !defined(VOID_IOS_APP)\n#include <jni.h>\n#endif", "guard Android JNI include")
+    core = replace_once(core, "#include <sys/system_properties.h>",
+        "#if !defined(VOID_IOS_APP)\n#include <sys/system_properties.h>\n#endif", "guard Android system property include")
+    core = replace_once(core, "void void_registry_flush(void);\n",
+        """void void_registry_flush(void);
+void void_ios_frame_presented(void) __attribute__((weak));
+void void_ios_renderer_failed(const char *reason, int device_lost) __attribute__((weak));
+
+static void s2r_read_debug_property(const char *name, char *out, size_t cap)
+{
+    if (!cap) return;
+    out[0] = 0;
+#if defined(VOID_IOS_APP)
+    const char *key = !strcmp(name, "debug.s2.renderer_fail") ? "S2_RENDERER_FAIL" : "S2_RENDERER";
+    const char *value = getenv(key);
+    if (value) snprintf(out, cap, "%s", value);
+#else
+    __system_property_get(name, out);
+#endif
+}
+""", "add platform-neutral renderer debug-property accessor")
+    core = replace_once(core, '__system_property_get("debug.s2.renderer_fail", v);',
+        's2r_read_debug_property("debug.s2.renderer_fail", v, sizeof v);', "replace renderer failure property read")
+    core = replace_once(core, '__system_property_get("debug.s2.renderer", v);',
+        's2r_read_debug_property("debug.s2.renderer", v, sizeof v);', "replace renderer override property read")
+    core = replace_once(core, "    if (void_android_renderer_failed) void_android_renderer_failed(reason, device_lost, recorded);",
+        """#if defined(VOID_IOS_APP)
+    if (void_ios_renderer_failed) void_ios_renderer_failed(reason, device_lost);
+#else
+    if (void_android_renderer_failed) void_android_renderer_failed(reason, device_lost, recorded);
+#endif""", "route renderer failures to the iOS UI bridge")
+    core = replace_once(core, "    if (void_android_frame_presented) void_android_frame_presented();",
+        """#if defined(VOID_IOS_APP)
+    if (void_ios_frame_presented) void_ios_frame_presented();
+#else
+    if (void_android_frame_presented) void_android_frame_presented();
+#endif""", "route first-present notification through iOS bridge")
+    core = replace_once(core, "static int selected = S2R_BACKEND_GLES;   /* native OpenGL ES until JNI chooses GLES or Vulkan */",
+        """#if defined(VOID_IOS_APP)
+static int selected = S2R_BACKEND_VULKAN; /* MoltenVK is the only iOS renderer */
+#else
+static int selected = S2R_BACKEND_GLES;   /* native OpenGL ES until JNI chooses GLES or Vulkan */
+#endif""", "select MoltenVK by default on iOS")
+    old = """        int turnip = !strcmp(v, "vulkan-turnip") || !strcmp(v, "turnip");
+        int panvk = !strcmp(v, "vulkan-panvk") || !strcmp(v, "panvk");
+        if (!strcmp(v, "vulkan") || turnip || panvk) {
+            vk_kind = turnip ? S2R_VK_TURNIP : panvk ? S2R_VK_PANVK : S2R_VK_SYSTEM;
+            backend = S2R_BACKEND_VULKAN;
+        }"""
+    new = """#if defined(VOID_IOS_APP)
+        if (!strcmp(v, "vulkan") || !strcmp(v, "moltenvk")) {
+            vk_kind = S2R_VK_SYSTEM;
+            backend = S2R_BACKEND_VULKAN;
+        }
+#else
+        int turnip = !strcmp(v, "vulkan-turnip") || !strcmp(v, "turnip");
+        int panvk = !strcmp(v, "vulkan-panvk") || !strcmp(v, "panvk");
+        if (!strcmp(v, "vulkan") || turnip || panvk) {
+            vk_kind = turnip ? S2R_VK_TURNIP : panvk ? S2R_VK_PANVK : S2R_VK_SYSTEM;
+            backend = S2R_BACKEND_VULKAN;
+        }
+#endif"""
+    core = replace_once(core, old, new, "restrict iOS renderer selection to MoltenVK")
+    # Preserve the cache-directory accessor and expose one explicit iOS setup entry point.
+    core = replace_once(core, "/* ------------------------------------------------------------------ JNI */",
+        """const char *void_app_cache_dir(void) { return cache_dir; }
+
+#if defined(VOID_IOS_APP)
+void s2r_ios_renderer_init(const char *cache)
+{
+    selected = S2R_BACKEND_VULKAN;
+    s2r_set_vk_driver(S2R_VK_SYSTEM, NULL);
+    snprintf(cache_dir, sizeof cache_dir, "%s", cache ? cache : "");
+    port_renderer_failure_init();
+}
+#endif
+
+/* ------------------------------------------------------------------ JNI */
+#if !defined(VOID_IOS_APP)""", "add iOS renderer initialization and fence off JNI")
+    core = replace_once(core, "/* The app's private cache folder (empty before nativeRenderer): the GLES program binaries go there too. */\nconst char *void_app_cache_dir(void) { return cache_dir; }\n",
+        "", "remove duplicate app cache accessor from JNI section")
+    core = core.rstrip() + "\n#endif /* !VOID_IOS_APP */\n"
+    core_path.write_text(core, encoding="utf-8", newline="\n")
+    changes.append("Adapt shared renderer core: default MoltenVK backend, iOS property bridge and JNI-free initialization")
+
     d3d_header_path = root / "android/host/d3d9_internal.h"
     d3d_header = d3d_header_path.read_text(encoding="utf-8")
     d3d_header = replace_once(
