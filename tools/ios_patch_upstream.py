@@ -309,11 +309,7 @@ if iostat.count(old) != 1:
     raise SystemExit("iostat.c: expected exactly one reporter entry")
 iostat = iostat.replace(old, new, 1)
 old = '    if (!pthread_create(&t, &attr, reporter, NULL)) pthread_setname_np(t, "s2-iostat");'
-new = """    if (!pthread_create(&t, &attr, reporter, NULL)) {
-#if !defined(__APPLE__)
-        pthread_setname_np(t, "s2-iostat");
-#endif
-    }"""
+new = "    pthread_create(&t, &attr, reporter, NULL);"
 if iostat.count(old) != 1:
     raise SystemExit("iostat.c: expected exactly one remote reporter naming call")
 iostat_path.write_text(iostat, encoding="utf-8", newline="\n")
