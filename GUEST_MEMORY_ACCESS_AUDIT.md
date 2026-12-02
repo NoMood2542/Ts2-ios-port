@@ -124,3 +124,10 @@ The ephemeral Darwin patch generator now also patches the pinned upstream `tools
 **Known remaining direct-access bypasses:** vendor PUSH/POP stack macros (`PUSH32`, `POP32_VAL`, `PUSH16`, `POP16_VAL`), indirect call/jump emitters that spell `MEM32` directly, vendor REP MOVS/STOS/LODS/CMPS/SCAS paths, SSE lane and 128-bit helpers, x87 raw float/double and 80-bit accesses, and project SSE-extension raw `memcpy/memset(ADDR(...))`. These are not covered by this prototype. In particular, generic POP-to-memory needs a dedicated lowering because the checked read formatter returns an rvalue and cannot serve as the vendor POP macro's destination lvalue.
 
 No source-generation run, compiler build, unit test, link test, or iPhone runtime test has been executed. Treat this as a narrow integration prototype only; mixed checked and unchecked access remains unsafe for claiming 16 KiB-page correctness.
+
+
+## 10. Stack macro integration prototype (not built or tested)
+
+The Darwin patch generator now patches the pinned runtime `android/runtime/recomp_types.h` so `PUSH32`, `POP32_VAL`, `PUSH16`, and `POP16_VAL` use the checked scalar accessors. Derived `PUSHAD` and `POPAD` therefore inherit checked accesses. The stack pointer is adjusted only after the checked transfer succeeds, preserving the existing macro ordering. These legacy macros pass PC=0 because their current expansion interface has no instruction-PC parameter; their failure diagnostics still include the exact guest VA, width and direction.
+
+This does not cover indirect CALL/JMP paths that directly emit `MEM32`, or the remaining string/SSE/x87 paths listed above. No generation/build/test/device validation has run.
