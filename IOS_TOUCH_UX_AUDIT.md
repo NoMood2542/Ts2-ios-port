@@ -171,3 +171,12 @@ Do not substitute the PC mouse/keyboard UX for this APK-derived touch behavior. 
 
 **Status:** implementation committed to the experimental branch. No Xcode/Codemagic compile or runtime interaction test has yet verified this code. This is not full Android touch parity; long press, held capture, Build/Buy placement, object controls, catalog fling, floor/time/chooser controls and text editing remain outstanding.
 
+## Long-press and held-input checkpoint — 2 December 2026
+
+- Audited the pinned Android `TouchLayer.java` implementation: 450 ms long-press timer, cancellation on movement beyond the 8 dp slop / second pointer, no long press on PIE_ITEM, MORE_BUTTON handling, right-button action for ordinary UI, and left-button capture for world / HOLD_BUTTON interactions.
+- Added a cancellable main-queue 450 ms timer to `S2TouchOverlay`. It snapshots the existing origin context/tool/game-size/layout epoch and revalidates before firing.
+- Ordinary UI long-press now emits a short right-button press; world long-press starts a held left-button capture, follows the finger, and releases on touch-up. HOLD_BUTTON is treated as a held left press and restores the original down point on release if the finger did not move.
+- Movement beyond 8 UIKit points and a second pointer cancel the timer. Cancellation, stale layout/context, and overlay teardown release held input and cancel pending work.
+- PIE_ITEM is excluded from long-press. MORE_BUTTON long-press is suppressed from accidental mouse actions; the Android testing-cheats callback is not yet ported. Catalog-info long-press and Build fill-arm behavior are also not yet ported.
+
+**Status:** source committed; existing Codemagic iOS SDK syntax gate compiles this overlay with `-Wall -Wextra -Werror` when run. No build or device test has yet verified the implementation. Held-capture semantics are a first pass and still need comparison against actual native game behavior.
