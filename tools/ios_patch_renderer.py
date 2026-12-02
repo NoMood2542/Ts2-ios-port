@@ -47,7 +47,6 @@ def main():
         ("ANativeWindow *window;", "void *window;", "store retained CAMetalLayer as opaque pointer"),
         ("void_android_window_current(", "void_ios_metal_window_current(", "redirect window current calls"),
         ("void_android_window_ack(", "void_ios_metal_window_ack(", "redirect window acknowledgement calls"),
-        ("ANativeWindow_release((ANativeWindow *)current);", "void_ios_metal_window_release(current);", "release retained layer references"),
         ("ANativeWindow_release(V.window);", "void_ios_metal_window_release(V.window);", "release current layer"),
         ("ANativeWindow *window = (ANativeWindow *)void_android_window_acquire(&serial);",
          "void *window = void_ios_metal_window_acquire(&serial);", "acquire retained CAMetalLayer"),
