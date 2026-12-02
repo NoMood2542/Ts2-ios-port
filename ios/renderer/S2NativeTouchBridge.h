@@ -40,6 +40,9 @@ int s2i_touch_ui_pick(float x, float y, float diameter,
                       int *kind, float *picked_x, float *picked_y);
 /* Build/Buy object lifecycle. All coordinates are normalized to the Metal view. */
 int s2i_touch_object_preview(uint64_t tool);
+int s2i_touch_object_cost(void);
+int s2i_touch_fill_kind(void);
+void s2i_touch_key(unsigned key, int down);
 int s2i_touch_catalog_info(float x, float y, float view_width, float view_height,
                            unsigned context, uint64_t game_size, unsigned epoch);
 int s2i_touch_clear_catalog(void);
