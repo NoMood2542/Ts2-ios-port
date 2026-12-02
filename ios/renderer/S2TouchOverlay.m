@@ -82,8 +82,7 @@ static const unsigned S2TouchBlockers=1u|S2TouchOptions|8u|S2TouchLoading|S2Touc
             if(fabs(vy)>fabs(vx))pitch=MAX(-M_PI_2,MIN(M_PI_2,vy));
             s2i_touch_camera(0,0,(float)turn,(float)MAX(-1.0,MIN(1.0,zoom)),(float)pitch);
         }else if((self.originContext&S2TouchCAS)&&fabs(zoom)>.08){
-            s2i_touch_mouse_wheel(zoom>0?120:-120,(float)self.bounds.size.width,(float)self.bounds.size.height,
-              (float)self.bounds.size.width,(float)self.bounds.size.height);
+            s2i_touch_mouse_wheel(zoom>0?120:-120);
         }
         self.pairCenter=center;self.pairDistance=dist;self.pairAngle=angle;return;
     }
