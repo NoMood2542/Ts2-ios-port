@@ -247,6 +247,20 @@ jobs:
             echo "::endgroup::"
           done
 
+      - name: Build pinned glslang 11.11 runtime compiler for iOS ARM64
+        run: |
+          set -euo pipefail
+          NDK_ROOT="$PWD/build/ndk"
+          GLSLANG="$NDK_ROOT/sources/third_party/shaderc/third_party/glslang"
+          mkdir -p "$(dirname "$GLSLANG")"
+          git clone https://android.googlesource.com/platform/external/shaderc/glslang "$GLSLANG"
+          git -C "$GLSLANG" checkout --detach 2222fa5818324771ceb99fd8802e54a50a2fb1a4
+          python3 tools/ios_build_glslang.py \
+            --upstream-root upstream \
+            --glslang-root "$GLSLANG" \
+            --sdk "$(xcrun --sdk iphoneos --show-sdk-path)" \
+            --output build/ios-glslang
+
       - name: Record pinned MoltenVK metadata
         run: |
           set -euo pipefail
@@ -272,6 +286,8 @@ jobs:
           path: |
             build/ios-metal-wsi/**
             ios-renderer-patch-report.json
+            build/ios-glslang/libS2Glslang.a
+            build/ios-glslang/ios-glslang-build-report.json
             build/ios-app/Build/Products/Release-iphoneos/Sims2iOS.app/**
             build/Sims2iOS-unsigned.ipa
             MoltenVK/Package/Release/MoltenVK/static/MoltenVK.xcframework/Info.plist
