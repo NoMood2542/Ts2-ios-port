@@ -228,7 +228,8 @@ jobs:
             build/libSims2Engine.a
             build/ios-engine-archive-report.json
             build/ios-engine-defined-symbols.txt
-            build/ios-engine-undefined-symbols.txt
+            build/ios-engine-undefined-symbol-references.txt
+            build/ios-engine-external-symbols.txt
           if-no-files-found: warn
           retention-days: 14
 

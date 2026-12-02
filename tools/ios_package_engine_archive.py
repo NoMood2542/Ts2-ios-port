@@ -39,8 +39,8 @@ def main() -> None:
     mojo_archive = args.renderer_objects / "libS2MojoShader.a"
     if len(host) != 47:
         raise SystemExit(f"expected 47 iOS host objects, found {len(host)}")
-    if len(renderer) != 24:
-        raise SystemExit(f"expected 24 iOS D3D9/Vulkan/audio objects, found {len(renderer)}")
+    if len(renderer) != 25:
+        raise SystemExit(f"expected 25 iOS D3D9/Vulkan/audio objects, found {len(renderer)}")
     if not mojo_archive.is_file():
         raise SystemExit(f"missing MojoShader archive: {mojo_archive}")
 
@@ -65,14 +65,18 @@ def main() -> None:
             sym = parts[-1]
             if sym.startswith("_"):
                 defined.add(sym)
-    undefined = sorted({line.split()[-1] for line in undefined_text.splitlines()
-                        if line.split() and line.split()[-1].startswith("_")})
+    undefined_references = sorted({line.split()[-1] for line in undefined_text.splitlines()
+                                  if line.split() and line.split()[-1].startswith("_")})
+    undefined = sorted(set(undefined_references) - defined)
 
     required = {
         "void_game_main": "_void_game_main" in defined,
         "s2r_ios_renderer_init": "_s2r_ios_renderer_init" in defined,
         "void_input_mouse_move": "_void_input_mouse_move" in defined,
         "void_audio_open": "_void_audio_open" in defined,
+        "s2r_gles_backend_disabled": "_s2r_gles_backend" in defined,
+        "d3d_process_inputs": "_d3d_process_inputs" in defined,
+        "d3d_process_inputs_done": "_d3d_process_inputs_done" in defined,
     }
     if not all(required.values()):
         missing = [name for name, present in required.items() if not present]
@@ -98,9 +102,10 @@ def main() -> None:
         "archive_sha256": sha256(args.output),
         "required_symbols": required,
         "cli_main_absent": True,
-        "undefined_symbol_count": len(undefined),
-        "undefined_symbol_prefix_counts": dict(prefix_counts.most_common(30)),
-        "undefined_symbols_sample": undefined[:160],
+        "undefined_symbol_reference_count": len(undefined_references),
+        "unresolved_external_symbol_count": len(undefined),
+        "unresolved_external_symbol_prefix_counts": dict(prefix_counts.most_common(30)),
+        "unresolved_external_symbols_sample": undefined[:200],
         "separate_link_dependencies": [
             "libS2Glslang.a (41-object static archive)",
             "MoltenVK iOS ARM64 static XCFramework"
@@ -114,9 +119,10 @@ def main() -> None:
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     Path("build/ios-engine-defined-symbols.txt").write_text(defined_text, encoding="utf-8")
-    Path("build/ios-engine-undefined-symbols.txt").write_text(undefined_text, encoding="utf-8")
+    Path("build/ios-engine-undefined-symbol-references.txt").write_text(undefined_text, encoding="utf-8")
+    Path("build/ios-engine-external-symbols.txt").write_text("\\n".join(undefined) + "\\n", encoding="utf-8")
     print(f"PASS: packaged {len(all_objects)} ARM64 objects into {args.output}")
-    print(f"PASS: required symbols {required}; {len(undefined)} external symbols remain for final link audit")
+    print(f"PASS: required symbols {required}; {len(undefined)} external symbols remain after archive resolution")
     print(f"PASS: archive SHA-256 {report['archive_sha256']}")
 
 if __name__ == "__main__":

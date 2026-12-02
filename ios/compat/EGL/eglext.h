@@ -1,0 +1,10 @@
+#ifndef S2_IOS_EGLEXT_SHIM_H
+#define S2_IOS_EGLEXT_SHIM_H
+#include <EGL/egl.h>
+#ifndef EGL_OPENGL_ES3_BIT_KHR
+#define EGL_OPENGL_ES3_BIT_KHR 0x0040
+#endif
+#ifndef EGL_CONTEXT_MINOR_VERSION_KHR
+#define EGL_CONTEXT_MINOR_VERSION_KHR 0x30FB
+#endif
+#endif

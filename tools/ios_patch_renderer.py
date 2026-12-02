@@ -269,6 +269,7 @@ void s2r_ios_renderer_init(const char *cache)
     snprintf(cache_dir, sizeof cache_dir, "%s", cache ? cache : "");
     port_renderer_failure_init();
 }
+const s2r_backend s2r_gles_backend = { .name = "OpenGL ES disabled on iOS" };
 #endif
 
 /* ------------------------------------------------------------------ JNI */
@@ -278,6 +279,16 @@ void s2r_ios_renderer_init(const char *cache)
     core = core.rstrip() + "\n#endif /* !VOID_IOS_APP */\n"
     core_path.write_text(core, encoding="utf-8")
     changes.append("Adapt shared renderer core: default MoltenVK backend, iOS property bridge and JNI-free initialization")
+
+    # The D3D9 frontend still needs GL transform-feedback helpers for ProcessVertices.
+    # Keep those helpers, but resolve EGL headers through an iOS fail-closed shim.
+    gl_path = root / "android/host/d3d9_gl.c"
+    gl = gl_path.read_text(encoding="utf-8")
+    gl = replace_once(gl, '#include "d3d9_internal.h"',
+        '#include "d3d9_internal.h"\n#if defined(VOID_IOS_APP)\n#include "ios_gles_compat.h"\n#endif',
+        "include iOS GLES extension compatibility definitions")
+    gl_path.write_text(gl, encoding="utf-8")
+    changes.append("Adapt D3D9 GL helper compilation for iOS EAGL ProcessVertices; EGL window creation remains disabled by the iOS shim")
 
     resource_path = root / "android/host/d3d9_resource.c"
     resource = resource_path.read_text(encoding="utf-8")

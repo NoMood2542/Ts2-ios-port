@@ -22,6 +22,7 @@ D3D9_SOURCES = [
     "android/host/d3d9_ff.c",
     "android/host/d3d9_filter.c",
     "android/host/d3d9_format.c",
+    "android/host/d3d9_gl.c",
     "android/host/d3d9_resource.c",
     "android/host/d3d9_shader.c",
     "android/host/d3d9_texcache.c",
