@@ -269,3 +269,11 @@ The following guarded transformations are now committed to the port workspace. T
 - No source implementation changed during this audit except this documentation. No Xcode compile, native link or iPhone runtime test was run.
 
 - Follow-up source check of `android/render/s2r_vulkan.c` confirmed the BC1/2/3 path is enabled only when the device advertises and samples each BC format; missing DXT formats are explicitly expected to use the launcher-generated selective ETC2/ASTC cache. The iOS tree includes cache readers but no matching scan/conversion workflow. Treat DXT fallback as a confirmed P0 integration dependency, not just an optional optimization.
+
+
+### Native startup/lifecycle audit correction — 2 December 2026
+
+- Corrected the initial deep-audit note: `AppDelegate.m` already defines a strong `void_android_screen_size()`; it was wrong to state that iOS had no provider. The callback currently reads `UIScreen.mainScreen.bounds * scale` and forces landscape. It is not connected to the active `CAMetalLayer.drawableSize`, and no live resize propagation is established. This remains a P0 integration issue, but it is a dimension-source/timing mismatch rather than a missing callback.
+- `audio_unit.m` does observe app resign/active and audio interruptions/routes, but those observers only pause/reopen RemoteIO. No iOS game-session safe-point pause/save/resume protocol is present in `RootViewController.m` / `AppDelegate.m`. Audio pausing must not be mistaken for simulation or save safety.
+- Startup call order and the game/runtime/data directory contract are now documented in `ANDROID_SOURCE_DEEP_AUDIT.md`. The engine runs on a utility thread; normal return and guest ExitProcess containment are source-wired but runtime behavior and renderer-failure teardown remain unverified.
+- No implementation code changed. Full engine build remains held pending the P0 gates, including the separate 16 KiB host / 4 KiB guest memory-protection blocker and DXT cache compatibility.
