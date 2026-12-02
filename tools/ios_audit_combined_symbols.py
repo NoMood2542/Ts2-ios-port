@@ -39,6 +39,7 @@ def main() -> int:
     parser.add_argument("--host-objects", type=Path, required=True)
     parser.add_argument("--renderer", type=Path, required=True)
     parser.add_argument("--mojo", type=Path, required=True)
+    parser.add_argument("--glslang", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
 
@@ -49,6 +50,7 @@ def main() -> int:
         "host": host,
         "renderer": [args.renderer],
         "mojoshader": [args.mojo],
+        "glslang": [args.glslang],
     }
     for label, paths in inputs.items():
         for path in paths:
