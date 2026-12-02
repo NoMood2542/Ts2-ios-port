@@ -25,6 +25,18 @@ static void publish_layer(CAMetalLayer *layer)
     pthread_mutex_unlock(&g_window_lock);
 }
 
+static void unpublish_layer(CAMetalLayer *layer)
+{
+    pthread_mutex_lock(&g_window_lock);
+    if (g_window_layer == layer) {
+        g_window_layer = nil;
+        g_window_size = CGSizeMake(0, 0);
+        if (++g_window_serial == 0) ++g_window_serial;
+        pthread_cond_broadcast(&g_window_changed);
+    }
+    pthread_mutex_unlock(&g_window_lock);
+}
+
 @implementation S2MetalView
 
 + (Class)layerClass
@@ -41,7 +53,7 @@ static void publish_layer(CAMetalLayer *layer)
     metal.contentsScale = scale;
     metal.drawableSize = CGSizeMake(self.bounds.size.width * scale,
                                     self.bounds.size.height * scale);
-    publish_layer(metal);
+    if (self.window) publish_layer(metal);
 }
 
 - (void)didMoveToWindow
@@ -52,7 +64,7 @@ static void publish_layer(CAMetalLayer *layer)
         [self layoutIfNeeded];
         publish_layer((CAMetalLayer *)self.layer);
     } else {
-        publish_layer(nil);
+        unpublish_layer((CAMetalLayer *)self.layer);
     }
 }
 
