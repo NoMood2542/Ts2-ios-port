@@ -415,3 +415,13 @@ Pinned upstream commit: `3bebe11e1067af564a3e43e3b943a6a8ed82413b`.
 2. Add deterministic filesystem tests for clean snapshot, unclean hold, corrupt marker hold, interrupted staging, interrupted rotation, failed copy and rollback.
 3. Port the Android manifest/delta/resumable backup core and targeted neighborhood recovery only after the initial lifecycle integration is compiled and tested.
 4. Audit the separate 4 KiB guest-page versus 16 KiB host-page protection blocker before any playable/runtime claim.
+
+
+## Phase 5 correction — native save marker owns clean state
+
+- A deeper inspection of pinned upstream `android/host/files.c` found that the engine already writes the same `Backups/Neighborhoods.session.properties` marker format (`state=running|clean`) using an fsync + rename publication.
+- The native layer only publishes `clean` after its whole-save transaction succeeds with no pending writes or active shared writable mappings. Any later neighborhood mutation must first revoke `clean` back to `running`; if marker invalidation fails, the write is refused.
+- The initial iOS wrapper incorrectly wrote `clean` merely because `void_game_main` returned exit code 0. That would bypass the native save tracker and could falsely certify an incomplete save.
+- Corrected in commit `bc63f9a`: `finishSessionAtDataRoot:exitCode:` now reads/logs the native marker and never manufactures a clean state. Only the native save tracker can transition to `clean`; otherwise iOS leaves the session unclean so the next launch preserves the last known-good backup.
+- The host source manifest is generated from upstream `host_sources()` and includes host C candidates classified `reuse` or `adapt`; `android/host/files.c` is in the host glob and is not explicitly excluded. Its actual compile/link/runtime presence still needs the full build report and symbol/path verification.
+- This is a source-level correction; no Apple SDK compile or live save transaction test has run.
