@@ -21,6 +21,19 @@ $HelperUrl = "https://raw.githubusercontent.com/NoMood2542/Ts2-ios-port/f60fc84a
 $Git = (Get-Command git -ErrorAction Stop).Source
 $Python = (Get-Command python -ErrorAction Stop).Source
 
+if (-not (Test-Path -LiteralPath (Join-Path $UpstreamRoot ".git"))) {
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $UpstreamRoot) | Out-Null
+    & $Git clone --no-checkout $UpstreamUrl $UpstreamRoot
+    if ($LASTEXITCODE -ne 0) { throw "Git clone failed ($LASTEXITCODE)" }
+}
+
+& $Git -C $UpstreamRoot fetch --depth 1 origin $UpstreamCommit
+if ($LASTEXITCODE -ne 0) { throw "Fetching pinned upstream commit failed ($LASTEXITCODE)" }
+& $Git -C $UpstreamRoot checkout --detach $UpstreamCommit
+if ($LASTEXITCODE -ne 0) { throw "Checking out pinned upstream commit failed ($LASTEXITCODE)" }
+& $Git -C $UpstreamRoot submodule update --init --recursive
+if ($LASTEXITCODE -ne 0) { throw "Initializing upstream submodules failed ($LASTEXITCODE)" }
+
 $LiftReports = @(
     (Join-Path $UpstreamRoot "generated\sims2-x86\report.json"),
     (Join-Path $UpstreamRoot "generated\ijl15-x86\report.json")
