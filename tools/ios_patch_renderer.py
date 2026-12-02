@@ -62,6 +62,15 @@ def main():
         vulkan = replace_once(vulkan, old, new, label)
         changes.append(label)
 
+    vulkan = replace_once(vulkan, "void_android_gpu_strings(V.props.deviceName, version);",
+        "/* The Vulkan device properties are already retained in V.props. */",
+        "remove Android-only GPU reporting callback")
+    if vulkan.count("ANativeWindow_release((ANativeWindow *)current);") != 2:
+        raise SystemExit("Expected two Android window release sites in pinned Vulkan backend")
+    vulkan = vulkan.replace("ANativeWindow_release((ANativeWindow *)current);",
+                            "void_ios_metal_window_release(current)")
+    changes.append("release retained layer references")
+
     # Enable portability enumeration only when the loader advertises it.
     old = """    const char *iext[2] = { VK_KHR_SURFACE_EXTENSION_NAME, VK_EXT_METAL_SURFACE_EXTENSION_NAME };
     VkInstanceCreateInfo ii = { VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO };
