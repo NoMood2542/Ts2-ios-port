@@ -1076,6 +1076,52 @@ for old, new in x87_tail_replacements:
 vendor_lift_path.write_text(vendor_lift, encoding="utf-8", newline="\\n")
 changes.append("Route x87 qword stores and integer arithmetic operands through checked accessors")
 
+
+# Complete project SSE-extension memory operands, including the x87 environment.
+sse_ext_replacements = [
+    ('return one(f"_fpu_cw = MEM16({addr(d)});")',
+     'return one(f"_fpu_cw = (uint16_t)void_guest_load({addr(d)}, 2u, 0x{insn.address:08X}u);")'),
+    ('f"{{ uint32_t _e = {a}; memset((void *)ADDR(_e), 0, 28); MEM16(_e) = _fpu_cw; "',
+     'f"{{ uint32_t _e = {a}; void_guest_fill_bytes(_e, 0, 28, 0x{insn.address:08X}u); void_guest_store(_e, _fpu_cw, 2u, 0x{insn.address:08X}u); "'),
+    ('f"MEM16(_e + 4) = (uint16_t)((_fp_top & 7) << 11); MEM16(_e + 8) = 0xFFFFu; }}"',
+     'f"void_guest_store(_e + 4, (uint16_t)((_fp_top & 7) << 11), 2u, 0x{insn.address:08X}u); void_guest_store(_e + 8, 0xFFFFu, 2u, 0x{insn.address:08X}u); }}"'),
+    ('f"{{ uint64_t _v = MEM64({addr(s)}); _xmm[{di}].u64[0] = _v; _xmm[{di}].u64[1] = _v; }}"',
+     'f"{{ uint64_t _v = void_guest_load({addr(s)}, 8u, 0x{insn.address:08X}u); _xmm[{di}].u64[0] = _v; _xmm[{di}].u64[1] = _v; }}"'),
+    ('f"{{ uint8_t _b[16]; memcpy(_b, (const void *)ADDR({addr(s)}), {width}); "',
+     'f"{{ uint8_t _b[16]; void_guest_read_bytes({addr(s)}, _b, {width}, 0x{insn.address:08X}u); "'),
+    ('return one(f"MEM8({addr(d)}) = (uint8_t){value};")',
+     'return one(f"void_guest_store({addr(d)}, (uint8_t){value}, 1u, 0x{insn.address:08X}u);")'),
+    ('src = f"MEM8({addr(s)})" if (s.type == X86_OP_MEM and m == \'pinsrb\') else L._fmt_read(s)',
+     'src = f"(uint8_t)void_guest_load({addr(s)}, 1u, 0x{insn.address:08X}u)" if (s.type == X86_OP_MEM and m == \'pinsrb\') else L._fmt_read(s)'),
+    ('src = f"MEM16({addr(s)})" if s.type == X86_OP_MEM else L._fmt_read(s)',
+     'src = f"(uint16_t)void_guest_load({addr(s)}, 2u, 0x{insn.address:08X}u)" if s.type == X86_OP_MEM else L._fmt_read(s)'),
+]
+for old, new in sse_ext_replacements:
+    if sse_ext.count(old) != 1:
+        raise SystemExit("sse_ext.py: memory emitter anchor changed: " + old)
+    sse_ext = sse_ext.replace(old, new, 1)
+sse_ext_path.write_text(sse_ext, encoding="utf-8", newline="\\n")
+changes.append("Route SSE extension, x87 environment, and packed-lane memory operands through checked transfers")
+
+# MMX is an 8-byte guest access and has its own vendor formatter.
+mmx_anchor = """    def _fmt_mem_read(self, mem, size: int) -> str:"""
+mmx_replacement = """    def _mm_read(self, op) -> str:
+        if op.type == X86_OP_MEM:
+            return f"void_guest_load({self._fmt_mem_addr(op.mem)}, 8u, 0x{getattr(self, '_guest_access_pc', 0):08X}u)"
+        return super()._mm_read(op)
+
+    def _mm_write(self, op, value: str) -> str:
+        if op.type == X86_OP_MEM:
+            return f"void_guest_store({self._fmt_mem_addr(op.mem)}, (uint64_t)({value}), 8u, 0x{getattr(self, '_guest_access_pc', 0):08X}u)"
+        return super()._mm_write(op, value)
+
+    def _fmt_mem_read(self, mem, size: int) -> str:"""
+if lift.count(mmx_anchor) != 1:
+    raise SystemExit("liftlib.py: CheckedLifter formatter insertion point changed")
+lift = lift.replace(mmx_anchor, mmx_replacement, 1)
+lift_path.write_text(lift, encoding="utf-8", newline="\\n")
+changes.append("Route MMX memory operands through checked 64-bit accessors")
+
 path.write_text(source, encoding="utf-8", newline="\n")
 report = {
     "scope": "ephemeral Darwin compatibility patch to the pinned upstream checkout; guest-window reservation and 16 KiB mapping behavior still require runtime validation",
