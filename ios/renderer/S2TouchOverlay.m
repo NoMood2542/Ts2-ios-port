@@ -87,9 +87,10 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
     self.objectCostLabel.text=cost>=0?[NSString stringWithFormat:@"§ %d",cost]:@"";
     self.rotateButton.enabled=self.previewActive&&[self previewStillValid]&&self.pendingCommandSerial==0;
     self.placeButton.enabled=self.rotateButton.enabled;
-    BOOL heightCapable=self.previewActive&&[self previewStillValid]&&s2i_touch_object_height_capable(self.previewTool);
-    self.raiseButton.hidden=!heightCapable;self.lowerButton.hidden=!heightCapable;
-    self.raiseButton.enabled=heightCapable&&self.pendingCommandSerial==0;
+    BOOL heightVisible=s2i_touch_object_height_capable(s2i_touch_tool_token());
+    BOOL heightReady=self.previewActive&&[self previewStillValid]&&heightVisible&&self.pendingCommandSerial==0;
+    self.raiseButton.hidden=!heightVisible;self.lowerButton.hidden=!heightVisible;
+    self.raiseButton.enabled=heightReady;
     self.lowerButton.enabled=self.raiseButton.enabled;
     self.cancelButton.enabled=self.pendingCommandSerial==0;
 }
@@ -194,7 +195,7 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
     if(self.hitKind&S2TouchMoreButton)return;
     if(self.originContext==512u&&self.originTool==3u){
         int fill=s2i_touch_fill_kind();
-        if((fill==1||fill==2)&&[self originStillValid]){self.fillArmed=YES;return;}
+        if((fill==1||fill==2)&&[self originStillValid]){self.fillArmed=YES;UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification,@"Fill armed. Release to apply.");return;}
     }
     if((self.hitKind&3)==2&&[self buildBuyContext:self.originContext]&&self.originTool==2)return;
     if((self.hitKind&65)==65 && (self.originContext&(S2TouchBuy|S2TouchBuild))!=0){
@@ -250,7 +251,7 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
         if((self.hitKind&S2TouchPieItem)==0&&!((self.hitKind&3)==2&&[self buildBuyContext:self.originContext]&&self.originTool==2))dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(450*NSEC_PER_MSEC)),dispatch_get_main_queue(),self.longPressTask);
     }else if(!self.secondary){
         UITouch *t=touches.anyObject;if(!t||![self originStillValid]){[self cancelActiveTouches];return;}
-        [self cancelLongPress];if(self.fillArmed){self.fillArmed=NO;self.longPressed=YES;}if(self.heldPress){s2i_touch_mouse_button(0,0);self.heldPress=self.heldButton=NO;}self.secondary=t;self.multi=YES;self.moved=YES;
+        [self cancelLongPress];if(self.fillArmed){self.fillArmed=NO;self.longPressed=YES;UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification,@"Fill cancelled.");}if(self.heldPress){s2i_touch_mouse_button(0,0);self.heldPress=self.heldButton=NO;}self.secondary=t;self.multi=YES;self.moved=YES;
         CGPoint a=[self.primary locationInView:self],b=[t locationInView:self];
         int secondKind=0;float secondX=0,secondY=0;
         CGFloat pickDiameter=48.0/MAX(self.bounds.size.width,1.0);
