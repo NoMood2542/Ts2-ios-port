@@ -306,9 +306,9 @@ static int buffer_storage_upload(d3d_buffer *b, int whole, int unsynchronized,
     return 0;
 }
 #else
-""" + original_storage + "#endif\\n\\n"
+""" + original_storage + "#endif\n\n"
     resource = resource[:a0] + ios_storage + resource[a1:]
-    resource_path.write_text(resource, encoding="utf-8", newline="\\n")
+    resource_path.write_text(resource, encoding="utf-8", newline="\n")
     changes.append("Disable GLES-only EGL persistent-buffer storage on the Vulkan-only iOS target")
 
     process_path = root / "android/render/s2r_process.c"
