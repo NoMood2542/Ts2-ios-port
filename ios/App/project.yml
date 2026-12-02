@@ -49,6 +49,7 @@ targets:
       - path: ../renderer/audio_unit.m
       - path: ../renderer/ios_bridge.m
       - path: ../renderer/S2NativeTouchBridge.m
+      - path: ../renderer/S2TouchOverlay.m
     resources:
       - path: RuntimeResources/runtime.zip
       - path: RuntimeResources/runtime.version
