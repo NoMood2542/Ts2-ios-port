@@ -1,0 +1,42 @@
+name: Validate private Sims 2 lift scripts
+
+on:
+  push:
+    branches: [work/ios-renderer-link-audit]
+    paths:
+      - 'tools/prepare_ios_generated_sources.py'
+      - 'tools/prepare_sims2_ios_lift.ps1'
+      - 'tools/ios_build_generated_engine.py'
+      - '.github/workflows/private-lift-scripts.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Compile Python scripts
+        run: |
+          python3 -m py_compile \
+            tools/prepare_ios_generated_sources.py \
+            tools/ios_build_generated_engine.py
+
+      - name: Parse PowerShell script
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            "tools/prepare_sims2_ios_lift.ps1",
+            [ref]$tokens,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | Format-List | Out-String | Write-Error
+          }
+          Write-Host "PASS: PowerShell syntax"
