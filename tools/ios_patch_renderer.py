@@ -319,7 +319,7 @@ static int buffer_storage_upload(d3d_buffer *b, int whole, int unsynchronized,
     ios_create = """#if defined(VOID_IOS_APP)
 static void run_buffer_create(void *args)
 {
-    d3d_buffer *b = args;
+    d3d_buffer *b = *(d3d_buffer **)args;
     s2r_buffer_create(b);
 }
 #else
