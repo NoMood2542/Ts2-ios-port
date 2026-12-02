@@ -741,6 +741,26 @@ for old, new in replacements:
 runtime_types_path.write_text(runtime_types, encoding="utf-8", newline="\\n")
 changes.append("Route PUSH32/POP32_VAL/PUSH16/POP16_VAL and derived PUSHAD/POPAD stack transfers through checked guest accessors")
 
+
+# Patch pcrecomp's indirect control-flow emitters, which bypass _fmt_read().
+# The submodule is pinned by the repository; exact matches make drift fatal.
+vendor_lift_path = root / "tools/lift/lift32.py"
+vendor_lift = vendor_lift_path.read_text(encoding="utf-8")
+vendor_replacements = [
+    ('lines.append(f"PUSH32(esp, _seg_cs); RECOMP_ICALL(MEM32({addr})); {comment}")',
+     'lines.append(f"PUSH32(esp, _seg_cs); RECOMP_ICALL((uint32_t){self._fmt_mem_read(ops[0].mem, 4)}); {comment}")'),
+    ('lines.append(f"RECOMP_ICALL(MEM32({addr})); {comment}")',
+     'lines.append(f"RECOMP_ICALL((uint32_t){self._fmt_mem_read(ops[0].mem, 4)}); {comment}")'),
+    ('f"MEM32({self._fmt_mem_addr(ops[0].mem)})", comment))',
+     'self._fmt_mem_read(ops[0].mem, 4), comment))'),
+]
+for old, new in vendor_replacements:
+    if vendor_lift.count(old) != 1:
+        raise SystemExit("pcrecomp lift32.py: indirect control-flow emitter anchor changed: " + old)
+    vendor_lift = vendor_lift.replace(old, new, 1)
+vendor_lift_path.write_text(vendor_lift, encoding="utf-8", newline="\\n")
+changes.append("Route indirect CALL and computed JMP memory operands through CheckedLifter scalar accessors")
+
 path.write_text(source, encoding="utf-8", newline="\n")
 report = {
     "scope": "ephemeral Darwin compatibility patch to the pinned upstream checkout; guest-window reservation and 16 KiB mapping behavior still require runtime validation",
