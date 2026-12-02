@@ -21,6 +21,13 @@ targets:
   Sims2iOS:
     type: application
     platform: iOS
+    dependencies:
+      - sdk: UIKit.framework
+      - sdk: Foundation.framework
+      - sdk: QuartzCore.framework
+      - sdk: Metal.framework
+      - sdk: UniformTypeIdentifiers.framework
+      - sdk: CoreGraphics.framework
     sources:
       - path: main.m
       - path: AppDelegate.m
