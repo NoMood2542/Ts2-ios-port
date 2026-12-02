@@ -12,6 +12,7 @@ on:
       - 'tools/ios_build_host_objects.py'
       - 'tools/ios_build_glslang.py'
       - 'tools/ios_build_renderer_objects.py'
+      - 'tools/ios_package_engine_archive.py'
       - 'tools/ios_patch_audio.py'
       - 'tools/ios_patch_main.py'
       - 'tools/ios_patch_renderer.py'
@@ -28,6 +29,7 @@ permissions:
 
 jobs:
   moltenvk-ios:
+    needs: audit
     runs-on: macos-15
     timeout-minutes: 20
     permissions:
@@ -36,6 +38,12 @@ jobs:
     steps:
       - name: Checkout port workspace
         uses: actions/checkout@v4
+
+      - name: Download verified iOS host object set
+        uses: actions/download-artifact@v4
+        with:
+          name: sims2-ios-upstream-audit
+          path: build/host-artifact
 
       # The source build was independently completed and verified in run 46794433190.
       # Reuse its pinned artifact for subsequent renderer iterations rather than
@@ -200,6 +208,30 @@ jobs:
         run: |
           set -euo pipefail
           python3 tools/ios_build_renderer_objects.py
+      - name: Package iOS host and renderer engine archive
+        run: |
+          set -euo pipefail
+          python3 tools/ios_package_engine_archive.py \
+            --host-objects build/host-artifact/build/ios-host-objects \
+            --renderer-objects build/ios-renderer-objects \
+            --output build/libSims2Engine.a \
+            --report build/ios-engine-archive-report.json
+          test -s build/libSims2Engine.a
+          test -s build/ios-engine-archive-report.json
+
+      - name: Upload iOS engine object archive
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sims2-ios-engine-archive
+          path: |
+            build/libSims2Engine.a
+            build/ios-engine-archive-report.json
+            build/ios-engine-defined-symbols.txt
+            build/ios-engine-undefined-symbols.txt
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Upload native iOS renderer object evidence
         uses: actions/upload-artifact@v4
         with:
