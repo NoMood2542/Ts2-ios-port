@@ -14,7 +14,7 @@ static const unsigned S2TouchBlockers=1u|S2TouchOptions|8u|S2TouchLoading|S2Touc
 @property (nonatomic,assign) NSInteger hitKind;
 @property (nonatomic,assign) unsigned originContext;
 @property (nonatomic,assign) uint64_t originTool,originSize,originEpoch;
-@property (nonatomic,assign) BOOL moved,multi,cameraActive,validOrigin,pairGestureActive;
+@property (nonatomic,assign) BOOL moved,multi,cameraActive,validOrigin,pairGestureActive,singleCameraContinuation;
 @end
 
 @implementation S2TouchOverlay
@@ -37,7 +37,7 @@ static const unsigned S2TouchBlockers=1u|S2TouchOptions|8u|S2TouchLoading|S2Touc
 - (void)endCameraContact {if(self.cameraActive){self.cameraActive=NO;s2i_touch_camera_contact(0);}}
 - (void)cancelActiveTouches {
     [self endCameraContact];s2i_touch_mouse_button(0,0);s2i_touch_stop_fling();
-    self.primary=nil;self.secondary=nil;self.validOrigin=NO;self.moved=self.multi=self.pairGestureActive=NO;self.accumulatedScroll=0;
+    self.primary=nil;self.secondary=nil;self.validOrigin=NO;self.moved=self.multi=self.pairGestureActive=self.singleCameraContinuation=NO;self.accumulatedScroll=0;
 }
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     (void)event;
@@ -70,8 +70,10 @@ static const unsigned S2TouchBlockers=1u|S2TouchOptions|8u|S2TouchLoading|S2Touc
           (float)pickDiameter,(float)self.bounds.size.width,(float)self.bounds.size.height,
           &secondKind,&secondX,&secondY);
         BOOL firstWorld=(self.hitKind&3)==2,secondWorld=secondPicked&&(secondKind&3)==2;
-        BOOL cameraAllowed=[self isNavigationContext:self.originContext tool:self.originTool]||
-          (((self.originContext&(S2TouchBuy|S2TouchBuild))!=0)&&self.originTool>=2);
+        BOOL contextAllowsCamera=!(self.originContext&S2TouchBlockers)&&
+          (!(self.originContext&S2TouchTextFocus)||(self.originContext&S2TouchCAS));
+        BOOL cameraAllowed=contextAllowsCamera&&([self isNavigationContext:self.originContext tool:self.originTool]||
+          (((self.originContext&(S2TouchBuy|S2TouchBuild))!=0)&&self.originTool>=2));
         BOOL mixed=(self.originContext&(S2TouchCAS|S2TouchTextFocus))==0&&
           (((self.hitKind&3)==1&&secondWorld)||(firstWorld&&secondPicked&&(secondKind&3)==1));
         self.pairGestureActive=cameraAllowed&&((firstWorld&&secondWorld)||mixed);
@@ -103,7 +105,7 @@ static const unsigned S2TouchBlockers=1u|S2TouchOptions|8u|S2TouchLoading|S2Touc
     CGPoint p=[self.primary locationInView:self];CGFloat dx=p.x-self.lastPoint.x,dy=p.y-self.lastPoint.y;
     if(hypot(p.x-self.downPoint.x,p.y-self.downPoint.y)>8.0)self.moved=YES;
     if(!self.moved){self.lastPoint=p;return;}
-    if((self.hitKind&3)==2&&[self isNavigationContext:self.originContext tool:self.originTool]){
+    if(self.singleCameraContinuation||((self.hitKind&3)==2&&[self isNavigationContext:self.originContext tool:self.originTool])){
         s2i_touch_pan((float)(self.lastPoint.x/self.bounds.size.width),(float)(self.lastPoint.y/self.bounds.size.height),
           (float)(p.x/self.bounds.size.width),(float)(p.y/self.bounds.size.height));
     }else if((self.hitKind&3)==1&&(self.hitKind&(S2TouchLotInfo|64))){
@@ -129,21 +131,23 @@ static const unsigned S2TouchBlockers=1u|S2TouchOptions|8u|S2TouchLoading|S2Touc
     BOOL secondaryEnded=self.secondary&&[touches containsObject:self.secondary];
     if(primaryEnded&&secondaryEnded){
         [self finishTap];[self endCameraContact];s2i_touch_mouse_button(0,0);
-        self.primary=nil;self.secondary=nil;self.validOrigin=NO;self.multi=self.pairGestureActive=NO;return;
+        self.primary=nil;self.secondary=nil;self.validOrigin=NO;self.multi=self.pairGestureActive=self.singleCameraContinuation=NO;return;
     }
     if(primaryEnded&&self.secondary&&!secondaryEnded){
+        self.singleCameraContinuation=self.pairGestureActive;self.pairGestureActive=NO;
         self.primary=self.secondary;self.secondary=nil;
         self.downPoint=self.lastPoint=[self.primary locationInView:self];
         self.moved=YES;self.multi=YES;
         return;
     }
     if(secondaryEnded){
+        self.singleCameraContinuation=self.pairGestureActive;self.pairGestureActive=NO;
         self.secondary=nil;
         if(self.primary){self.lastPoint=[self.primary locationInView:self];return;}
     }
     if(primaryEnded){
         [self finishTap];[self endCameraContact];s2i_touch_mouse_button(0,0);
-        self.primary=nil;self.validOrigin=NO;self.multi=self.pairGestureActive=NO;
+        self.primary=nil;self.validOrigin=NO;self.multi=self.pairGestureActive=self.singleCameraContinuation=NO;
     }
 }
 - (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {(void)touches;(void)event;[self cancelActiveTouches];}
