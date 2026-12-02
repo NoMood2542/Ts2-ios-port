@@ -381,3 +381,16 @@ Next: compile the target, test crash/rotation cases, then implement manifest-bac
 - Corrected earlier wording: no iPhone 12 host-page measurement has been performed. Darwin may expose 16 KiB pages; the runtime discovers `_SC_PAGESIZE` and source behavior must be validated on target hardware.
 - Commit: `17edddf` — add checked guest-memory transfer primitives to the Darwin patch generator.
 - Next: test and integrate the primitives into every emitter family, then design guest-fault semantics and benchmark global VM-lock contention.
+
+
+
+## Phase 9 — scalar checked-access emitter integration
+
+- Darwin patch generator now patches the pinned upstream `tools/liftlib.py` `CheckedLifter` generic scalar operand formatter to emit checked read/write calls carrying the lifted instruction PC.
+- Unsupported scalar store widths now emit a lift trap rather than the vendor formatter's silent 32-bit fallback.
+- The custom computed-RET stack read and project sequential REP-MOVS override are also routed through checked helpers.
+- Runtime failure is fail-closed with PC, guest VA, width and read/write direction diagnostics; this is not Win32 SEH emulation.
+- Still bypassed: PUSH/POP macros, indirect control-flow direct MEM32 paths, vendor REP MOVS/STOS/LODS/CMPS/SCAS, SSE, x87, and project SSE raw memory copies. POP-to-memory requires its own lowering because the new read expression is not an lvalue.
+- No generator run, compile, unit test, link or device validation has been performed. Do not treat mixed checked/unchecked access as a completed 16 KiB fix.
+- Commits: `b40c782` scalar runtime accessors; `81bbe33` generic scalar lifter integration; `c147e70` custom computed-RET and REP-MOVS integration.
+- Next: handle stack PUSH/POP and indirect control-flow accesses with instruction-PC-aware lowering, then string and vector/x87 emitters. Add automated generated-C audit that rejects raw guest-address dereferences in iOS output before claiming coverage.
