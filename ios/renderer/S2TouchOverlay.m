@@ -15,7 +15,8 @@ static const unsigned S2TouchBlockers=1u|S2TouchOptions|8u|S2TouchLoading|S2Touc
 @property (nonatomic,assign) NSInteger hitKind;
 @property (nonatomic,assign) unsigned originContext;
 @property (nonatomic,assign) uint64_t originTool,originSize,originEpoch;
-@property (nonatomic,assign) BOOL moved,multi,cameraActive,validOrigin,pairGestureActive,singleCameraContinuation;\n@property (nonatomic,strong) S2WorldTargetMenu *targetMenu;
+@property (nonatomic,assign) BOOL moved,multi,cameraActive,validOrigin,pairGestureActive,singleCameraContinuation;
+@property (nonatomic,strong) S2WorldTargetMenu *targetMenu;
 @end
 
 @implementation S2TouchOverlay
