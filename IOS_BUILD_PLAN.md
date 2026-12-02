@@ -1,5 +1,9 @@
 # iOS build plan — evidence from pinned upstream
 
+## Upstream reuse findings
+
+A detailed review of the pinned upstream's current Android implementation, exact source reuse boundaries, required game-input hashes, build pipeline, and iOS adaptation sequence is recorded in [UPSTREAM_REUSE_AUDIT.md](UPSTREAM_REUSE_AUDIT.md). The upstream is a substantial Android port, not a ready-made iOS codebase: reuse the lifter, catalogs, portable host/runtime logic and tested algorithms; replace Android lifecycle, launcher, audio, input, file access and WSI.
+
 ## Baseline
 
 - Upstream: `phys-winner/pc_decomp_ts2`
