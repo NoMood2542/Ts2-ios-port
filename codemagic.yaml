@@ -149,6 +149,17 @@ workflows:
           print("PASS: host mmap read/write smoke probe")
           PY
 
+      - name: Probe exact 4 GiB guest window on 16 KiB Darwin host pages
+        script: |
+          set -euo pipefail
+          clang -std=c11 -O2 -Wall -Wextra -Werror \
+            ios/probes/darwin_guest_window_probe.c \
+            -o darwin-guest-window-probe
+          ./darwin-guest-window-probe
+
+      - name: Validate private source bundle generator
+        script: python3 -m py_compile tools/ios_prepare_generated_bundle.py
+
     artifacts:
       - ios-source-inventory.json
       - ios-memory-patch-report.json
@@ -157,3 +168,24 @@ workflows:
       - upstream/dependencies.json
       - upstream/requirements.txt
       - upstream/port.example.json
+
+  ios-full-engine-build:
+    name: Sims 2 iOS — Full Private Engine and Unsigned IPA
+    max_build_duration: 120
+    instance_type: mac_mini_m2
+
+    environment:
+      xcode: "16.4"
+      groups:
+        - sims2_ios_private
+
+    scripts:
+      - name: Build the full private engine and unsigned IPA
+        script: bash tools/codemagic_full_engine_build.sh
+
+    artifacts:
+      - build/Sims2iOS-unsigned.ipa
+      - build/ios-native-app/Build/Products/Release-iphoneos/Sims2iOS.app/**
+      - ios-engine-link-boundary.json
+      - ios-private-source-report.json
+      - build/ios-native-app-symbols.txt
