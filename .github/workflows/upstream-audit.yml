@@ -295,6 +295,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
+            GCC_PREPROCESSOR_DEFINITIONS='$(inherited) S2_IOS_LAUNCHER_ONLY=1' \
             OTHER_LDFLAGS='$(inherited) $(SRCROOT)/../../MoltenVK/Package/Release/MoltenVK/static/MoltenVK.xcframework/ios-arm64/libMoltenVK.a -Wl,-force_load,$(SRCROOT)/../../build/ios-glslang/libS2Glslang.a -framework Metal -framework Foundation -framework QuartzCore -framework CoreGraphics -framework IOSurface -framework UIKit -framework OpenGLES -framework AVFAudio -framework AudioToolbox -lc++' \
             build
           APP="build/ios-app/Build/Products/Release-iphoneos/Sims2iOS.app"
