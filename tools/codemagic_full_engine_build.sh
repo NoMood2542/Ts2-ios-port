@@ -158,8 +158,8 @@ PY
 python tools/ios_build_renderer_objects.py
 
 echo "== Build pinned glslang 11.11 for iOS ARM64 =="
-if [ ! -s build/ios-glslang/libS2Glslang.a ]; then
-  rm -rf "$GLSLANG_ROOT"
+if [ ! -s build/ios-glslang/libS2Glslang.a ] || [ ! -f build/ios-glslang-pinned-commit.txt ] || [ "$(cat build/ios-glslang-pinned-commit.txt 2>/dev/null || true)" != "$GLSLANG_SHA" ]; then
+  rm -rf build/ios-glslang "$GLSLANG_ROOT"
   mkdir -p "$(dirname "$GLSLANG_ROOT")"
   git clone https://android.googlesource.com/platform/external/shaderc/glslang "$GLSLANG_ROOT"
   git -C "$GLSLANG_ROOT" checkout --detach "$GLSLANG_SHA"
@@ -168,6 +168,7 @@ if [ ! -s build/ios-glslang/libS2Glslang.a ]; then
     --glslang-root "$GLSLANG_ROOT" \
     --sdk "$(xcrun --sdk iphoneos --show-sdk-path)" \
     --output build/ios-glslang
+  echo "$GLSLANG_SHA" > build/ios-glslang-pinned-commit.txt
 fi
 test -s build/ios-glslang/libS2Glslang.a
 
