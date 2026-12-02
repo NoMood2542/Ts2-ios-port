@@ -36,6 +36,7 @@ targets:
       - path: ../renderer/metal_surface.c
       - path: ../renderer/process_context.m
       - path: ../renderer/audio_unit.m
+      - path: ../renderer/ios_bridge.m
     info:
       path: Info.plist
     settings:
