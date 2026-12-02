@@ -5,7 +5,7 @@ param(
 
     [string]$UpstreamRoot = (Join-Path $env:LOCALAPPDATA "Ts2IosPort\pc_decomp_ts2"),
 
-    [string]$OutputZip = (Join-Path (Get-Location).Path "sims2-ios-generated-source.zip"),
+    [string]$OutputZip = (Join-Path ([Environment]::GetFolderPath("Desktop")) "sims2-ios-generated-source.zip"),
 
     [int]$Jobs = [Math]::Max(1, [Environment]::ProcessorCount - 2)
 )
@@ -69,7 +69,14 @@ Invoke-WebRequest -Uri $HelperUrl -OutFile $HelperPath
 
 Push-Location $UpstreamRoot
 try {
-    Write-Host "Installing pinned Python requirements..."
+    $Venv = Join-Path $UpstreamRoot ".venv-ios-lift"
+    if (-not (Test-Path -LiteralPath (Join-Path $Venv "Scripts\python.exe"))) {
+        & $Python -m venv $Venv
+        if ($LASTEXITCODE -ne 0) { throw "Creating Python virtual environment failed ($LASTEXITCODE)" }
+    }
+    $Python = Join-Path $Venv "Scripts\python.exe"
+
+    Write-Host "Installing pinned Python requirements into the isolated virtual environment..."
     & $Python -m pip install -r requirements.txt
     if ($LASTEXITCODE -ne 0) { throw "pip install failed ($LASTEXITCODE)" }
 
