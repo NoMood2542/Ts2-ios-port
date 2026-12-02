@@ -1,0 +1,71 @@
+import Foundation
+import ZIPFoundation
+
+@objcMembers
+public final class S2ZipImporter: NSObject {
+    public static func extractArchive(at sourceURL: URL, to destinationURL: URL) throws {
+        guard let archive = Archive(url: sourceURL, accessMode: .read) else {
+            throw NSError(domain: "S2ZipImporter", code: 1,
+                          userInfo: [NSLocalizedDescriptionKey: "The ZIP archive could not be opened."])
+        }
+
+        let fileManager = FileManager.default
+        try fileManager.createDirectory(at: destinationURL, withIntermediateDirectories: true)
+
+        let maximumEntries = 300_000
+        let maximumExpandedBytes: UInt64 = 100 * 1024 * 1024 * 1024
+        let maximumSingleFileBytes: UInt64 = 25 * 1024 * 1024 * 1024
+        var expandedBytes: UInt64 = 0
+        var entryCount = 0
+        var seen = Set<String>()
+
+        for entry in archive {
+            entryCount += 1
+            guard entryCount <= maximumEntries else {
+                throw NSError(domain: "S2ZipImporter", code: 2,
+                              userInfo: [NSLocalizedDescriptionKey: "The ZIP contains too many entries."])
+            }
+
+            let rawPath = entry.path.replacingOccurrences(of: "\\", with: "/")
+            guard !rawPath.isEmpty, !rawPath.hasPrefix("/"),
+                  !rawPath.contains("\0"),
+                  !rawPath.split(separator: "/", omittingEmptySubsequences: false).contains(".."),
+                  !rawPath.hasPrefix("../"),
+                  !rawPath.contains(":") else {
+                throw NSError(domain: "S2ZipImporter", code: 3,
+                              userInfo: [NSLocalizedDescriptionKey: "Unsafe path in ZIP: \(entry.path)"])
+            }
+            guard entry.type != .symlink else {
+                throw NSError(domain: "S2ZipImporter", code: 4,
+                              userInfo: [NSLocalizedDescriptionKey: "Symbolic links are not allowed in game archives."])
+            }
+
+            let normalized = rawPath.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            guard !normalized.isEmpty else { continue }
+            let key = normalized.lowercased()
+            guard seen.insert(key).inserted else {
+                throw NSError(domain: "S2ZipImporter", code: 5,
+                              userInfo: [NSLocalizedDescriptionKey: "Duplicate case-insensitive ZIP path: \(normalized)"])
+            }
+
+            if entry.type == .directory {
+                let folder = destinationURL.appendingPathComponent(normalized, isDirectory: true)
+                try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
+                continue
+            }
+
+            let size = entry.uncompressedSize
+            guard size <= maximumSingleFileBytes,
+                  expandedBytes <= maximumExpandedBytes - min(size, maximumExpandedBytes) else {
+                throw NSError(domain: "S2ZipImporter", code: 6,
+                              userInfo: [NSLocalizedDescriptionKey: "The ZIP expands beyond the import safety limit."])
+            }
+            expandedBytes += size
+
+            let output = destinationURL.appendingPathComponent(normalized, isDirectory: false)
+            let parent = output.deletingLastPathComponent()
+            try fileManager.createDirectory(at: parent, withIntermediateDirectories: true)
+            try archive.extract(entry, to: output, skipCRC32: false)
+        }
+    }
+}
