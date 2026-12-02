@@ -146,7 +146,7 @@ def main():
     ]
     if remaining:
         raise SystemExit("Android WSI references remain in patched Vulkan renderer:\n" + "\n".join(remaining))
-    vulkan_path.write_text(vulkan, encoding="utf-8", newline="\n")
+    vulkan_path.write_text(vulkan, encoding="utf-8")
 
     driver = driver_path.read_text(encoding="utf-8")
     driver = replace_once(driver, '#include "../launcher/native/panvk_identity.h"',
@@ -188,7 +188,7 @@ int s2r_vk_panvk_mapped(void)
 }
 #endif"""
     driver = replace_once(driver, panvk_old, panvk_new, "replace Android-only PanVK identity helper on iOS")
-    driver_path.write_text(driver, encoding="utf-8", newline="\n")
+    driver_path.write_text(driver, encoding="utf-8")
     changes.append("Resolve vkGetInstanceProcAddr directly from statically linked MoltenVK on iOS")
 
     core_path = root / "android/render/s2r_core.c"
@@ -276,7 +276,7 @@ void s2r_ios_renderer_init(const char *cache)
     core = replace_once(core, "/* The app's private cache folder (empty before nativeRenderer): the GLES program binaries go there too. */\nconst char *void_app_cache_dir(void) { return cache_dir; }\n",
         "", "remove duplicate app cache accessor from JNI section")
     core = core.rstrip() + "\n#endif /* !VOID_IOS_APP */\n"
-    core_path.write_text(core, encoding="utf-8", newline="\n")
+    core_path.write_text(core, encoding="utf-8")
     changes.append("Adapt shared renderer core: default MoltenVK backend, iOS property bridge and JNI-free initialization")
 
     resource_path = root / "android/host/d3d9_resource.c"
@@ -308,7 +308,7 @@ static int buffer_storage_upload(d3d_buffer *b, int whole, int unsynchronized,
 #else
 """ + original_storage + "#endif\n\n"
     resource = resource[:a0] + ios_storage + resource[a1:]
-    resource_path.write_text(resource, encoding="utf-8", newline="\n")
+    resource_path.write_text(resource, encoding="utf-8")
     changes.append("Disable GLES-only EGL persistent-buffer storage on the Vulkan-only iOS target")
 
     process_path = root / "android/render/s2r_process.c"
@@ -332,7 +332,7 @@ void s2r_process_end(void)
     void_ios_process_context_end();
 }
 """
-    process_path.write_text(process, encoding="utf-8", newline="\n")
+    process_path.write_text(process, encoding="utf-8")
     changes.append("Replace Android EGL ProcessVertices context with native iOS EAGL wrapper")
 
     thread_path = root / "android/host/d3d9_thread.c"
@@ -355,7 +355,7 @@ void s2r_process_end(void)
     thread = replace_once(thread, '    pthread_setname_np(pthread_self(), "s2-render");',
         '#if defined(VOID_IOS_APP)\n    pthread_setname_np("s2-render");\n#else\n    pthread_setname_np(pthread_self(), "s2-render");\n#endif',
         "use Darwin pthread_setname_np ABI for iOS render thread")
-    thread_path.write_text(thread, encoding="utf-8", newline="\n")
+    thread_path.write_text(thread, encoding="utf-8")
     changes.append("Replace Linux render-thread CPU affinity and gettid with Darwin scheduler behavior")
 
     present_path = root / "android/render/s2r_present.c"
@@ -379,7 +379,7 @@ void s2r_process_end(void)
         while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &until, NULL) == EINTR) {}
 #endif""",
         "replace Linux absolute clock_nanosleep with Darwin monotonic nanosleep loop")
-    present_path.write_text(present, encoding="utf-8", newline="\n")
+    present_path.write_text(present, encoding="utf-8")
     changes.append("Use monotonic relative nanosleep pacing on iOS instead of Linux clock_nanosleep")
 
     device_path = root / "android/host/d3d9_device.c"
@@ -388,7 +388,7 @@ void s2r_process_end(void)
         "        if (d->frame == 2) void_perf_hint_start((int32_t)gettid(), (int32_t)d3d_rt_render_tid(), frame_budget_ns());",
         "#if !defined(VOID_IOS_APP)\n        if (d->frame == 2) void_perf_hint_start((int32_t)gettid(), (int32_t)d3d_rt_render_tid(), frame_budget_ns());\n#endif",
         "disable Android-only performance-hint thread ID call on iOS")
-    device_path.write_text(device, encoding="utf-8", newline="\n")
+    device_path.write_text(device, encoding="utf-8")
     changes.append("Disable Android-only perf hint TID lookup in the shared D3D9 present path")
 
     d3d_header_path = root / "android/host/d3d9_internal.h"
@@ -399,7 +399,7 @@ void s2r_process_end(void)
         "#if defined(VOID_IOS_APP)\n#include <OpenGLES/ES3/gl.h>\n#include <OpenGLES/ES3/glext.h>\n#else\n#include <GLES3/gl32.h>\n#include <GLES2/gl2ext.h>\n#endif",
         "use Apple OpenGL ES 3 declarations for shared D3D9 types without building the GLES renderer",
     )
-    d3d_header_path.write_text(d3d_header, encoding="utf-8", newline="\n")
+    d3d_header_path.write_text(d3d_header, encoding="utf-8")
     changes.append("Use Apple OpenGL ES 3 headers for legacy GL types in the shared D3D9 ABI")
 
     REPORT.write_text(json.dumps({
