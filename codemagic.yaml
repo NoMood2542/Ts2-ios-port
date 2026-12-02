@@ -179,6 +179,13 @@ workflows:
       groups:
         - sims2_ios_private
 
+    cache:
+      cache_paths:
+        - MoltenVK/Package/Release
+        - build/moltenvk-pinned-commit.txt
+        - build/ios-glslang
+        - build/ios-glslang-pinned-commit.txt
+
     scripts:
       - name: Validate full build script syntax
         script: bash -n tools/codemagic_full_engine_build.sh
