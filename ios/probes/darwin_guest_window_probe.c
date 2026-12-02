@@ -1,8 +1,9 @@
 /*
  * Darwin smoke test for the exact 4 GiB guest window used by upstream.
- * macOS 15 ARM64 reports 16 KiB host pages. Darwin mmap() treats its address
- * as a hint, so the production iOS reservation must use non-clobbering
- * mach_vm_allocate(VM_FLAGS_FIXED) before the engine maps guest subranges.
+ * macOS 15 ARM64 reports 16 KiB host pages. The iOS guest window is based at
+ * 32 GiB to remain inside the iOS arm64 user VM range. Darwin mmap() treats its
+ * address as a hint; iOS uses vm_allocate and macOS uses mach_vm_allocate with
+ * VM_FLAGS_FIXED before the engine maps guest subranges.
  */
 #include <errno.h>
 #include <stdint.h>
@@ -14,7 +15,7 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
-#define TS2_GUEST_BASE ((mach_vm_address_t)0x2000000000ULL)
+#define TS2_GUEST_BASE ((mach_vm_address_t)0x0000000800000000ULL)
 #define TS2_GUEST_SPAN ((mach_vm_size_t)0x100000000ULL)
 #define TS2_GUEST_GRANULE ((size_t)0x10000)
 
