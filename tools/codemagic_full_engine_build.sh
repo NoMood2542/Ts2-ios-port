@@ -22,7 +22,7 @@ cleanup() {
 trap cleanup EXIT
 
 echo "== Toolchain and prerequisites =="
-brew install git-lfs cmake ninja xcodegen
+brew install git-lfs cmake ninja xcodegen python@3.11
 git lfs version
 xcodebuild -version
 xcrun --sdk iphoneos --show-sdk-version
@@ -43,7 +43,7 @@ test "$(git -C upstream rev-parse HEAD)" = "$UPSTREAM_SHA"
 git -C upstream submodule update --init --recursive
 
 echo "== Prepare an isolated Python environment =="
-python3 -m venv .venv
+python3.11 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install -r upstream/requirements.txt
