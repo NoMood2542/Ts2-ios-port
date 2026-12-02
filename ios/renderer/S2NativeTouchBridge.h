@@ -5,10 +5,20 @@ extern "C" {
 #endif
 
 /* UIKit-facing adapter. Coordinates are normalized to the complete Metal view. */
+enum { S2I_WORLD_TARGET_LIMIT = 1089 };
+typedef struct {
+    int x, y, anchor_x, anchor_y;
+    uint64_t key;
+    char name[256];
+} S2ITouchWorldTarget;
 unsigned s2i_touch_context(void);
 uint64_t s2i_touch_tool_token(void);
 uint64_t s2i_touch_layout_epoch(void);
 uint64_t s2i_touch_game_size(void);
+int s2i_touch_world_targets(float x, float y, int radius, float view_width,
+                            float view_height, S2ITouchWorldTarget *targets,
+                            unsigned capacity);
+int s2i_touch_world_confirm(int x, int y, uint64_t key);
 int s2i_touch_hit_kind(float x, float y, float view_width, float view_height);
 void s2i_touch_mouse_warp(float x, float y, float view_width, float view_height);
 void s2i_touch_mouse_move(float x, float y, float view_width, float view_height);
