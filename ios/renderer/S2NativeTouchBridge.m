@@ -162,7 +162,7 @@ int s2i_touch_catalog_info(float x, float y, float vw, float vh,
 }
 int s2i_touch_clear_catalog(void)
 {
-    return s2_catalog_clear_request() != 0;
+    return s2_touch_ui_command(S2_UI_CLEAR_CATALOG, 0);
 }
 int s2i_touch_object_height_capable(uint64_t tool)
 {
