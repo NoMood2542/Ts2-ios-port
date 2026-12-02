@@ -4,6 +4,7 @@
 #import "S2RuntimeAssets.h"
 #import "metal_window.h"
 #import "s2r_ios_bridge.h"
+#import "S2TouchOverlay.h"
 
 
 /* Match the Original launcher's Install.child(): Windows game paths are case-insensitive. */
@@ -53,6 +54,7 @@ static NSURL *S2ApplicationSupportDirectory(void)
 
 @interface RootViewController () <UIDocumentPickerDelegate>
 @property (nonatomic, strong) S2MetalView *metalView;
+@property (nonatomic, strong) S2TouchOverlay *touchOverlay;
 @property (nonatomic, strong) UILabel *statusLabel;
 @property (nonatomic, strong) UIButton *importButton;
 @property (nonatomic, strong) UIButton *launchButton;
@@ -79,6 +81,11 @@ static NSURL *S2ApplicationSupportDirectory(void)
     self.metalView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     self.metalView.contentScaleFactor = UIScreen.mainScreen.scale;
     [self.view addSubview:self.metalView];
+
+    self.touchOverlay = [[S2TouchOverlay alloc] initWithFrame:self.view.bounds];
+    self.touchOverlay.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    self.touchOverlay.hidden = YES;
+    [self.view addSubview:self.touchOverlay];
 
     self.panelView = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemChromeMaterialDark]];
     UIVisualEffectView *panel = self.panelView;
@@ -364,6 +371,7 @@ static NSURL *S2ApplicationSupportDirectory(void)
         dispatch_sync(dispatch_get_main_queue(), ^{
             [self.importSpinner stopAnimating];
             self.panelView.hidden = YES;
+            self.touchOverlay.hidden = NO;
             [self.metalView becomeFirstResponder];
         });
         NSString *images = runtimeURL.path;
@@ -387,6 +395,8 @@ static NSURL *S2ApplicationSupportDirectory(void)
 - (void)finishGameWithCode:(int)code
 {
     self.engineRunning = NO;
+    [self.touchOverlay cancelActiveTouches];
+    self.touchOverlay.hidden = YES;
     self.panelView.hidden = NO;
     self.importButton.enabled = YES;
     /* The host process state is not reinitializable in-process after ExitProcess. */
@@ -406,6 +416,8 @@ static NSURL *S2ApplicationSupportDirectory(void)
     BOOL lost = [notification.userInfo[@"deviceLost"] boolValue];
     [self showMessage:lost ? @"Graphics device lost" : @"Renderer failed to start" message:reason];
     self.engineRunning = NO;
+    [self.touchOverlay cancelActiveTouches];
+    self.touchOverlay.hidden = YES;
     self.panelView.hidden = NO;
     self.importButton.enabled = YES;
     self.launchButton.enabled = NO;
