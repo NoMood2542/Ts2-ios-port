@@ -361,3 +361,12 @@ Next: compile the target, test crash/rotation cases, then implement manifest-bac
 - Corrected severity wording: this is an exact guest-protection limitation. The 16 KiB host PTE intentionally unions sibling permissions while page metadata remains exact; this is not proof every guest access crashes. The runtime detects the actual host page size; iPhone 12 device measurement remains unverified.
 - No implementation patch applied. Next implementation gate is a checked-access runtime API + lifter integration covering all inventoried families, followed by cross-page/mixed-permission/REP/x87/SSE/concurrency tests.
 - Inventory commit: `475c2e8`.
+
+
+
+### Phase 7 follow-up — reuse VM metadata checker, define fault policy
+
+- Found existing `void_vm_readable/writable` wrappers over `range_access` in upstream `memory.c`. They validate the complete 4 KiB guest-page range and stored protection, including 32-bit overflow, but currently do not make check + transfer atomic against concurrent VM mutations.
+- `core.c:on_signal()` is crash logging + signal re-raise; `void_fault_guest()` only maps host addresses to guest VAs for diagnostics. No proven guest Win32 access-violation dispatch/restart path was found.
+- Checked access must reuse the existing page metadata, synchronize validation + copy against protect/decommit/map operations, and define fail-closed guest-fault behavior. Until Win32 AV dispatch is implemented, fail-closed termination with precise diagnostics is safer than silent access through a coarsely permissive host PTE.
+- Details appended to `GUEST_MEMORY_ACCESS_AUDIT.md`. No source runtime patch or build claim.
