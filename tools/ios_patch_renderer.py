@@ -462,15 +462,46 @@ void s2r_process_end(void)
     d3d_header_path.write_text(d3d_header, encoding="utf-8")
     changes.append("Use Apple OpenGL ES 3 headers for legacy GL types in the shared D3D9 ABI")
 
+    # Until an Apple-native converter/encoder is built, never consume an Android
+    # textures.s2tc cache: a cache miss inside a converted texture calls
+    # dlopen("libs2texconv.so"), which cannot exist as an iOS app library.
+    # Disabling the optional cache forces the proven DXT1/3/5 -> RGBA8 CPU
+    # conversion path in d3d9_format.c for every texture on this target.
+    texcache_path = root / "android/host/d3d9_texcache.c"
+    texcache = texcache_path.read_text(encoding="utf-8")
+    texcache = replace_once(texcache,
+        """int d3d_texcache_open(int etc2, int astc)
+{
+    if (!state) open_cache(etc2, astc);""",
+        """int d3d_texcache_open(int etc2, int astc)
+{
+#if defined(VOID_IOS_APP)
+    (void)etc2; (void)astc;
+    return 0; /* iOS: no Android .so encoder; use d3d9_format.c RGBA8 decode. */
+#else
+    if (!state) open_cache(etc2, astc);""",
+        "disable unported Android texture cache on iOS")
+    texcache = replace_once(texcache,
+        """    return state == 1 ? cache_format : 0;
+}""",
+        """    return state == 1 ? cache_format : 0;
+#endif
+}""",
+        "close iOS texture-cache compile-time fallback")
+    texcache_path.write_text(texcache, encoding="utf-8")
+    changes.append("Disable optional S2TC cache on iOS until an Apple-native converter exists; force DXT1/3/5 RGBA8 CPU decode")
+
     REPORT.write_text(json.dumps({
         "upstream": "phys-winner/pc_decomp_ts2",
-        "scope": "ephemeral CI checkout only; Android Vulkan WSI replaced by VK_EXT_metal_surface, with portability extension handling",
+        "scope": "ephemeral CI checkout only; Android Vulkan WSI replaced by VK_EXT_metal_surface, with portability extension handling and iOS-safe DXT fallback",
         "changes": changes,
         "renderer_files": ["android/render/s2r_vulkan.c", "android/render/s2r_vkdriver.c", "android/render/s2r_process.c"],
         "not_implemented": [
             "UIKit lifecycle and renderer-thread synchronization validation on a physical device",
             "VK_KHR_portability_subset capability/property and feature behavior validation on iOS hardware",
             "shared D3D9 frontend and shader library full source link",
+            "iPhone 12 GPU texture upload correctness/performance and visual DXT sample comparison",
+            "Apple-native S2TC converter/cache generation (optional optimization; not required for rendering)",
         ],
     }, indent=2) + "\n")
 
