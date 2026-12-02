@@ -336,9 +336,8 @@ static NSURL *S2ApplicationSupportDirectory(void)
     self.engineRunning = YES;
     self.launchButton.enabled = NO;
     self.importButton.enabled = NO;
-    self.statusLabel.text = @"Starting The Sims 2…";
-    self.panelView.hidden = YES;
-    [self.metalView becomeFirstResponder];
+    self.statusLabel.text = @"Preparing game runtime resources…";
+    [self.importSpinner startAnimating];
     NSURL *base = S2ApplicationSupportDirectory();
     NSString *game = self.gameRootURL.path;
     NSString *data = [[base URLByAppendingPathComponent:@"Data" isDirectory:YES] path];
@@ -350,6 +349,7 @@ static NSURL *S2ApplicationSupportDirectory(void)
         NSURL *runtimeURL = [S2RuntimeAssets installAndVerify:&runtimeError];
         if (!runtimeURL) {
             dispatch_async(dispatch_get_main_queue(), ^{
+                [self.importSpinner stopAnimating];
                 self.engineRunning = NO;
                 self.panelView.hidden = NO;
                 self.importButton.enabled = YES;
@@ -361,6 +361,11 @@ static NSURL *S2ApplicationSupportDirectory(void)
             return;
         }
 
+        dispatch_sync(dispatch_get_main_queue(), ^{
+            [self.importSpinner stopAnimating];
+            self.panelView.hidden = YES;
+            [self.metalView becomeFirstResponder];
+        });
         NSString *images = runtimeURL.path;
         extern int void_game_main(const char *game, const char *data, const char *images, int selftest);
         int result = void_game_main(game.UTF8String, data.UTF8String, images.UTF8String, 0);
