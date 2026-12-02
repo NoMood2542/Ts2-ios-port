@@ -39,7 +39,7 @@ def main():
         if row["layer"] == "host"
         and row["classification"] in ("reuse", "adapt")
         and not row["path"].startswith("android/host/d3d9_")
-        and row["path"] != "android/host/d3dx9.c"
+        and row["path"] not in ("android/host/d3dx9.c", "android/host/audio.c")
     ]
     results = []
     for row in candidates:
