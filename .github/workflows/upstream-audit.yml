@@ -69,7 +69,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            OTHER_LDFLAGS='$(inherited) $(SRCROOT)/../../MoltenVK/Package/Release/MoltenVK/static/MoltenVK.xcframework/ios-arm64/libMoltenVK.a $(SRCROOT)/../../build/ios-glslang/libS2Glslang.a -framework Metal -framework Foundation -framework QuartzCore -framework CoreGraphics -framework IOSurface -framework UIKit -framework OpenGLES -lc++' \
+            OTHER_LDFLAGS='$(inherited) $(SRCROOT)/../../MoltenVK/Package/Release/MoltenVK/static/MoltenVK.xcframework/ios-arm64/libMoltenVK.a -Wl,-force_load,$(SRCROOT)/../../build/ios-glslang/libS2Glslang.a -framework Metal -framework Foundation -framework QuartzCore -framework CoreGraphics -framework IOSurface -framework UIKit -framework OpenGLES -lc++' \
             build
           APP="build/ios-app/Build/Products/Release-iphoneos/Sims2iOS.app"
           test -d "$APP"
