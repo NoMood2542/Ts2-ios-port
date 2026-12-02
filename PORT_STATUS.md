@@ -394,3 +394,13 @@ Next: compile the target, test crash/rotation cases, then implement manifest-bac
 - No generator run, compile, unit test, link or device validation has been performed. Do not treat mixed checked/unchecked access as a completed 16 KiB fix.
 - Commits: `b40c782` scalar runtime accessors; `81bbe33` generic scalar lifter integration; `c147e70` custom computed-RET and REP-MOVS integration.
 - Next: handle stack PUSH/POP and indirect control-flow accesses with instruction-PC-aware lowering, then string and vector/x87 emitters. Add automated generated-C audit that rejects raw guest-address dereferences in iOS output before claiming coverage.
+
+
+
+## Phase 10 — checked stack macro integration
+
+- The Darwin patch generator now patches upstream `android/runtime/recomp_types.h`: `PUSH32`, `POP32_VAL`, `PUSH16`, and `POP16_VAL` route through checked scalar accessors. `PUSHAD`/`POPAD` inherit the checked operations.
+- Stack pointer updates occur after the transfer succeeds. These legacy macro diagnostics currently use PC=0 because the macro interface does not carry the instruction address.
+- Still not covered: indirect CALL/JMP direct MEM32 paths, vendor REP STOS/LODS/CMPS/SCAS, SSE, x87 and raw SSE extension memory copies. No generator execution, compile, tests, link or device run has been performed.
+- Commit: `a7bc09b` — route guest stack macros through checked transfers.
+- Next: indirect control-flow reads and remaining string emitters, then vector/x87 accessors and a generated-C raw-access audit.
