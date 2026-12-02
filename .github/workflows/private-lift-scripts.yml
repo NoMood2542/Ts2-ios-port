@@ -63,6 +63,17 @@ jobs:
           print("PASS: private bundle is extracted into the pinned upstream workspace and renderer artifacts resolve safely")
           PY
 
+      - name: Verify Windows helper pin matches the integrity-checked packager
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          script = Path("tools/prepare_sims2_ios_lift.ps1").read_text(encoding="utf-8")
+          expected = "5e122b9ec56cd301da564ef744107e7bca65257c"
+          assert expected in script, "PowerShell wrapper is not pinned to the hash-verifying packager"
+          assert "f60fc84a99f5939494d6c8edbffae9af8be45d65" not in script
+          print("PASS: Windows preparation downloads the verified packager revision")
+          PY
+
       - name: Parse PowerShell script
         shell: pwsh
         run: |
