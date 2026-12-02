@@ -3,7 +3,7 @@ name: Upstream source audit
 on:
   workflow_dispatch:
   push:
-    branches: [work/ios-source-manifest, work/ios-object-build, work/ios-moltenvk-build, work/ios-renderer-integration]
+    branches: [work/ios-source-manifest, work/ios-object-build, work/ios-moltenvk-build, work/ios-renderer-integration, work/ios-renderer-process-context]
     paths:
       - '.github/workflows/upstream-audit.yml'
       - 'tools/ios_source_manifest.py'
