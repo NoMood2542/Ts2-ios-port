@@ -1066,8 +1066,6 @@ changes.append("Route SSE/SSE2 lane, MXCSR and 64-bit move memory operands throu
 x87_tail_replacements = [
     ('lines.append(f"{{ int64_t _q = fp_st0_to_i64(_st[0], g_st_i64[0], _fpu_cw);{pop} MEM64({addr}) = (uint64_t)_q; }} {comment}")',
      'lines.append(f"{{ int64_t _q = fp_st0_to_i64(_st[0], g_st_i64[0], _fpu_cw);{pop} void_guest_store({addr}, (uint64_t)_q, 8u, 0x{insn.address:08X}u); }} {comment}")'),
-    ('src = (f"(double)(int16_t)MEM16({addr})" if ops[0].size == 2\n                       else f"(double)(int32_t)MEM32({addr})")',
-     'src = (f"(double)(int16_t)void_guest_load({addr}, 2u, 0x{insn.address:08X}u)" if ops[0].size == 2\n                       else f"(double)(int32_t)void_guest_load({addr}, 4u, 0x{insn.address:08X}u)")'),
 ]
 for old, new in x87_tail_replacements:
     if vendor_lift.count(old) != 1:
