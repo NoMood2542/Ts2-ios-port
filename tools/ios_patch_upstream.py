@@ -312,6 +312,7 @@ old = '    if (!pthread_create(&t, &attr, reporter, NULL)) pthread_setname_np(t,
 new = "    pthread_create(&t, &attr, reporter, NULL);"
 if iostat.count(old) != 1:
     raise SystemExit("iostat.c: expected exactly one remote reporter naming call")
+iostat = iostat.replace(old, new, 1)
 iostat_path.write_text(iostat, encoding="utf-8", newline="\n")
 changes.append("Disable unsupported cross-thread CPU-time query on Apple and name the reporter from its own thread")
 
