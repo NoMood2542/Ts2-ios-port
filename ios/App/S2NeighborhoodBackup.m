@@ -3,6 +3,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <unistd.h>
+#include <string.h>
 
 static NSString * const S2NBErrorDomain = @"S2NeighborhoodBackup";
 
@@ -96,10 +97,11 @@ static NSArray<NSString *> *S2NBInventory(NSURL *root, NSError **error)
         if (directory.boolValue) {
             [items addObject:[NSString stringWithFormat:@"D:%@", relative]];
         } else {
+            NSDictionary *attributes = [fm attributesOfItemAtPath:url.path error:error];
             if (![url getResourceValue:&size forKey:NSURLFileSizeKey error:error] ||
                 ![url getResourceValue:&modified forKey:NSURLContentModificationDateKey error:error] ||
-                ![fm attributesOfItemAtPath:url.path error:nil][NSFileType] ) {
-                if (error && !*error) *error = S2NBError(4, @"Could not inspect a neighborhood save file.");
+                ![attributes[NSFileType] isEqualToString:NSFileTypeRegular]) {
+                if (error && !*error) *error = S2NBError(4, @"Neighborhood save contains a non-regular file or could not be inspected.");
                 return nil;
             }
             [items addObject:[NSString stringWithFormat:@"F:%@:%llu:%.0f", relative,
@@ -125,6 +127,10 @@ static NSArray<NSString *> *S2NBInventory(NSURL *root, NSError **error)
     if (![fm createDirectoryAtURL:backups withIntermediateDirectories:YES attributes:nil error:error]) return NO;
 
     /* Recover the last committed generation if a previous rotation was interrupted. */
+    NSURL *rotatingRecovery = [backups URLByAppendingPathComponent:@"Neighborhoods.rotating" isDirectory:YES];
+    if (!S2NBExists(current) && S2NBExists(rotatingRecovery)) {
+        if (![fm moveItemAtURL:rotatingRecovery toURL:current error:error]) return NO;
+    }
     if (!S2NBExists(current) && S2NBExists(previous)) {
         if (![fm moveItemAtURL:previous toURL:current error:error]) return NO;
     }
