@@ -104,7 +104,7 @@ def main() -> int:
         "external_undefined_symbols": external,
         "caveat": "Remaining symbols may be supplied by Apple SDK frameworks, pinned third-party libraries not included in this set, or missing project/engine objects. A final ld64 link is still required.",
     }
-    args.output.write_text(json.dumps(report, indent=2) + "\\n", encoding="utf-8")
+    args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({
         "host_objects": len(host),
         "combined_defined_unique": len(all_defined),
