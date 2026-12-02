@@ -29,6 +29,11 @@ xcodebuild -version
 xcrun --sdk iphoneos --show-sdk-version
 mkdir -p build/upstream-runtime build/ios-ipa
 
+echo "== Fail-fast Darwin fixed guest-window probe =="
+clang -std=c11 -O2 -Wall -Wextra -Werror \
+  ios/probes/darwin_guest_window_probe.c -o build/darwin_guest_window_probe
+./build/darwin_guest_window_probe
+
 AUTH="$(printf 'x-access-token:%s' "$S2_GENERATED_SOURCE_TOKEN" | base64 | tr -d '\r\n')"
 git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH"
 
@@ -144,9 +149,6 @@ python tools/ios_source_inventory.py
 python tools/ios_source_manifest.py
 python tools/ios_sdk_probe.py
 python -m py_compile tools/ios_prepare_generated_bundle.py
-clang -std=c11 -O2 -Wall -Wextra -Werror \
-  ios/probes/darwin_guest_window_probe.c -o build/darwin_guest_window_probe
-./build/darwin_guest_window_probe
 python tools/ios_build_host_objects.py
 
 python3 - <<'PY'
