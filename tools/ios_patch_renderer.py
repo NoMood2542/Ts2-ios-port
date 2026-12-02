@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""Apply narrowly-scoped iOS Vulkan/MoltenVK adaptations to a pinned upstream checkout.
+
+This script edits only the ephemeral CI checkout. It refuses upstream drift rather
+than applying broad or ambiguous source replacements.
+"""
+from __future__ import annotations
+import json
+from pathlib import Path
+
+REPORT = Path("ios-renderer-patch-report.json")
+
+def replace_once(source: str, old: str, new: str, label: str) -> str:
+    count = source.count(old)
+    if count != 1:
+        raise SystemExit(f"{label}: expected one anchor, found {count}")
+    return source.replace(old, new, 1)
+
+def main():
+    root = Path("upstream")
+    vulkan_path = root / "android/render/s2r_vulkan.c"
+    driver_path = root / "android/render/s2r_vkdriver.c"
+    if not vulkan_path.is_file() or not driver_path.is_file():
+        raise SystemExit("Pinned upstream Vulkan renderer sources are missing")
+
+    vulkan = vulkan_path.read_text(encoding="utf-8")
+    changes = []
+    vulkan = replace_once(vulkan, "#define VK_USE_PLATFORM_ANDROID_KHR 1",
+        "#define VK_USE_PLATFORM_METAL_EXT 1", "select VK_EXT_metal_surface")
+    vulkan = replace_once(vulkan, '#include <android/native_window.h>',
+        '#include <vulkan/vulkan_metal.h>\n#include "metal_window.h"', "replace Android window header")
+    vulkan = replace_once(vulkan, "X(vkCreateAndroidSurfaceKHR) \\",
+        "X(vkCreateMetalSurfaceEXT) \\", "load Metal surface entry point")
+    vulkan = replace_once(vulkan, "    X(vkCreateInstance) X(vkEnumerateInstanceVersion)",
+        "    X(vkCreateInstance) X(vkEnumerateInstanceVersion) X(vkEnumerateInstanceExtensionProperties)",
+        "load instance extension enumeration")
+
+    for old, new, label in [
+        ("void *void_android_window_current(uint32_t *serial, int wait);",
+         "void *void_ios_metal_window_current(uint32_t *serial, int wait);", "use iOS layer current accessor"),
+        ("void void_android_window_ack(uint32_t serial);",
+         "void void_ios_metal_window_ack(uint32_t serial);", "use iOS layer acknowledgement"),
+        ("void *void_android_window_acquire(uint32_t *serial);",
+         "void *void_ios_metal_window_acquire(uint32_t *serial);", "use iOS layer acquire accessor"),
+        ("void void_android_gpu_strings(const char *renderer, const char *version) __attribute__((weak));",
+         "/* GPU information is available from Vulkan physical-device properties on iOS. */", "remove Android-only GPU callback"),
+        ("ANativeWindow *window;", "void *window;", "store retained CAMetalLayer as opaque pointer"),
+        ("void_android_window_current(", "void_ios_metal_window_current(", "redirect window current calls"),
+        ("void_android_window_ack(", "void_ios_metal_window_ack(", "redirect window acknowledgement calls"),
+        ("ANativeWindow_release((ANativeWindow *)current);", "void_ios_metal_window_release(current);", "release retained layer references"),
+        ("ANativeWindow_release(V.window);", "void_ios_metal_window_release(V.window);", "release current layer"),
+        ("ANativeWindow *window = (ANativeWindow *)void_android_window_acquire(&serial);",
+         "void *window = void_ios_metal_window_acquire(&serial);", "acquire retained CAMetalLayer"),
+        ("V.win_w = (uint32_t)ANativeWindow_getWidth(window);\n        V.win_h = (uint32_t)ANativeWindow_getHeight(window);",
+         "void_ios_metal_window_size(window, &V.win_w, &V.win_h);", "read Metal drawable dimensions"),
+        ("VkAndroidSurfaceCreateInfoKHR si = { VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR };",
+         "VkMetalSurfaceCreateInfoEXT si = { VK_STRUCTURE_TYPE_METAL_SURFACE_CREATE_INFO_EXT };", "create Metal surface descriptor"),
+        ("si.window = window;", "si.pLayer = (CAMetalLayer *)window;", "bind CAMetalLayer to Vulkan"),
+        ("vkCreateAndroidSurfaceKHR(", "vkCreateMetalSurfaceEXT(", "create Metal Vulkan surface"),
+        ("VK_KHR_ANDROID_SURFACE_EXTENSION_NAME", "VK_EXT_METAL_SURFACE_EXTENSION_NAME", "enable Metal surface extension"),
+    ]:
+        vulkan = replace_once(vulkan, old, new, label)
+        changes.append(label)
+
+    # Enable portability enumeration only when the loader advertises it.
+    old = """    const char *iext[2] = { VK_KHR_SURFACE_EXTENSION_NAME, VK_EXT_METAL_SURFACE_EXTENSION_NAME };
+    VkInstanceCreateInfo ii = { VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO };
+    ii.pApplicationInfo = &app; ii.enabledExtensionCount = 2; ii.ppEnabledExtensionNames = iext;"""
+    new = """    uint32_t instance_ext_count = 0;
+    r = vkEnumerateInstanceExtensionProperties(NULL, &instance_ext_count, NULL);
+    if (r != VK_SUCCESS || instance_ext_count > 256) {
+        LOGVK("could not enumerate Vulkan instance extensions (%d, %u)", (int)r, instance_ext_count);
+        s2r_fail_note("MoltenVK: could not enumerate Vulkan instance extensions");
+        return 0;
+    }
+    VkExtensionProperties instance_exts[256];
+    if (instance_ext_count && vkEnumerateInstanceExtensionProperties(NULL, &instance_ext_count, instance_exts) != VK_SUCCESS) {
+        s2r_fail_note("MoltenVK: instance extension enumeration failed");
+        return 0;
+    }
+    int portability_enum = 0;
+    for (uint32_t i = 0; i < instance_ext_count; ++i)
+        if (!strcmp(instance_exts[i].extensionName, VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME))
+            portability_enum = 1;
+    const char *iext[3] = { VK_KHR_SURFACE_EXTENSION_NAME, VK_EXT_METAL_SURFACE_EXTENSION_NAME,
+                            VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME };
+    VkInstanceCreateInfo ii = { VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO };
+    ii.pApplicationInfo = &app;
+    ii.flags = portability_enum ? VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR : 0;
+    ii.enabledExtensionCount = portability_enum ? 3u : 2u;
+    ii.ppEnabledExtensionNames = iext;"""
+    vulkan = replace_once(vulkan, old, new, "enumerate and enable Vulkan portability instance support")
+    changes.append("Enable VK_KHR_portability_enumeration when advertised")
+
+    old = """    const char *dext[1] = { VK_KHR_SWAPCHAIN_EXTENSION_NAME };
+    VkDeviceCreateInfo di = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO };
+    di.queueCreateInfoCount = 1; di.pQueueCreateInfos = &qi;
+    di.enabledExtensionCount = 1; di.ppEnabledExtensionNames = dext;"""
+    new = """    uint32_t device_ext_count = 0;
+    r = vkEnumerateDeviceExtensionProperties(V.phys, NULL, &device_ext_count, NULL);
+    if (r != VK_SUCCESS || device_ext_count > 256) {
+        s2r_fail_note("MoltenVK: device extension enumeration failed");
+        return 0;
+    }
+    VkExtensionProperties device_exts[256];
+    if (device_ext_count && vkEnumerateDeviceExtensionProperties(V.phys, NULL, &device_ext_count, device_exts) != VK_SUCCESS) {
+        s2r_fail_note("MoltenVK: device extension enumeration failed");
+        return 0;
+    }
+    int portability_subset = 0;
+    for (uint32_t i = 0; i < device_ext_count; ++i)
+        if (!strcmp(device_exts[i].extensionName, VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME))
+            portability_subset = 1;
+    const char *dext[2] = { VK_KHR_SWAPCHAIN_EXTENSION_NAME, VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME };
+    VkDeviceCreateInfo di = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO };
+    di.queueCreateInfoCount = 1; di.pQueueCreateInfos = &qi;
+    di.enabledExtensionCount = portability_subset ? 2u : 1u;
+    di.ppEnabledExtensionNames = dext;"""
+    vulkan = replace_once(vulkan, old, new, "enable VK_KHR_portability_subset when advertised")
+    changes.append("Enable VK_KHR_portability_subset when advertised")
+
+    if "ANativeWindow" in vulkan or "void_android_window_" in vulkan or "vkCreateAndroidSurfaceKHR" in vulkan:
+        raise SystemExit("Android WSI references remain in patched Vulkan renderer")
+    vulkan_path.write_text(vulkan, encoding="utf-8", newline="\n")
+
+    driver = driver_path.read_text(encoding="utf-8")
+    driver = replace_once(driver, '#include <vulkan/vulkan.h>',
+        '#include <vulkan/vulkan.h>\n#if defined(VOID_IOS_APP)\nextern PFN_vkVoidFunction VKAPI_CALL vkGetInstanceProcAddr(VkInstance instance, const char *name);\n#endif',
+        "declare linked MoltenVK entry point")
+    signature = "PFN_vkGetInstanceProcAddr s2r_vk_open(int kind, char *error, size_t error_size)\n{\n"
+    body = """#if defined(VOID_IOS_APP)
+    (void)kind;
+    if (error && error_size) error[0] = 0;
+    return vkGetInstanceProcAddr;
+#else
+"""
+    driver = replace_once(driver, signature, signature + body, "add direct static MoltenVK loader")
+    tail = "    return get;\n}\n\n/* PanVK:"
+    driver = replace_once(driver, tail, "    return get;\n#endif\n}\n\n/* PanVK:", "close iOS static loader branch")
+    driver_path.write_text(driver, encoding="utf-8", newline="\n")
+    changes.append("Resolve vkGetInstanceProcAddr directly from statically linked MoltenVK on iOS")
+
+    REPORT.write_text(json.dumps({
+        "upstream": "phys-winner/pc_decomp_ts2",
+        "scope": "ephemeral CI checkout only; Android Vulkan WSI replaced by VK_EXT_metal_surface, with portability extension handling",
+        "changes": changes,
+        "renderer_files": ["android/render/s2r_vulkan.c", "android/render/s2r_vkdriver.c"],
+        "not_implemented": [
+            "UIKit lifecycle and renderer-thread synchronization validation on a physical device",
+            "VK_KHR_portability_subset capability/property and feature behavior validation on iOS hardware",
+            "shared D3D9 frontend and shader library full source link",
+        ],
+    }, indent=2) + "\n")
+
+if __name__ == "__main__":
+    main()
