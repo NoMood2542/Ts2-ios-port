@@ -799,6 +799,28 @@ vendor_lift_path.write_text(vendor_lift, encoding="utf-8", newline="\\n")
 changes.append("Route x87 scalar and 80-bit guest loads/stores through checked accessors")
 
 
+x87_extra = [
+    ('f"{{ int64_t _q = fp_st0_to_i64(_st[0], g_st_i64[0], _fpu_cw);{pop} MEM64({addr}) = (uint64_t)_q; }} {comment}"',
+     'f"{{ int64_t _q = fp_st0_to_i64(_st[0], g_st_i64[0], _fpu_cw);{pop} void_guest_store({addr}, (uint64_t)_q, 8u, 0x{insn.address:08X}u); }} {comment}"'),
+    ('f"(double)(int16_t)MEM16({addr})"',
+     'f"(double)(int16_t)void_guest_load({addr}, 2u, 0x{insn.address:08X}u)"'),
+    ('f"(double)(int32_t)MEM32({addr})"',
+     'f"(double)(int32_t)void_guest_load({addr}, 4u, 0x{insn.address:08X}u)"'),
+    ('lines.append(f"MEM16({addr}) = (uint16_t){sw}; {comment}")',
+     'lines.append(f"void_guest_store({addr}, (uint16_t){sw}, 2u, 0x{insn.address:08X}u); {comment}")'),
+    ('lines.append(f"MEM16({addr}) = _fpu_cw; {comment}")',
+     'lines.append(f"void_guest_store({addr}, _fpu_cw, 2u, 0x{insn.address:08X}u); {comment}")'),
+    ('lines.append(f"_fpu_cw = MEM16({addr}); {comment}")',
+     'lines.append(f"_fpu_cw = (uint16_t)void_guest_load({addr}, 2u, 0x{insn.address:08X}u); {comment}")'),
+]
+for old, new in x87_extra:
+    if vendor_lift.count(old) != 1:
+        raise SystemExit("pcrecomp lift32.py: additional x87 emitter anchor changed: " + old)
+    vendor_lift = vendor_lift.replace(old, new, 1)
+vendor_lift_path.write_text(vendor_lift, encoding="utf-8", newline="\\n")
+changes.append("Route x87 qword integer, integer arithmetic, status/control word guest memory through checked accessors")
+
+
 # Arbitrary-width checked byte transfers for SIMD and x87 80-bit operands.
 byte_anchor = """void void_guest_store(uint32_t address, uint64_t value, uint32_t width, uint32_t pc)
 {
