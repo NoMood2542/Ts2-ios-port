@@ -474,13 +474,13 @@ int s2_cheats_row_native(unsigned serial, unsigned index, char *out, size_t capa
     return ok;
 }
 """
-cheat_path.write_text(cheat, encoding="utf-8", newline="\\n")
+cheat_path.write_text(cheat, encoding="utf-8", newline="\n")
     changes.append("Expose copied-row, serial-checked platform-neutral C ABI for UIKit cheat catalog without changing Android JNI")
 
 cheat_header = root / "android/host/sims2_cheats.h"
 header = cheat_header.read_text(encoding="utf-8")
 if "s2_cheats_request_utf8" not in header:
-    header = header.replace("#include <stdint.h>", "#include <stdint.h>\\n#include <stddef.h>")
+    header = header.replace("#include <stdint.h>", "#include <stdint.h>\n#include <stddef.h>")
     header = header.replace("#endif", """/* Platform-neutral UI-owner API; row text is copied into caller storage. */
 uint64_t s2_cheats_request_utf8(const char *command);
 uint64_t s2_cheats_status_native(unsigned serial);
@@ -489,7 +489,7 @@ int s2_cheats_testing_enabled_native(void);
 int s2_cheats_rows_native(unsigned serial, unsigned *count);
 int s2_cheats_row_native(unsigned serial, unsigned index, char *out, size_t capacity);
 #endif""")
-    cheat_header.write_text(header, encoding="utf-8", newline="\\n")
+    cheat_header.write_text(header, encoding="utf-8", newline="\n")
 
 path.write_text(source, encoding="utf-8", newline="\n")
 report = {
