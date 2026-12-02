@@ -273,6 +273,11 @@ jobs:
       - name: Generate native Xcode project
         run: |
           set -euo pipefail
+          # The public launcher build has no game-bearing runtime resources.
+          # Empty placeholders keep the XcodeGen resource contract stable.
+          mkdir -p ios/App/RuntimeResources
+          : > ios/App/RuntimeResources/runtime.zip
+          printf '%064d' 0 > ios/App/RuntimeResources/runtime.version
           brew install xcodegen
           xcodegen generate --spec ios/App/project.yml --project ios/App
           plutil -lint ios/App/Sims2iOS.xcodeproj/project.pbxproj
@@ -509,6 +514,26 @@ jobs:
             --renderer-report build/renderer-evidence/ios-renderer-object-report.json \
             --renderer-artifact-root build/renderer-evidence \
             --glslang build/glslang-evidence/libS2Glslang.a
+
+          # The Android APK owns the pinned PE images, resource overlay and shader
+          # library. Install its runtime.zip into the iOS app bundle; player TSData
+          # remains a separate runtime import performed inside the app.
+          mkdir -p ios/App/RuntimeResources build/upstream-runtime
+          curl -fsSL --retry 3 \
+            https://github.com/phys-winner/pc_decomp_ts2/releases/download/0.4-dev/sims2-0.4-dev-3bebe11e.apk \
+            -o build/upstream-runtime/sims2-0.4-dev.apk
+          echo "83aa6d8c6fcf02f201a17ae74f298c7bc7f156b4cc47385aa03b2479f198aea4  build/upstream-runtime/sims2-0.4-dev.apk" | shasum -a 256 -c -
+          unzip -p build/upstream-runtime/sims2-0.4-dev.apk assets/runtime.zip > ios/App/RuntimeResources/runtime.zip
+          unzip -p build/upstream-runtime/sims2-0.4-dev.apk assets/runtime.version > ios/App/RuntimeResources/runtime.version
+          test -s ios/App/RuntimeResources/runtime.zip
+          test -s ios/App/RuntimeResources/runtime.version
+          EXPECTED_RUNTIME_SHA="$(tr -d '\r\n' < ios/App/RuntimeResources/runtime.version)"
+          ACTUAL_RUNTIME_SHA="$(shasum -a 256 ios/App/RuntimeResources/runtime.zip | awk '{print $1}')"
+          test "$EXPECTED_RUNTIME_SHA" = "$ACTUAL_RUNTIME_SHA"
+          unzip -l ios/App/RuntimeResources/runtime.zip | grep -F 'overlay/EP9/TSBin/Sims2EP9.exe'
+          unzip -l ios/App/RuntimeResources/runtime.zip | grep -F 'overlay/EP9/TSBin/ijl15.dll'
+          rm -f build/upstream-runtime/sims2-0.4-dev.apk
+
           brew install xcodegen
           xcodegen generate --spec ios/App/project.yml --project ios/App
           plutil -lint ios/App/Sims2iOS.xcodeproj/project.pbxproj
