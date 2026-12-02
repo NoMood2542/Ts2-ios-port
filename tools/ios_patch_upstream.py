@@ -435,6 +435,62 @@ if extender.count(old) != 1:
 extender_path.write_text(extender.replace(old, new, 1), encoding="utf-8", newline="\n")
 changes.append("Disable TS2 Extender's optional Linux CPU-affinity pinning on Apple")
 
+# Platform-neutral cheat catalog ABI for UIKit. Keep JNI wrappers below intact.
+cheat_path = root / "android/host/sims2_cheats.c"
+cheat = cheat_path.read_text(encoding="utf-8")
+if "uint64_t s2_cheats_request_utf8(const char *command)" not in cheat:
+    cheat += """
+
+/* Non-JNI owner API used by UIKit. Rows are copied while holding cheat_lock;
+ * callers never retain pointers into the native registry. */
+uint64_t s2_cheats_request_utf8(const char *command) { return cheat_request(command); }
+uint64_t s2_cheats_status_native(unsigned serial) { return cheat_status(serial); }
+void s2_cheats_cancel_native(void) { cheat_cancel(); }
+int s2_cheats_testing_enabled_native(void) { return atomic_load(&testing_cheats) != 0; }
+int s2_cheats_rows_native(unsigned serial, unsigned *count)
+{
+    if (count) *count = 0;
+    pthread_mutex_lock(&cheat_lock);
+    int ready = serial == cheat_serial && cheat_state == CHEAT_DONE &&
+        cheat_result == S2_SLIDER_CHANGED && !*cheat_command;
+    if (ready && count) *count = cheat_count;
+    pthread_mutex_unlock(&cheat_lock);
+    return ready;
+}
+int s2_cheats_row_native(unsigned serial, unsigned index, char *out, size_t capacity)
+{
+    if (!out || !capacity) return 0;
+    out[0] = 0;
+    pthread_mutex_lock(&cheat_lock);
+    int ok = serial == cheat_serial && cheat_state == CHEAT_DONE &&
+        cheat_result == S2_SLIDER_CHANGED && !*cheat_command &&
+        index < cheat_count && cheat_rows[index];
+    if (ok) {
+        size_t length = strlen(cheat_rows[index]);
+        if (length >= capacity) ok = 0;
+        else memcpy(out, cheat_rows[index], length + 1);
+    }
+    pthread_mutex_unlock(&cheat_lock);
+    return ok;
+}
+"""
+cheat_path.write_text(cheat, encoding="utf-8", newline="\\n")
+    changes.append("Expose copied-row, serial-checked platform-neutral C ABI for UIKit cheat catalog without changing Android JNI")
+
+cheat_header = root / "android/host/sims2_cheats.h"
+header = cheat_header.read_text(encoding="utf-8")
+if "s2_cheats_request_utf8" not in header:
+    header = header.replace("#include <stdint.h>", "#include <stdint.h>\\n#include <stddef.h>")
+    header = header.replace("#endif", """/* Platform-neutral UI-owner API; row text is copied into caller storage. */
+uint64_t s2_cheats_request_utf8(const char *command);
+uint64_t s2_cheats_status_native(unsigned serial);
+void s2_cheats_cancel_native(void);
+int s2_cheats_testing_enabled_native(void);
+int s2_cheats_rows_native(unsigned serial, unsigned *count);
+int s2_cheats_row_native(unsigned serial, unsigned index, char *out, size_t capacity);
+#endif""")
+    cheat_header.write_text(header, encoding="utf-8", newline="\\n")
+
 path.write_text(source, encoding="utf-8", newline="\n")
 report = {
     "scope": "ephemeral Darwin compatibility patch to the pinned upstream checkout; guest-window reservation and 16 KiB mapping behavior still require runtime validation",
