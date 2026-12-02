@@ -30,6 +30,12 @@ ADAPT_NAME = {
     "android/host/core.c": "Signal/fault-handler and process lifecycle integration differ on iOS.",
     "android/host/guest_jmp.c": "Guest context save/restore is architecture and OS ABI sensitive; Darwin arm64 requires dedicated validation.",
     "android/render/s2r_glslang.cpp": "Renderer shader compiler is a candidate, but its glslang OS abstraction and Apple toolchain integration must be built independently.",
+    "android/host/iostat.c": "Optional diagnostics use Linux mallinfo and /proc; adapt or disable host-memory reporting on iOS.",
+    "android/host/sims2_shims.c": "Random-number shim currently uses Linux getrandom syscall headers; use an Apple secure-random API.",
+    "android/host/sims2_fast.c": "GCC/ELF symbol alias attributes are unsupported by Darwin; replace aliases with forwarding functions.",
+    "android/host/sims2_rgb24.c": "GCC/ELF symbol alias attributes are unsupported by Darwin; replace alias with a forwarding function.",
+    "android/host/system.c": "Uses clock_nanosleep(TIMER_ABSTIME), which is unavailable on Darwin; provide monotonic absolute-sleep compatibility.",
+    "android/host/zip_files.c": "Uses Linux stat timestamp fields and memfd_create; provide Darwin stat and temporary-file descriptor equivalents.",
 }
 
 ANDROID_MARKERS = re.compile(
@@ -56,6 +62,8 @@ def classify(path: str, source: Path, layer: str):
         return "exclude", EXCLUDE[path], "explicit"
     if path in ADAPT_NAME:
         return "adapt", ADAPT_NAME[path], "explicit"
+    if path.startswith("android/host/d3d9_") or path == "android/host/d3dx9.c":
+        return "adapt", "This D3D9 host path includes the upstream GLES 3.2 implementation; iOS does not provide that GLES 3.2 header/API. Route through a separate Metal/MoltenVK renderer boundary.", "explicit"
     try:
         data = source.read_text(encoding="utf-8", errors="replace")
     except OSError as error:
