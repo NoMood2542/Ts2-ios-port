@@ -291,6 +291,8 @@ void s2r_ios_renderer_init(const char *cache)
     a0, a1 = resource.index(block_start), resource.index(block_end)
     original_storage = resource[a0:a1]
     ios_storage = """#if defined(VOID_IOS_APP)
+typedef struct d3d_buffer_storage { int unused; } d3d_buffer_storage;
+static _Atomic int buffer_subdata = -1, buffer_persistent = -1;
 static void *buffer_storage;
 static void buffer_storage_init(void) {}
 static void buffer_storage_free(d3d_buffer *b) { (void)b; }
