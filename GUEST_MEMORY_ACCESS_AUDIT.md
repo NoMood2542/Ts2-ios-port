@@ -110,3 +110,17 @@ Each operation acquires the existing `vm_lock`, validates the complete source/de
 **Scope is deliberately limited:** these are host runtime primitives, not yet wired into the lifter or `recomp_types.h`. They return failure but do not yet synthesize a Windows access-violation exception. The caller-side fail-closed fault policy and exact x86 partial-progress behavior for REP instructions still need design. The source patch has not been run through the iOS toolchain, and no unit or device test has executed. Therefore this is a prototype implementation, not a resolved P0 blocker.
 
 Before integration, tests must cover zero-length and null buffers, 32-bit overflow, reserved/uncommitted pages, mixed permissions within a 16 KiB host page, unaligned/cross-page transfers, overlapping moves, and concurrent protection/decommit attempts. A separate benchmark is required because serializing each transfer on the global VM lock may be expensive; optimize only after correctness is demonstrated.
+
+
+## 9. Scalar emitter integration prototype (not built or tested)
+
+The ephemeral Darwin patch generator now also patches the pinned upstream `tools/liftlib.py`:
+
+- `CheckedLifter._fmt_mem_read()` emits `void_guest_load(address, width, instruction_pc)` for ordinary scalar memory reads.
+- `CheckedLifter._fmt_mem_write()` emits `void_guest_store(address, value, width, instruction_pc)` for 1/2/4/8-byte scalar writes. Unsupported store widths emit a lift trap instead of silently falling back to a 32-bit store.
+- The project's custom computed-RET stack read and its sequential REP-MOVS override are separately routed through the checked helpers because they bypass the vendor generic operand formatter.
+- The runtime helpers fail closed via `void_fatal` and report access direction, lifted PC, guest VA, and width. They do not emulate Win32 SEH or resume execution.
+
+**Known remaining direct-access bypasses:** vendor PUSH/POP stack macros (`PUSH32`, `POP32_VAL`, `PUSH16`, `POP16_VAL`), indirect call/jump emitters that spell `MEM32` directly, vendor REP MOVS/STOS/LODS/CMPS/SCAS paths, SSE lane and 128-bit helpers, x87 raw float/double and 80-bit accesses, and project SSE-extension raw `memcpy/memset(ADDR(...))`. These are not covered by this prototype. In particular, generic POP-to-memory needs a dedicated lowering because the checked read formatter returns an rvalue and cannot serve as the vendor POP macro's destination lvalue.
+
+No source-generation run, compiler build, unit test, link test, or iPhone runtime test has been executed. Treat this as a narrow integration prototype only; mixed checked and unchecked access remains unsafe for claiming 16 KiB-page correctness.
