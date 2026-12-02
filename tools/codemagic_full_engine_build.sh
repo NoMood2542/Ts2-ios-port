@@ -69,6 +69,17 @@ unzip -p build/upstream-runtime/runtime.zip overlay/EP9/TSBin/ijl15.dll > upstre
 echo "$S2_EXE_SHA  upstream/original/Sims2EP9.exe" | shasum -a 256 -c -
 echo "$IJL15_SHA  upstream/original/ijl15.dll" | shasum -a 256 -c -
 cp upstream/port.example.json upstream/port.json
+
+echo "== Apply checked guest-memory and Darwin patches before code generation =="
+python3 -m py_compile tools/ios_patch_upstream.py
+python tools/ios_patch_upstream.py upstream
+python3 -m py_compile \
+  upstream/tools/liftlib.py \
+  upstream/reference/pcrecomp/tools/lift/lift32.py \
+  upstream/reference/pcrecomp/tools/lift/lift32_sse.py \
+  upstream/tools/sse_ext.py
+
+echo "== Generate checked Sims 2 guest C source from pinned game runtime =="
 python upstream/tools/lift_sims2.py --jobs 4
 python tools/ios_prepare_generated_bundle.py --upstream upstream --output "build/$PRIVATE_BUNDLE"
 test -s "build/$PRIVATE_BUNDLE"
@@ -106,10 +117,7 @@ if [ ! -s "$MOLTENVK_STATIC" ] || [ ! -f build/moltenvk-pinned-commit.txt ] || [
 fi
 test -s "$MOLTENVK_STATIC"
 
-echo "== Validate and apply pinned Darwin, renderer and audio patches =="
-python3 -m py_compile tools/ios_patch_upstream.py
-python tools/ios_patch_upstream.py upstream
-python3 -m py_compile upstream/tools/liftlib.py upstream/reference/pcrecomp/tools/lift/lift32.py upstream/reference/pcrecomp/tools/lift/lift32_sse.py upstream/tools/sse_ext.py
+echo "== Apply remaining iOS host, renderer and audio patches =="
 python tools/ios_patch_main.py
 python tools/ios_patch_renderer.py
 python tools/ios_patch_audio.py
