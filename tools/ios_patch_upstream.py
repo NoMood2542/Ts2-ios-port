@@ -1005,8 +1005,8 @@ string_lift_replacement = """    def _lift_checked_string(self, instruction, mne
                         "lodsb": 0xAC, "lodsw": 0xAD, "lodsd": 0xAD}[base]
             if opcode != expected:
                 return None
-            if any(p in (0x67, 0x64, 0x65) for p in prefixes):
-                return [f'void_lift_trap(0x{pc:08X}u, "unsupported string address/segment override");']
+            if any(p in (0x26, 0x2E, 0x36, 0x3E, 0x64, 0x65, 0x67, 0xF0) for p in prefixes):
+                return [f'void_lift_trap(0x{pc:08X}u, "unsupported string segment/address/lock prefix");']
             width = {"b": 1, "w": 2, "d": 4}[base[-1]]
             rep = any(p in (0xF2, 0xF3) for p in prefixes)
             if base.startswith("movs"):
@@ -1030,8 +1030,8 @@ string_lift_replacement = """    def _lift_checked_string(self, instruction, mne
 
         cmp_base = Lifter._string_cmp_base(instruction, mnemonic)
         if cmp_base:
-            if any(p in (0x67, 0x64, 0x65) for p in prefixes):
-                return [f'void_lift_trap(0x{pc:08X}u, "unsupported string compare address/segment override");']
+            if any(p in (0x26, 0x2E, 0x36, 0x3E, 0x64, 0x65, 0x67, 0xF0) for p in prefixes):
+                return [f'void_lift_trap(0x{pc:08X}u, "unsupported string compare segment/address/lock prefix");']
             width = {"b": 1, "w": 2, "d": 4}[cmp_base[-1]]
             is_cmps = cmp_base.startswith("cmps")
             rep_equal = 0xF3 in prefixes or (len(mnemonic.split()) > 1 and mnemonic.split()[0] in ("rep", "repe", "repz"))
