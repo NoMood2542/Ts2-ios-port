@@ -2,11 +2,25 @@
 
 ## Target
 
-- Private working repository: `NoMood2542/Ts2-ios-port`
+- Public working repository: `NoMood2542/Ts2-ios-port`
 - Upstream: `phys-winner/pc_decomp_ts2`
 - Pinned upstream ref: `0.4-dev`
 - Pinned upstream commit: `3bebe11e1067af564a3e43e3b943a6a8ed82413b`
 - Intended deliverable: unsigned iOS ARM64 IPA, minimum iOS 16.
+
+## Latest verified update — 2 December 2026
+
+- Repository visibility: **public** (verified via GitHub API). Main branch remains at `e8c6e7572b10f992973c571e2f5ded892165c667`; no experimental code has been merged.
+- Isolated branch `experiment/guest-memory-accessors` reached commit `b5255cf69fcdc26f1ad86226cd1d470ce0f8e1b2` and passed:
+  - [Guest memory accessor experiment](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46790923832)
+  - [Guest memory lifter audit](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46790923799)
+- The experiment's native macOS 15 runtime test measured 16,384-byte host pages and passed checked 4 KiB guest-page cross-boundary permission tests, denied-write atomicity, SIMD-sized and x87-sized accesses, bulk copy/fill, bit operations, and concurrent protect/access serialization.
+- The same experiment passed the actual pinned pcrecomp Lifter, SSE extension and production liftlib adapter integration tests, plus iOS ARM64 syntax compilation of the checked runtime and representative emitted access expressions.
+- Scope: this is still isolated experimental code, not merged into main. The native test uses a macOS-accepted guest-base override; production guest-window reservation at the intended address remains unresolved. Full game-corpus regeneration/scanning, performance benchmarking, full engine build/link, Metal/MoltenVK WSI, UIKit/audio/input integration, IPA packaging, device installation and gameplay remain unverified.
+- Repository inspection confirms there is currently no `.xcodeproj`, `.xcworkspace`, iOS app `Info.plist`, UIKit app entry point or Metal/MoltenVK integration. Existing `codemagic.yaml` runs a source audit only; it does not produce an IPA.
+- Detailed experimental evidence and next gates: [RUN_2026-12-02.md](https://github.com/NoMood2542/Ts2-ios-port/blob/experiment/guest-memory-accessors/ios/experiments/guest-memory-accessors/RUN_2026-12-02.md).
+
+**Current truthful status:** checked-memory/lifter prototype gates are passing on the experiment branch. The complete Sims 2 iOS port is not yet built or playable.
 
 ## Run #12 — 1 December 2026
 
