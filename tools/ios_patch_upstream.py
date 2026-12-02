@@ -841,8 +841,8 @@ changes.append("Route bit-test, patch-site, RET, XLAT and far-pointer memory acc
 
 
 x87_extra = [
-    ('f"{{ int64_t _q = fp_st0_to_i64(_st[0], g_st_i64[0], _fpu_cw);{pop} MEM64({addr}) = (uint64_t)_q; }} {comment}"',
-     'f"{{ int64_t _q = fp_st0_to_i64(_st[0], g_st_i64[0], _fpu_cw);{pop} void_guest_store({addr}, (uint64_t)_q, 8u, 0x{insn.address:08X}u); }} {comment}"'),
+    ('f"MEM64({addr}) = (uint64_t)_q; }} {comment}"',
+     'f"void_guest_store({addr}, (uint64_t)_q, 8u, 0x{insn.address:08X}u); }} {comment}"'),
     ('f"(double)(int16_t)MEM16({addr})"',
      'f"(double)(int16_t)void_guest_load({addr}, 2u, 0x{insn.address:08X}u)"'),
     ('f"(double)(int32_t)MEM32({addr})"',
