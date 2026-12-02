@@ -91,6 +91,7 @@ def main() -> int:
             "host_objects": len(host),
             "renderer_archives": 1,
             "mojoshader_archives": 1,
+            "glslang_archives": 1,
         },
         "component_symbol_counts": {
             label: {
