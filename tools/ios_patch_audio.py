@@ -111,14 +111,16 @@ void void_ios_audio_render(int16_t *out, uint32_t frames)
         state_marker + "#if defined(VOID_IOS_APP)\nstatic int64_t ios_audio_retry_at;\n#endif\n",
         "add iOS audio restart backoff")
 
-    service_marker = """#else
-    (void)now;
-    return 0;
-#endif
-}
-
-static void summary(int64_t now)"""
-    service_replacement = """#elif defined(VOID_IOS_APP)
+    service_start = "static int audio_service(int64_t now)"
+    service_end = "static void summary(int64_t now)"
+    if source.count(service_start) != 1 or source.count(service_end) != 1:
+        raise SystemExit("audio.c: pinned audio_service boundaries changed")
+    start = source.index(service_start)
+    end = source.index(service_end, start)
+    original_service = source[start:end]
+    ios_service = """#if defined(VOID_IOS_APP)
+static int audio_service(int64_t now)
+{
     extern int void_ios_audio_is_running(void);
     extern int void_ios_audio_take_reopen_request(void);
     extern int void_ios_audio_start(uint32_t sample_rate);
@@ -141,6 +143,8 @@ static void summary(int64_t now)"""
         age_tail = atomic_load(&age_head);
         atomic_store(&device_queue, 0);
         null_anchor = 0;
+        atomic_store(&primed, 0);
+        atomic_store(&grace_until, now + START_GRACE_NS);
         audio_log_message("[audio] iOS RemoteIO output started at %u Hz", out_rate);
         return 1;
     }
@@ -149,14 +153,10 @@ static void summary(int64_t now)"""
     audio_log_message("[audio] iOS RemoteIO start failed (%d); retrying in %lld ms",
         result, (long long)(RETRY_MAX_NS / 1000000));
     return 0;
-#else
-    (void)now;
-    return 0;
-#endif
 }
-
-/* The stream's life, run by the producer with the machine released. Returns"""
-    source = replace_once(source, service_marker, service_replacement, "add iOS RemoteIO stream lifecycle")
+#else
+""" + original_service + "#endif\n\n"
+    source = source[:start] + ios_service + source[end:]
 
     open_marker = """#else
     out_rate = rate;
@@ -193,10 +193,6 @@ static void summary(int64_t now)"""
 #endif
     atomic_store(&fifo_in, 0);"""
     source = replace_once(source, close_marker, close_replacement, "stop iOS RemoteIO when game audio closes")
-
-    source = replace_once(source, '        pthread_setname_np(pthread_self(), "snd producer");',
-        '#if defined(VOID_IOS_APP)\n        pthread_setname_np("snd producer");\n#else\n        pthread_setname_np(pthread_self(), "snd producer");\n#endif',
-        "use Darwin pthread naming ABI for the audio producer")
 
     path.write_text(source, encoding="utf-8", newline="\n")
     print("PASS: iOS RemoteIO, dispatch semaphore and app lifecycle audio adaptations")
