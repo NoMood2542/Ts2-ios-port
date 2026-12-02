@@ -16,7 +16,8 @@
 - The player import remains separate: the user selects a Legacy game-data folder or ZIP containing `Base`, `EP9` and TSData. The app does not ask the player to supply the EXE/DLL.
 - The audit compiles **47/47 selected host translation units** for iOS ARM64, including `memory.c`, `sims2_settings.c` and `sims2_touch.c`. Darwin platform probes, the Mach-O shim boundary check, renderer/glslang symbol audit and private source-bundle tool syntax check pass.
 - The macOS 15 audit runner reports a **16,384-byte host page size**, matching the 16 KiB page-size requirement relevant to iPhone 12. This confirms the runner environment and compile compatibility, not yet the exact production guest-window reservation on a device.
-- CI run #183 adds a runtime smoke test for reserving the 4 GiB guest window at the upstream 128 GiB base and exercising 16 KiB `mprotect`, `mincore` and `madvise`; its audit job is still queued at the time of this update.
+- CI run #183 **failed on the expected Darwin mmap-hint incompatibility**: a hint for guest base `0x2000000000` returned `0x7000000000`. The upstream code requires the exact base, so the old `mmap(hint)` reserve would fail on this runner.
+- The iOS patch now uses `mach_vm_allocate(..., VM_FLAGS_FIXED)` plus `mach_vm_protect(VM_PROT_NONE)` to reserve the exact 4 GiB range without replacing an existing mapping. The updated probe also tests `MAP_FIXED` subrange mapping and 16 KiB protection/advice operations. This Mach VM path is **not yet runtime-verified**; the Codemagic audit/full-build workflows now run the new probe.
 
 **Still not complete:** generated Sims2EP9 C corpus, full host + renderer + shader + game-corpus link, iOS audio backend, APK-derived touch/UI port, runtime extraction in an engine-linked app, installation on an iPhone, and actual gameplay. The current IPA is **not playable**; it is a launcher build with renderer dependencies linked, not the full game engine.
 
