@@ -622,9 +622,11 @@ static NSURL *S2ApplicationSupportDirectory(void)
 
 - (void)showRendererDiagnostics
 {
-    /* The launcher-only audit target does not link the game-engine archive. */
-    extern void void_log_flush(void) __attribute__((weak_import));
-    if (void_log_flush) void_log_flush();
+#if defined(S2_ENGINE_LINKED)
+    /* The full-engine target links core.c; launcher-only audits do not. */
+    extern void void_log_flush(void);
+    void_log_flush();
+#endif
 
     NSURL *dataRoot = [S2ApplicationSupportDirectory() URLByAppendingPathComponent:@"Data" isDirectory:YES];
     NSURL *logURL = [dataRoot URLByAppendingPathComponent:@"sims2.log"];
