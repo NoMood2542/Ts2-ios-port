@@ -13,12 +13,14 @@ MOLTENVK_STATIC="MoltenVK/Package/Release/MoltenVK/static/MoltenVK.xcframework/i
 GLSLANG_ROOT="build/ndk/sources/third_party/shaderc/third_party/glslang"
 
 cleanup() {
-  rm -f upstream/original/Sims2EP9.exe upstream/original/ijl15.dll 2>/dev/null || true
+  rm -f upstream/original/Sims2EP9.exe upstream/original/ijl15.dll \
+        upstream/generated/input/Sims2EP9.exe upstream/generated/input/ijl15.dll 2>/dev/null || true
+  rmdir upstream/generated/input 2>/dev/null || true
 }
 trap cleanup EXIT
 
 echo "== Toolchain and prerequisites =="
-brew install git-lfs cmake ninja xcodegen python@3.11
+brew install git-lfs cmake ninja xcodegen python@3.13
 git lfs version
 xcodebuild -version
 xcrun --sdk iphoneos --show-sdk-version
@@ -41,7 +43,7 @@ test "$(git -C upstream rev-parse HEAD)" = "$UPSTREAM_SHA"
 git -C upstream submodule update --init --recursive
 
 echo "== Prepare an isolated Python environment =="
-"$(brew --prefix python@3.11)/bin/python3.11" -m venv .venv
+"$(brew --prefix python@3.13)/bin/python3.13" -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install -r upstream/requirements.txt
@@ -83,6 +85,16 @@ echo "== Generate checked Sims 2 guest C source from pinned game runtime =="
 python upstream/tools/lift_sims2.py --jobs 4
 python tools/ios_prepare_generated_bundle.py --upstream upstream --output "build/$PRIVATE_BUNDLE"
 test -s "build/$PRIVATE_BUNDLE"
+# The lifter stages copies under generated/input as well as original/. Neither
+# loose PE input is needed after the source bundle has been verified.
+rm -f upstream/original/Sims2EP9.exe upstream/original/ijl15.dll \
+      upstream/generated/input/Sims2EP9.exe upstream/generated/input/ijl15.dll
+rmdir upstream/generated/input 2>/dev/null || true
+if find upstream -type f \
+    \( -name Sims2EP9.exe -o -name ijl15.dll \) -print -quit | grep -q .; then
+  echo "ERROR: loose original PE inputs remain in the upstream workspace" >&2
+  exit 1
+fi
 python - <<'PY'
 import hashlib, json
 from pathlib import Path
@@ -92,12 +104,12 @@ report = {
     "bundle_sha256": hashlib.sha256(p.read_bytes()).hexdigest(),
     "upstream_commit": "3bebe11e1067af564a3e43e3b943a6a8ed82413b",
     "contains_original_game_binaries": False,
+    "loose_original_pe_inputs_removed": True,
     "storage": "ephemeral Codemagic build workspace; not uploaded to public artifacts",
 }
 Path("ios-private-source-report.json").write_text(json.dumps(report, indent=2) + "\n")
 print(json.dumps(report, indent=2))
 PY
-rm -f upstream/original/Sims2EP9.exe upstream/original/ijl15.dll
 
 echo "== Build pinned MoltenVK static iOS package =="
 if [ ! -s "$MOLTENVK_STATIC" ] || [ ! -f build/moltenvk-pinned-commit.txt ] || [ "$(cat build/moltenvk-pinned-commit.txt 2>/dev/null || true)" != "$MOLTENVK_SHA" ]; then
