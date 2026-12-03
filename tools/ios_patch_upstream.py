@@ -1244,6 +1244,14 @@ build_android = build_android.replace(
     '        return text  # Optional fast path: preserve the original lifted loop when layout differs.',
     1,
 )
+pie_menu_guard = '        raise ValueError(f"{name}: expected two pie-menu map value loads")'
+if build_android.count(pie_menu_guard) != 1:
+    raise SystemExit("build_android.py: expected exactly one pie-menu layout guard")
+build_android = build_android.replace(
+    pie_menu_guard,
+    '        return text  # Optional null-site tweak: preserve original lifted code when its layout differs.',
+    1,
+)
 neighborhood_guard = '            raise ValueError("expected one absent neighborhood-flythrough default")'
 if build_android.count(neighborhood_guard) != 1:
     raise SystemExit("build_android.py: expected exactly one neighborhood-flythrough layout guard")
