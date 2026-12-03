@@ -126,25 +126,29 @@ static float S2GamepadAxis(float value)
     GCExtendedGamepad *pad=controller.extendedGamepad;
     if(pad){
         pad.leftThumbstick.valueChangedHandler=^(GCControllerDirectionPad *stick,float x,float y){
+            (void)stick;
             __strong typeof(weakSelf) self=weakSelf;if(!self||!self.running)return;
             self.leftX=S2GamepadAxis(x);self.leftY=S2GamepadAxis(y);[self wakeDisplayLink];
         };
         pad.rightThumbstick.valueChangedHandler=^(GCControllerDirectionPad *stick,float x,float y){
+            (void)stick;
             __strong typeof(weakSelf) self=weakSelf;if(!self||!self.running)return;
             self.rightX=S2GamepadAxis(x);self.rightY=S2GamepadAxis(y);[self wakeDisplayLink];
         };
         pad.leftTrigger.valueChangedHandler=^(GCControllerButtonInput *button,float value,BOOL pressed){
+            (void)button;(void)pressed;
             __strong typeof(weakSelf) self=weakSelf;if(!self||!self.running)return;
             self.leftTrigger=fmaxf(0.0f,fminf(1.0f,value));[self wakeDisplayLink];
         };
         pad.rightTrigger.valueChangedHandler=^(GCControllerButtonInput *button,float value,BOOL pressed){
+            (void)button;(void)pressed;
             __strong typeof(weakSelf) self=weakSelf;if(!self||!self.running)return;
             self.rightTrigger=fmaxf(0.0f,fminf(1.0f,value));[self wakeDisplayLink];
         };
-        pad.leftShoulder.pressedChangedHandler=^(GCControllerButtonInput *b,float v,BOOL down){__strong typeof(weakSelf) self=weakSelf;if(self){self.leftShoulder=down;[self wakeDisplayLink];}};
-        pad.rightShoulder.pressedChangedHandler=^(GCControllerButtonInput *b,float v,BOOL down){__strong typeof(weakSelf) self=weakSelf;if(self){self.rightShoulder=down;[self wakeDisplayLink];}};
-        pad.leftThumbstickButton.pressedChangedHandler=^(GCControllerButtonInput *b,float v,BOOL down){__strong typeof(weakSelf) self=weakSelf;if(self){self.slow=down;[self wakeDisplayLink];}};
-        pad.rightThumbstickButton.pressedChangedHandler=^(GCControllerButtonInput *b,float v,BOOL down){__strong typeof(weakSelf) self=weakSelf;if(self){self.tilt=down;[self wakeDisplayLink];}};
+        pad.leftShoulder.pressedChangedHandler=^(GCControllerButtonInput *b,float v,BOOL down){(void)b;(void)v;__strong typeof(weakSelf) self=weakSelf;if(self){self.leftShoulder=down;[self wakeDisplayLink];}};
+        pad.rightShoulder.pressedChangedHandler=^(GCControllerButtonInput *b,float v,BOOL down){(void)b;(void)v;__strong typeof(weakSelf) self=weakSelf;if(self){self.rightShoulder=down;[self wakeDisplayLink];}};
+        pad.leftThumbstickButton.pressedChangedHandler=^(GCControllerButtonInput *b,float v,BOOL down){(void)b;(void)v;__strong typeof(weakSelf) self=weakSelf;if(self){self.slow=down;[self wakeDisplayLink];}};
+        pad.rightThumbstickButton.pressedChangedHandler=^(GCControllerButtonInput *b,float v,BOOL down){(void)b;(void)v;__strong typeof(weakSelf) self=weakSelf;if(self){self.tilt=down;[self wakeDisplayLink];}};
         [self bindButton:pad.buttonA key:0 rightMouse:NO];
         [self bindButton:pad.buttonX key:0 rightMouse:YES];
         [self bindButton:pad.buttonB key:0x1B rightMouse:NO];
@@ -166,6 +170,7 @@ static float S2GamepadAxis(float value)
 {
     __weak typeof(self) weakSelf=self;
     button.pressedChangedHandler=^(GCControllerButtonInput *input,float value,BOOL pressed){
+        (void)input;(void)value;
         __strong typeof(weakSelf) self=weakSelf;
         if(!self||!self.running||!pressed)return;
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -186,6 +191,7 @@ static float S2GamepadAxis(float value)
 {
     __weak typeof(self) weakSelf=self;
     dpad.valueChangedHandler=^(GCControllerDirectionPad *pad,float x,float y){
+        (void)pad;
         __strong typeof(weakSelf) self=weakSelf;if(!self||!self.running)return;
         int hx=(int)lrintf(x),hy=(int)lrintf(y);
         if(hx!=self.hatX&&hx!=0)[self scroll:-hx];
@@ -220,6 +226,7 @@ static float S2GamepadAxis(float value)
 }
 - (void)wakeDisplayLink
 {
+    if(!NSThread.isMainThread){dispatch_async(dispatch_get_main_queue(),^{[self wakeDisplayLink];});return;}
     if(!self.running||self.suspended)return;
     if(!self.displayLink){
         self.lastTimestamp=CACurrentMediaTime();
