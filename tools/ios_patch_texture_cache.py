@@ -95,6 +95,41 @@ def main() -> None:
         if (h.signature == current_signature) {""",
         "validate warm cache against every game package")
 
+converter = replace_once(converter,
+        """    const std::string &game = source.game;
+    begin(S2TEXCONV_SCANNING);
+    cancelled = false;
+    *out = s2texconv_status{};
+    PackageIndex p;
+    std::string why;
+    const char *probe = texture_probe(source);
+    if (!read_index(source, join(game, probe), p, why))
+        return fail("Cannot read %s: %s", probe, why.c_str());
+    for (const Entry &e : p.textures) out->textures += e.type == TYPE_TXTR;
+    out->bytes = p.bytes;
+    s2tc_header h;""",
+        """    /* iOS needs cache validity, not the launcher's texture-count statistics.
+       Avoid parsing the large probe-package index during cache checks. */
+    begin(S2TEXCONV_SCANNING);
+    cancelled = false;
+    *out = s2texconv_status{};
+    s2tc_header h;""",
+        "skip the unnecessary probe package index parse during iOS cache validation")
+
+    converter = replace_once(converter,
+        """/* shortcut: sample this texture bank for availability and freshness; conversion alone scans all packages. */
+const char *probe_package = "Base/TSData/Res/Sims3D/Objects06.package";
+
+const char *texture_probe(const Source &source)
+{
+    PackageFile legacy(source, join(source.game, probe_package));
+    return legacy.valid ? probe_package : "TSData/Res/3D/Objects06.package";
+}
+
+""",
+        "",
+        "remove the iOS-only probe package index helper")
+
     header = header_path.read_text(encoding="utf-8")
     header = replace_once(header, "#define S2TC_VERSION 1u", "#define S2TC_VERSION 2u",
                           "invalidate caches made with a single-package signature")
@@ -111,7 +146,7 @@ def main() -> None:
     converter_path.write_text(converter, encoding="utf-8", newline="\n")
     header_path.write_text(header, encoding="utf-8", newline="\n")
     api_path.write_text(api, encoding="utf-8", newline="\n")
-    print("PASS: S2TC v2 fingerprints every game package; validation reuses the package inventory")
+    print("PASS: S2TC v2 fingerprints every game package; cache checks skip probe-index parsing")
 
 
 if __name__ == "__main__":

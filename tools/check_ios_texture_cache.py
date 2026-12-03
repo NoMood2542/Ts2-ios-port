@@ -48,6 +48,13 @@ require("#define S2TC_VERSION 2u" in upstream_s2tc,
         "legacy single-package S2TC cache version is not invalidated")
 require("packages_signature(const Source &source, const std::vector<std::string> &files)" in upstream_converter,
         "cache fingerprint is not calculated from the full package inventory")
+scan_start = upstream_converter.index("int scan(const Source &source")
+scan_end = upstream_converter.index("int remove_conversion(", scan_start)
+scan_body = upstream_converter[scan_start:scan_end]
+require("game_packages(source)" in scan_body and "packages_signature(source, files)" in scan_body,
+        "warm cache scan does not validate the full package set")
+require("read_index(" not in scan_body and "texture_probe(source)" not in upstream_converter,
+        "cache validation still parses the large probe package index unnecessarily")
 require(upstream_converter.count("packages_signature(source, files)") >= 2,
         "conversion and warm-cache validation do not share the package inventory")
 require("st_mtimespec" in upstream_converter and "st_mtim" in upstream_converter,
