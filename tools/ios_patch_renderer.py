@@ -217,6 +217,26 @@ def main():
     }
     if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) V.sc_dirty = 1;""",
         "log confirmed first Vulkan present")
+    vulkan = replace_once(vulkan,
+        """    VkResult r = vkCreateGraphicsPipelines(V.dev, V.pcache, 1, &ci, NULL, &pipe);
+    d3d_rt_wait_end();
+    if (r != VK_SUCCESS) LOGVK("vkCreateGraphicsPipelines failed: %d (vs %s ps %s)", (int)r,
+        vs->lib ? vs->lib->name : "ff", ps->lib ? ps->lib->name : "ff");""",
+        """    VkResult r = vkCreateGraphicsPipelines(V.dev, V.pcache, 1, &ci, NULL, &pipe);
+    if (r == VK_ERROR_INITIALIZATION_FAILED && V.pcache) {
+        VkPipeline uncached = VK_NULL_HANDLE;
+        VkResult retry = vkCreateGraphicsPipelines(V.dev, VK_NULL_HANDLE, 1, &ci, NULL, &uncached);
+        LOGVK("pipeline cache bypass retry: cached=%d uncached=%d", (int)r, (int)retry);
+        if (retry == VK_SUCCESS) { pipe = uncached; r = retry; }
+        else if (uncached) vkDestroyPipeline(V.dev, uncached, NULL);
+    }
+    d3d_rt_wait_end();
+    if (r != VK_SUCCESS) LOGVK("vkCreateGraphicsPipelines failed: %d (vs %s ps %s; rp=%p color=%u depth=%u samples=%u mrt=%u topology=%u attrs=%u bindings=%08x instanced=%08x colorOn=%u depthOn=%u z=%u/%u stencil=%u blend=%u cull=%u bias=%u)",
+        (int)r, vs->lib ? vs->lib->name : "ff", ps->lib ? ps->lib->name : "ff",
+        (void *)(uintptr_t)ci.renderPass, k->cfmt, k->dfmt, k->samples, k->xcount,
+        k->topology, k->nattr, k->bindings, k->instanced, k->has_color, k->has_depth,
+        k->ztest, k->zwrite, k->stencil, k->blend, k->cull, k->bias);""",
+        "retry failed pipelines without the persisted cache and log the complete D3D9/Vulkan pipeline key")
     vulkan_path.write_text(vulkan, encoding="utf-8")
 
     driver = driver_path.read_text(encoding="utf-8")
