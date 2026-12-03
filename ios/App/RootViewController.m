@@ -551,6 +551,17 @@ static NSURL *S2ApplicationSupportDirectory(void)
             return;
         }
 
+        /* Match the Android launcher's one-time texture-card conversion.
+           ETC2 is native on the A14 GPU and avoids repeated DXT -> RGBA8 CPU decode. */
+        dispatch_sync(dispatch_get_main_queue(), ^{
+            self.statusLabel.text = @"Checking compressed textures…";
+        });
+        extern int s2r_ios_prepare_texture_cache(const char *game_dir, int threads);
+        int textureCacheResult = s2r_ios_prepare_texture_cache(game.UTF8String, 2);
+        if (textureCacheResult < 0) {
+            NSLog(@"[Sims2] texture cache unavailable; renderer will use its RGBA8 fallback");
+        }
+
         dispatch_sync(dispatch_get_main_queue(), ^{
             [self.importSpinner stopAnimating];
             self.panelView.hidden = YES;
