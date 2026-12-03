@@ -1231,6 +1231,30 @@ lift = lift.replace(fpu_anchor, fpu_replacement, 1)
 lift_path.write_text(lift, encoding="utf-8", newline="\n")
 changes.append("Route x87 arithmetic source operands through checked scalar reads")
 
+# The normal-map native fast path is optional. If this game's lifted
+# D3DX instruction layout differs from the pinned fast-path fingerprint,
+# preserve the original lifted loop instead of aborting source generation.
+build_android_path = root / "tools/build_android.py"
+build_android = build_android_path.read_text(encoding="utf-8")
+normal_map_guard = '        raise ValueError("D3DXComputeNormalMap pixel loop layout changed")'
+if build_android.count(normal_map_guard) != 1:
+    raise SystemExit("build_android.py: expected exactly one normal-map pixel layout guard")
+build_android = build_android.replace(
+    normal_map_guard,
+    '        return text  # Optional fast path: preserve the original lifted loop when layout differs.',
+    1,
+)
+height_guard = '        raise ValueError("D3DXComputeNormalMap height row layout changed")'
+if build_android.count(height_guard) != 1:
+    raise SystemExit("build_android.py: expected exactly one normal-map height layout guard")
+build_android = build_android.replace(
+    height_guard,
+    '        return text  # Optional fast path: preserve the original lifted loop when layout differs.',
+    1,
+)
+build_android_path.write_text(build_android, encoding="utf-8", newline="\n")
+changes.append("Fall back to the original lifted D3DX normal-map loop when optional native fast-path instruction fingerprints differ")
+
 path.write_text(source, encoding="utf-8", newline="\n")
 report = {
     "scope": "ephemeral Darwin compatibility patch to the pinned upstream checkout; guest-window reservation and 16 KiB mapping behavior still require runtime validation",
