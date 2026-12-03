@@ -1302,6 +1302,24 @@ build_android = build_android.replace(
     '        return text  # Optional fast path: preserve the original lifted loop when layout differs.',
     1,
 )
+dot_crlf_anchor = '    crlf = b"\\r\\n" in text'
+if build_android.count(dot_crlf_anchor) != 1:
+    raise SystemExit("build_android.py: expected exactly one inline_dot newline probe")
+build_android = build_android.replace(
+    dot_crlf_anchor,
+    '    original_text = text\\n' + dot_crlf_anchor,
+    1,
+)
+dot_hash_guard = '        raise ValueError("changed original dot leaf")'
+if build_android.count(dot_hash_guard) != 1:
+    raise SystemExit("build_android.py: expected exactly one dot-leaf fingerprint guard")
+build_android = build_android.replace(
+    dot_hash_guard,
+    '        return original_text  # Optional PGO inline optimization: preserve original calls on fingerprint mismatch.',
+    1,
+)
+changes.append("Fall back to original dot helper calls when the optional PGO inline leaf fingerprint differs")
+
 build_android_path.write_text(build_android, encoding="utf-8", newline="\n")
 changes.append("Fall back to the original lifted D3DX normal-map loop when optional native fast-path instruction fingerprints differ")
 
