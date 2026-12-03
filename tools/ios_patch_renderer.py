@@ -838,8 +838,7 @@ extern void s2texconv_decode_dxt(int, const uint8_t *, uint32_t, uint32_t, uint8
             "UIKit lifecycle and renderer-thread synchronization validation on a physical device",
             "VK_KHR_portability_subset capability/property and feature behavior validation on iOS hardware",
             "shared D3D9 frontend and shader library full source link",
-            "iPhone 12 GPU texture upload correctness/performance and visual DXT sample comparison",
-            "Apple-native S2TC converter/cache generation (optional optimization; not required for rendering)",
+            "iPhone 12 GPU texture upload correctness/performance and visual ETC2 sample comparison",
         ],
     }, indent=2) + "\n")
 
