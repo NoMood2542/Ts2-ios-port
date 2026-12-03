@@ -145,12 +145,16 @@ def main() -> int:
         "reference/astcenc/Source", "reference/etcpak",
         "generated/sims2-x86", "generated/ijl15-x86",
     ]
+    opt_level = os.environ.get("S2_IOS_OPT_LEVEL", "-O2")
+    if opt_level not in ("-O2", "-O3"):
+        raise SystemExit("S2_IOS_OPT_LEVEL must be -O2 or -O3")
+
     base = [
         "xcrun", "--sdk", "iphoneos", "clang",
         "-target", "arm64-apple-ios16.0", "-isysroot", sdk,
         "-ffixed-x18", "-DVOID_IOS_APP=1", "-DVOID_GUEST_SEGMENTED=0",
         "-DRECOMP_GENERATED_CODE=1", "-DRECOMP_LOCAL_REGS=1",
-        "-std=gnu11", "-O2", "-w", "-fPIC", "-fvisibility=hidden",
+        "-std=gnu11", opt_level, "-w", "-fPIC", "-fvisibility=hidden",
         "-fno-strict-aliasing", "-fwrapv", "-ffp-contract=off",
         "-fno-math-errno", "-ffunction-sections", "-fdata-sections",
     ]
@@ -307,6 +311,7 @@ def main() -> int:
         raise SystemExit(f"required static dependency symbol check failed: {external_checks}")
 
     report = {
+        "generated_engine_optimization_level": opt_level,
         "target": "arm64-apple-ios16.0",
         "scope": "generated Sims2/ijl15 source compilation and static aggregation with 47 host objects and the native renderer/MojoShader objects; not yet a final UIKit executable link",
         "upstream_commit": PINNED_UPSTREAM,
