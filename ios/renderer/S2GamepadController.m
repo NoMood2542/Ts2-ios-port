@@ -146,8 +146,8 @@ static float S2GamepadAxis(float value)
             __strong typeof(weakSelf) self=weakSelf;if(!self||!self.running)return;
             self.rightTrigger=fmaxf(0.0f,fminf(1.0f,value));[self wakeDisplayLink];
         };
-        pad.leftShoulder.pressedChangedHandler=^(GCControllerButtonInput *b,float v,BOOL down){(void)b;(void)v;__strong typeof(weakSelf) self=weakSelf;if(self){self.leftShoulder=down;[self wakeDisplayLink];}};
-        pad.rightShoulder.pressedChangedHandler=^(GCControllerButtonInput *b,float v,BOOL down){(void)b;(void)v;__strong typeof(weakSelf) self=weakSelf;if(self){self.rightShoulder=down;[self wakeDisplayLink];}};
+        pad.leftShoulder.pressedChangedHandler=^(GCControllerButtonInput *b,float v,BOOL down){(void)b;(void)v;__strong typeof(weakSelf) self=weakSelf;if(self)[self shoulderChanged:down direction:-1];};
+        pad.rightShoulder.pressedChangedHandler=^(GCControllerButtonInput *b,float v,BOOL down){(void)b;(void)v;__strong typeof(weakSelf) self=weakSelf;if(self)[self shoulderChanged:down direction:1];};
         pad.leftThumbstickButton.pressedChangedHandler=^(GCControllerButtonInput *b,float v,BOOL down){(void)b;(void)v;__strong typeof(weakSelf) self=weakSelf;if(self){self.slow=down;[self wakeDisplayLink];}};
         pad.rightThumbstickButton.pressedChangedHandler=^(GCControllerButtonInput *b,float v,BOOL down){(void)b;(void)v;__strong typeof(weakSelf) self=weakSelf;if(self){self.tilt=down;[self wakeDisplayLink];}};
         [self bindButton:pad.buttonA key:0 rightMouse:NO];
@@ -167,6 +167,25 @@ static float S2GamepadAxis(float value)
         (void)paused;
         __strong typeof(weakSelf) self=weakSelf;if(self&&self.running)[self sendKey:0x1B];
     };
+}
+- (void)shoulderChanged:(BOOL)pressed direction:(int)direction
+{
+    if(direction<0)self.leftShoulder=pressed;else self.rightShoulder=pressed;
+    if(pressed){
+        unsigned context=s2i_touch_context();
+        uint64_t tool=s2i_touch_tool_token();
+        if((context==256u||context==512u)&&tool==2u){
+            UIView *view=self.overlay;
+            if(view.bounds.size.width>0&&view.bounds.size.height>0){
+                (void)s2i_touch_rotate_object(self.pointerX,self.pointerY,
+                    (float)view.bounds.size.width,(float)view.bounds.size.height,
+                    tool,context,s2i_touch_game_size(),s2i_touch_layout_epoch(),direction);
+            }
+            if(direction<0)self.leftShoulder=NO;else self.rightShoulder=NO;
+            return;
+        }
+    }
+    [self wakeDisplayLink];
 }
 - (void)bindButton:(GCControllerButtonInput *)button key:(uint32_t)key rightMouse:(BOOL)rightMouse
 {
