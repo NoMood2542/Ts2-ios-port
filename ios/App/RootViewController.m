@@ -529,6 +529,9 @@ static NSURL *S2ApplicationSupportDirectory(void)
     NSString *data = [[base URLByAppendingPathComponent:@"Data" isDirectory:YES] path];
     NSString *cache = [[base URLByAppendingPathComponent:@"Cache" isDirectory:YES] path];
     NSString *images = [[NSBundle mainBundle] resourcePath];
+    /* Capture MoltenVK's Metal shader/pipeline compiler diagnostics on iOS. */
+    setenv("MVK_CONFIG_LOG_LEVEL", "4", 1);
+    setenv("MVK_CONFIG_DEBUG", "1", 1);
     s2r_ios_renderer_init(cache.UTF8String);
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSError *runtimeError = nil;
