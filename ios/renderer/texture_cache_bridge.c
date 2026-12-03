@@ -14,6 +14,29 @@
  * Return: 0 = valid cache already present, 1 = converted now, -1 = unavailable.
  * A failure is non-fatal: the renderer retains its original RGBA8 fallback.
  */
+typedef struct {
+    int state;
+    int64_t done;
+    int64_t total;
+    int64_t bytes_done;
+    int64_t bytes_total;
+    int64_t levels;
+} s2r_ios_texture_progress;
+
+void s2r_ios_texture_cache_progress(s2r_ios_texture_progress *out)
+{
+    if (!out) return;
+    s2texconv_progress progress;
+    memset(&progress, 0, sizeof progress);
+    s2texconv_get_progress(&progress);
+    out->state = progress.state;
+    out->done = progress.done;
+    out->total = progress.total;
+    out->bytes_done = progress.bytes_done;
+    out->bytes_total = progress.bytes_total;
+    out->levels = progress.levels;
+}
+
 int s2r_ios_prepare_texture_cache(const char *game_dir, int threads)
 {
     if (!game_dir || !*game_dir) return -1;
