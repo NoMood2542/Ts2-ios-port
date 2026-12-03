@@ -1307,7 +1307,7 @@ if build_android.count(dot_crlf_anchor) != 1:
     raise SystemExit("build_android.py: expected exactly one inline_dot newline probe")
 build_android = build_android.replace(
     dot_crlf_anchor,
-    '    original_text = text\\n' + dot_crlf_anchor,
+    '    original_text = text\n' + dot_crlf_anchor,
     1,
 )
 dot_hash_guard = '        raise ValueError("changed original dot leaf")'
