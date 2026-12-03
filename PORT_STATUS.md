@@ -1,5 +1,40 @@
 # The Sims 2 iOS Port — Status
 
+## Current executive status — 3 December 2026
+
+This section supersedes older status snapshots below; dated entries are retained as engineering history.
+
+### Verified in GitHub Actions run #238
+- Renderer/Metal WSI object build: PASS.
+- Pinned glslang 11.11 iOS ARM64 build: PASS.
+- XcodeGen project generation and unsigned UIKit launcher build: PASS.
+- Darwin audit: selected host-object compilation, platform probes, combined symbol audit, 4 GiB guest-window reservation probe on a 16 KiB macOS runner: PASS.
+- The public artifact is **launcher-only**. The public workflow intentionally supplies an empty runtime ZIP placeholder; it is not a playable game package.
+- The optional private generated-source and final engine-link steps were skipped. Therefore no full game engine link or playable IPA has been verified.
+
+### Current implementation on `work/ios-renderer-link-audit`
+- Runtime game-data import: folder or ZIP, Legacy root discovery, case-insensitive path validation, staging/rollback, startup recovery and 512 MiB storage reserve.
+- APK-owned runtime overlay: separate hash-verified install path; the player does not import the EXE/DLL or upload the full game installation to CI.
+- UIKit gameplay input: native bridge, multi-touch overlay, world-target chooser, Build/Buy preview/place/rotate/height/fill controls, cheat catalog/console and GameController adapter are present in source.
+- Neighborhood backup baseline: staged inventory verification, previous generation and session-marker authority are present in source.
+- These features are source/build-pipeline work until the engine-linked app is compiled and tested on an iPhone.
+
+### Latest build-pipeline hardening
+- Commit `ac5426e` updates the private Codemagic build to Python 3.13 and removes loose `Sims2EP9.exe` / `ijl15.dll` copies from both `upstream/original` and `upstream/generated/input` after the verified generated-source bundle is created.
+- Commit `768546a` broadens the generated-C memory-access gate to catch `MEMF`, `MEMD`, `GPTR` and `MEMSET16/32` in addition to `MEM8/16/32/64` and `ADDR`. This closes a scanner blind spot found in the pinned `recomp_types.h`.
+- The private Codemagic workflow is configured to build the complete engine and unsigned IPA on pushes to this branch. A push was issued, but its Codemagic execution has not been independently confirmed from the available account/browser context.
+
+### Remaining blockers — do not claim playable
+1. **Full engine build:** run the private lifter, generated-C audit, ARM64 guest engine compile, static link and final app link. The source-only checked-memory patcher has not yet passed this end-to-end gate.
+2. **Guest-memory correctness:** checked accessors fail closed; Win32 SEH recovery and 4 KiB subpage behavior on a real 16 KiB iPhone remain unverified. The macOS reservation probe is not an iPhone test.
+3. **Lifecycle safety:** the app still lacks a verified guest-owner-thread pause/save/resume handshake for backgrounding and interruptions.
+4. **Input parity:** text-entry integration and some Android settings/tool overlays remain incomplete; the current gesture/control source has not been validated in live gameplay.
+5. **Device validation:** install the private unsigned IPA on iPhone 12, test first boot/import, renderer/audio, save/load, touch gestures, Build/Buy, cheats, app interruption, memory, frame pacing and thermal behavior.
+
+### Next action
+Start or inspect the Codemagic workflow **Sims 2 iOS — Full Engine and Unsigned IPA** for branch `work/ios-renderer-link-audit`. Fix the first real build failure; do not merge this branch to `main` or call the port complete until the engine-linked IPA and device launch are verified.
+
+
 ## Target
 
 - Public working repository: `NoMood2542/Ts2-ios-port`
