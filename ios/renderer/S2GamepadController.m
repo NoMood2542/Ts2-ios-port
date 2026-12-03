@@ -118,6 +118,7 @@ static float S2GamepadAxis(float value)
 - (void)attachController:(GCController *)controller
 {
     if(!self.running||self.suspended||!controller)return;
+    if(!controller.extendedGamepad&&!controller.microGamepad)return;
     self.controller=controller;
     self.pointerX=0.5f;self.pointerY=0.5f;
     self.pointerView.normalizedPoint=CGPointMake(self.pointerX,self.pointerY);
@@ -163,6 +164,7 @@ static float S2GamepadAxis(float value)
         [self bindDPad:micro.dpad];
     }
     controller.controllerPausedHandler=^(GCController *paused){
+        (void)paused;
         __strong typeof(weakSelf) self=weakSelf;if(self&&self.running)[self sendKey:0x1B];
     };
 }
