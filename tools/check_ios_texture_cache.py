@@ -24,6 +24,7 @@ require('"ios/renderer/texture_cache_bridge.c"' in renderer, "iOS cache bridge i
 require("-DS2TC_NO_ASTC=1" in renderer and "-std=c++17" in renderer, "ETC2-only C++ converter flags missing")
 
 require("s2texconv_scan(game_dir" in bridge, "cache scan is not performed")
+require("s2texconv_get_progress" in bridge and "s2r_ios_texture_cache_progress" in bridge, "converter progress is not exposed to iOS")
 require("s2texconv_convert_sources" in bridge, "cache conversion is not performed")
 require("S2TC_FORMAT_ETC2" in bridge and "S2TC_SOURCES_ALL" in bridge, "ETC2/all-DXT conversion policy missing")
 require("threads > 2" in bridge, "converter worker count is not capped for iPhone memory/thermal budget")
@@ -40,6 +41,7 @@ prepare_at = controller.find("s2r_ios_prepare_texture_cache(game.UTF8String, 2)"
 launch_at = controller.find("void_game_main(game.UTF8String")
 require(prepare_at >= 0 and launch_at > prepare_at, "texture cache is not prepared before game startup")
 require("first launch only" in controller, "first-run texture preparation is not communicated to the user")
+require("Preparing textures · %d%% · %lld mip levels" in controller and "dispatch_source_set_event_handler" in controller, "first-run conversion progress is not shown in the launcher")
 
 require("TASK_VM_INFO" in upstream_patch and "phys_footprint" in upstream_patch,
         "Darwin physical-footprint telemetry patch is missing")
