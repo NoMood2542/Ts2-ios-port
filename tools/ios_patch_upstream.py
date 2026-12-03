@@ -1358,6 +1358,97 @@ build_android = build_android.replace(
 )
 changes.append("Fall back to original dot helper calls when the optional PGO inline leaf fingerprint differs")
 
+
+# Some upstream post-lifter optimizations synthesize guest accesses after the
+# CheckedLifter has already run. Route those reads through the same checked VM
+# helpers; the prefetch itself remains a non-faulting hint.
+prefetch_impl_anchor = """void void_guest_store(uint32_t address, uint64_t value, uint32_t width, uint32_t pc)
+{
+    if ((width != 1 && width != 2 && width != 4 && width != 8) ||
+        !void_vm_write_checked(address, &value, width))
+        void_guest_memory_fault(pc, address, width, 1);
+}"""
+prefetch_impl_replacement = prefetch_impl_anchor + """
+
+void void_guest_prefetch(uint32_t address, uint32_t pc)
+{
+    (void)pc;
+    pthread_mutex_lock(&vm_lock);
+    if (range_access(address, 1, 0))
+        __builtin_prefetch(GPTR(address), 0, 3);
+    pthread_mutex_unlock(&vm_lock);
+}"""
+if source.count(prefetch_impl_anchor) != 1:
+    raise SystemExit("memory.c: guest prefetch implementation anchor changed")
+source = source.replace(prefetch_impl_anchor, prefetch_impl_replacement, 1)
+
+prefetch_host_anchor = """void void_guest_store(uint32_t address, uint64_t value, uint32_t width, uint32_t pc);
+_Noreturn void void_guest_memory_fault"""
+prefetch_host_replacement = """void void_guest_store(uint32_t address, uint64_t value, uint32_t width, uint32_t pc);
+void void_guest_prefetch(uint32_t address, uint32_t pc);
+_Noreturn void void_guest_memory_fault"""
+if host.count(prefetch_host_anchor) != 1:
+    raise SystemExit("host.h: guest prefetch declaration anchor changed")
+host = host.replace(prefetch_host_anchor, prefetch_host_replacement, 1)
+host_path.write_text(host, encoding="utf-8", newline="\n")
+
+prefetch_types_anchor = """void void_guest_store(uint32_t address, uint64_t value, uint32_t width, uint32_t pc);
+void void_guest_read_bytes"""
+prefetch_types_replacement = """void void_guest_store(uint32_t address, uint64_t value, uint32_t width, uint32_t pc);
+void void_guest_prefetch(uint32_t address, uint32_t pc);
+void void_guest_read_bytes"""
+if runtime_types.count(prefetch_types_anchor) != 1:
+    raise SystemExit("recomp_types.h: guest prefetch declaration anchor changed")
+runtime_types = runtime_types.replace(prefetch_types_anchor, prefetch_types_replacement, 1)
+runtime_types_path.write_text(runtime_types, encoding="utf-8", newline="\n")
+
+particle_helper_anchor = '''helper = b"""static inline __attribute__((always_inline)) void prefetch_particle(uint32_t node, uint32_t head)
+{
+    uint32_t next = MEM32(node);
+    /* A non-sentinel successor is a live 12-byte node; only hint its payload. */
+    if (next != head && next >= 0x10000u && next <= 0xFFFDFFF4u)
+        __builtin_prefetch((const void *)ADDR(MEM32(next + 8)), 0, 3);
+}
+
+"""'''
+particle_helper_replacement = '''helper = b"""static inline __attribute__((always_inline)) void prefetch_particle(uint32_t node, uint32_t head)
+{
+    uint32_t next = (uint32_t)void_guest_load(node, 4u, 0);
+    /* A non-sentinel successor is a live 12-byte node; only hint its payload. */
+    if (next != head && next >= 0x10000u && next <= 0xFFFDFFF4u) {
+        uint32_t payload = (uint32_t)void_guest_load(next + 8u, 4u, 0);
+        void_guest_prefetch(payload, 0);
+    }
+}
+
+"""'''
+if build_android.count(particle_helper_anchor) != 1:
+    raise SystemExit("build_android.py: particle prefetch helper anchor changed")
+build_android = build_android.replace(particle_helper_anchor, particle_helper_replacement, 1)
+
+particle_head_sites = [
+    ('b"MEM32(edi + 0x14)"',
+     'b"(uint32_t)void_guest_load(edi + 0x14, 4u, 0)"'),
+    ('b"MEM32(MEM32(MEM32(ebp - 0x30) + 0x74) + 0x14)"',
+     'b"(uint32_t)void_guest_load((uint32_t)void_guest_load((uint32_t)void_guest_load(ebp - 0x30, 4u, 0) + 0x74, 4u, 0) + 0x14, 4u, 0)"'),
+]
+for old, new in particle_head_sites:
+    if build_android.count(old) != 1:
+        raise SystemExit("build_android.py: particle head expression anchor changed: " + old)
+    build_android = build_android.replace(old, new, 1)
+
+jump_table_anchor = 'return (b"{ uint32_t _jx = %s; _itail_tgt = (uint32_t)(MEM32(%s * 4 + 0x%08Xu)); "'
+jump_table_replacement = 'return (b"{ uint32_t _jx = %s; _itail_tgt = (uint32_t)void_guest_load((uint32_t)(%s * 4u + 0x%08Xu), 4u, 0); "'
+if build_android.count(jump_table_anchor) != 1:
+    raise SystemExit("build_android.py: direct jump-table emitter anchor changed")
+build_android = build_android.replace(jump_table_anchor, jump_table_replacement, 1)
+
+if "uint32_t next = MEM32(node)" in build_android or "__builtin_prefetch((const void *)ADDR(MEM32(next + 8))" in build_android:
+    raise SystemExit("build_android.py: unchecked particle prefetch emitter remains")
+if 'MEM32(%s * 4 + 0x%08Xu)' in build_android:
+    raise SystemExit("build_android.py: unchecked direct jump-table emitter remains")
+changes.append("Route post-lift particle prefetch and direct jump-table reads through checked guest-memory accessors")
+
 build_android_path.write_text(build_android, encoding="utf-8", newline="\n")
 changes.append("Fall back to the original lifted D3DX normal-map loop when optional native fast-path instruction fingerprints differ")
 
