@@ -4,7 +4,8 @@ from pathlib import Path
 
 ios = Path("ios/renderer/S2TouchOverlay.m").read_text(encoding="utf-8")
 bridge = Path("ios/renderer/S2NativeTouchBridge.m").read_text(encoding="utf-8")
-# Skip the launcher-only ABI stubs; the full engine build compiles the branch below.\nbridge = bridge[bridge.index("#else\\n#import"): ]
+# Skip the launcher-only ABI stubs; the full engine build compiles the branch below.
+bridge = bridge[bridge.index("#else\\n#import"):]
 android = Path("upstream/android/app/src/org/sims2/port/TouchLayer.java").read_text(encoding="utf-8")
 jni = Path("upstream/android/host/android_main.c").read_text(encoding="utf-8")
 input_c = Path("upstream/android/host/input.c").read_text(encoding="utf-8")
