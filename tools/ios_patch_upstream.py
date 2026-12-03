@@ -330,6 +330,37 @@ if iostat.count("#include <malloc.h>") != 1 or iostat.count("    struct mallinfo
 iostat = iostat.replace("#include <malloc.h>", "#if !defined(__APPLE__)\n#include <malloc.h>\n#endif", 1)
 iostat = iostat.replace("    struct mallinfo host = mallinfo();", "    double host_malloc_mb = 0.0;\n#if !defined(__APPLE__)\n    struct mallinfo host = mallinfo();\n    host_malloc_mb = (double)host.uordblks / 1048576.0;\n#endif", 1)
 iostat = iostat.replace("(double)host.uordblks / mb,", "host_malloc_mb,", 1)
+iostat = iostat.replace("#include <unistd.h>\\n", "#include <unistd.h>\\n#if defined(__APPLE__)\\n#include <mach/mach.h>\\n#include <mach/task_info.h>\\n#endif\\n", 1)
+old_memory_sample = """    const double mb = 1048576.0;
+    void_log("[mem] rss %.0f MB swap %.0f MB | guest committed %.0f resident %.0f heaps %d footprint %.0f peak %.0f MB """
+new_memory_sample = """    const double mb = 1048576.0;
+    long rss_kb = proc_kb("/proc/self/status", "VmRSS:");
+    long swap_kb = proc_kb("/proc/self/status", "VmSwap:");
+    double rss_mb = rss_kb > 0 ? (double)rss_kb / 1024.0 : 0.0;
+    double swap_mb = swap_kb > 0 ? (double)swap_kb / 1024.0 : 0.0;
+    double phys_footprint_mb = 0.0;
+    int phys_footprint_valid = 0;
+#if defined(__APPLE__)
+    task_vm_info_data_t vm_info;
+    mach_msg_type_number_t vm_count = TASK_VM_INFO_COUNT;
+    if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&vm_info, &vm_count) == KERN_SUCCESS) {
+        rss_mb = (double)vm_info.resident_size / mb;
+        phys_footprint_mb = (double)vm_info.phys_footprint / mb;
+        phys_footprint_valid = 1;
+    }
+#endif
+    void_log("[mem] rss %.0f MB phys_footprint %.0f MB%s swap %.0f MB | guest committed %.0f resident %.0f heaps %d footprint %.0f peak %.0f MB """
+if iostat.count(old_memory_sample) != 1:
+    raise SystemExit("iostat.c: expected one original memory sample for Darwin telemetry")
+iostat = iostat.replace(old_memory_sample, new_memory_sample, 1)
+args_old = '        proc_kb("/proc/self/status", "VmRSS:") / 1024.0, proc_kb("/proc/self/status", "VmSwap:") / 1024.0,\\n        committed / mb, resident / mb, heaps, footprint / mb, peak / mb, released / mb, host_malloc_mb,'
+args_new = '        rss_mb, phys_footprint_mb, phys_footprint_valid ? "" : " (unavailable)", swap_mb,\\n        committed / mb, resident / mb, heaps, footprint / mb, peak / mb, released / mb, host_malloc_mb,'
+if iostat.count(args_old) != 1:
+    raise SystemExit("iostat.c: expected one original memory argument list")
+iostat = iostat.replace(args_old, args_new, 1)
+iostat = iostat.replace('"host malloc %.0f MB | gl textures', '"host malloc %.0f MB (glibc only) | gl textures', 1)
+if "phys_footprint" not in iostat:
+    raise SystemExit("iostat.c: Darwin physical-footprint telemetry was not applied")
 iostat_path.write_text(iostat, encoding="utf-8", newline="\n")
 changes.append("Disable glibc mallinfo on Apple while preserving guest/GPU memory diagnostics")
 
