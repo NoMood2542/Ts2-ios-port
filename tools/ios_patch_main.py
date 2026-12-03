@@ -81,6 +81,15 @@ static __thread uint32_t ios_game_exit_code;
         "#if !defined(VOID_ANDROID_APP) && !defined(VOID_IOS_APP)\n__attribute__((weak)) void *void_android_window_acquire",
         "exclude the command-line main entry from the UIKit iOS app")
 
+    source = replace_once(source,
+        "    if (!void_guest_reserve()) return 65;",
+        """    if (!void_guest_reserve()) {
+        /* Flush the exact VM reservation failure before returning to UIKit. */
+        void_log_flush();
+        return 65;
+    }""",
+        "flush guest virtual-memory reservation diagnostics")
+
     path.write_text(source, encoding="utf-8", newline="\n")
     print("PASS: iOS guest ExitProcess returns to the game-thread boundary; CLI main excluded")
 
