@@ -246,6 +246,194 @@ def main():
                 (k->instanced & (1u << b)) ? "instance" : "vertex");
     }""",
         "retry failed pipelines without the persisted cache and log the complete D3D9/Vulkan pipeline key")
+    # MoltenVK cannot compile the fixed-function fragment shader while its
+    # 2D/cube/3D sampler variables alias the same descriptor binding. Use
+    # distinct sampled-image bindings and one shared sampler binding per stage.
+    vulkan = replace_once(vulkan,
+        """            VkDescriptorPoolSize sizes[2] = { { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 4 * 1024 },
+                                              { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 8 * 1024 } };
+            VkDescriptorPoolCreateInfo ci = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
+            ci.maxSets = 1024; ci.poolSizeCount = 2; ci.pPoolSizes = sizes;""",
+        """            VkDescriptorPoolSize sizes[4] = {
+                { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 4 * 1024 },
+                { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 20 * 1024 },
+                { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 24 * 1024 },
+                { VK_DESCRIPTOR_TYPE_SAMPLER, 8 * 1024 }
+            };
+            VkDescriptorPoolCreateInfo ci = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
+            ci.maxSets = 1024; ci.poolSizeCount = 4; ci.pPoolSizes = sizes;""",
+        "size descriptor pools for separate fixed-function image and sampler descriptors")
+    vulkan = replace_once(vulkan,
+        """    vk_tex *views[24] = { 0 };
+    VkSampler samplers[24] = { 0 };""",
+        """    vk_tex *views[56] = { 0 };
+    VkSampler samplers[56] = { 0 };""",
+        "expand draw descriptor state for de-aliased fixed-function samplers")
+    vulkan = replace_once(vulkan,
+        """    for (uint32_t b = 4; b < 24; ++b) {
+        if (!(used & (1u << b))) continue;
+        uint32_t want = (uint32_t)((types >> (2 * b)) & 3u);""",
+        """    for (uint32_t b = 4; b < 24; ++b) {
+        if (!(used & (1u << b))) continue;
+        /* FF pixel samplers are emitted below as separate image/sampler descriptors. */
+        if (!draw->ps && b >= 4 && b < 12) continue;
+        uint32_t want = (uint32_t)((types >> (2 * b)) & 3u);""",
+        "keep aliased fixed-function slots out of the combined-sampler path")
+    vulkan = replace_once(vulkan,
+        """    /* the pass (an image read above may have ended it) */""",
+        """    if (!draw->ps) {
+        /* The fixed-function pixel shader declares three image types per stage.
+         * Each image type has its own descriptor; the stage's sampler state is
+         * one separate descriptor shared by all three image variants. */
+        for (uint32_t stage = 0; stage < 8; ++stage) {
+            uint32_t source_binding = 4u + stage;
+            uint32_t want = (uint32_t)((types >> (2 * source_binding)) & 3u);
+            if (want > 2) want = 0;
+            int active = (used & (1u << source_binding)) != 0;
+            s2r_image *img = active ? s2r_stage_image(d, stage) : NULL;
+            vk_tex *tx = img ? (vk_tex *)img->backend : NULL;
+            int bound = tx == t.color || tx == t.depth;
+            for (uint32_t x = 0; x < t.xcount; ++x) if (tx == t.extra[x]) bound = 1;
+            if (!tx || !tx->view || (uint32_t)tx->kind != want || bound) {
+                tx = NULL;
+            } else {
+                if (tx->layout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) {
+                    VkCommandBuffer upload = cb_for(tx);
+                    transition(upload, tx, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+                }
+                tx->used = V.serial;
+            }
+            uint32_t levels = tx ? tx->levels : 1u;
+            uint32_t first_level = tx ? s2r_stage_first_level(d, stage, tx->levels) : 0u;
+            VkSampler sampler = sampler_for(st->ss[stage], levels, 0, first_level);
+            for (uint32_t kind = 0; kind < 3; ++kind) {
+                uint32_t binding = 24u + stage * 3u + kind;
+                views[binding] = (kind == want && tx) ? tx : &V.dummy[kind];
+                uint64_t image_key = (uint64_t)(uintptr_t)views[binding]->view;
+                sig = (sig ^ fnv64(&image_key, sizeof image_key)) * 1099511628211ull ^ binding;
+            }
+            uint32_t sampler_binding = 48u + stage;
+            samplers[sampler_binding] = sampler;
+            uint64_t sampler_key = (uint64_t)(uintptr_t)sampler;
+            sig = (sig ^ fnv64(&sampler_key, sizeof sampler_key)) * 1099511628211ull ^ sampler_binding;
+        }
+    }
+    /* the pass (an image read above may have ended it) */""",
+        "bind fixed-function textures with unique image descriptors and one sampler per stage")
+    vulkan = replace_once(vulkan,
+        """        VkDescriptorImageInfo imgs[24];
+        VkWriteDescriptorSet w[25];""",
+        """        VkDescriptorImageInfo imgs[56];
+        VkWriteDescriptorSet w[56];""",
+        "expand descriptor write storage for fixed-function sampler variants")
+    vulkan = replace_once(vulkan,
+        """        for (uint32_t b = 4; b < 24; ++b) {
+            if (!views[b]) continue;
+            imgs[b].sampler = samplers[b]; imgs[b].imageView = views[b]->view;
+            imgs[b].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+            w[n] = (VkWriteDescriptorSet){ VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
+            w[n].dstSet = set; w[n].dstBinding = b; w[n].descriptorCount = 1;
+            w[n].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w[n].pImageInfo = &imgs[b];
+            ++n;
+        }""",
+        """        for (uint32_t b = 4; b < 56; ++b) {
+            memset(&imgs[b], 0, sizeof imgs[b]);
+            VkDescriptorType descriptor_type;
+            if (b < 24) {
+                if (!views[b] || !samplers[b]) continue;
+                imgs[b].sampler = samplers[b];
+                imgs[b].imageView = views[b]->view;
+                imgs[b].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                descriptor_type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            } else if (b < 48) {
+                if (!views[b]) continue;
+                imgs[b].imageView = views[b]->view;
+                imgs[b].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                descriptor_type = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+            } else {
+                if (!samplers[b]) continue;
+                imgs[b].sampler = samplers[b];
+                descriptor_type = VK_DESCRIPTOR_TYPE_SAMPLER;
+            }
+            w[n] = (VkWriteDescriptorSet){ VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
+            w[n].dstSet = set; w[n].dstBinding = b; w[n].descriptorCount = 1;
+            w[n].descriptorType = descriptor_type; w[n].pImageInfo = &imgs[b];
+            ++n;
+        }""",
+        "write combined, sampled-image and standalone sampler descriptors")
+    vulkan = replace_once(vulkan,
+        """    VkDescriptorSetLayoutBinding binds[24];
+    for (uint32_t b = 0; b < 24; ++b) {""",
+        """    VkDescriptorSetLayoutBinding binds[56];
+    for (uint32_t b = 0; b < 56; ++b) {""",
+        "expand the Vulkan descriptor set layout for fixed-function sampler variants")
+    vulkan = replace_once(vulkan,
+        """        } else {
+            binds[b].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            binds[b].stageFlags = b < 20 ? VK_SHADER_STAGE_FRAGMENT_BIT : VK_SHADER_STAGE_VERTEX_BIT;
+        }""",
+        """        } else if (b < 24) {
+            binds[b].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            binds[b].stageFlags = b < 20 ? VK_SHADER_STAGE_FRAGMENT_BIT : VK_SHADER_STAGE_VERTEX_BIT;
+        } else if (b < 48) {
+            binds[b].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+            binds[b].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+        } else {
+            binds[b].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
+            binds[b].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+        }""",
+        "assign proper Vulkan descriptor types to de-aliased fixed-function slots")
+    vulkan = replace_once(vulkan,
+        """    dci.bindingCount = 24; dci.pBindings = binds;""",
+        """    dci.bindingCount = 56; dci.pBindings = binds;""",
+        "create the expanded 56-binding main descriptor layout")
+
+    # Rebuild only the fixed-function pixel shader from the patched source on
+    # iOS. The APK's precompiled SPIR-V still has the old aliased bindings;
+    # other runtime-library shaders remain loaded from the verified archive.
+    ff_path = root / "android/render/shaders/ff.frag"
+    ff = ff_path.read_text(encoding="utf-8")
+    for stage in range(8):
+        old = f"""#ifdef VULKAN
+layout(binding = {4 + stage}) uniform highp sampler2D ff_2d{stage};
+layout(binding = {4 + stage}) uniform highp samplerCube ff_cube{stage};
+layout(binding = {4 + stage}) uniform highp sampler3D ff_vol{stage};
+vec4 ff_tex{stage}(vec4 tc) {{ return FF_KIND_{stage} == 1 ? texture(ff_cube{stage}, tc.xyz) : FF_KIND_{stage} == 2 ? texture(ff_vol{stage}, tc.xyz) : texture(ff_2d{stage}, tc.xy); }}
+"""
+        new = f"""#ifdef VULKAN
+layout(binding = {24 + stage * 3}) uniform highp texture2D ff_2d{stage};
+layout(binding = {25 + stage * 3}) uniform highp textureCube ff_cube{stage};
+layout(binding = {26 + stage * 3}) uniform highp texture3D ff_vol{stage};
+layout(binding = {48 + stage}) uniform highp sampler ff_sampler{stage};
+vec4 ff_tex{stage}(vec4 tc) {{ return FF_KIND_{stage} == 1 ? texture(samplerCube(ff_cube{stage}, ff_sampler{stage}), tc.xyz) : FF_KIND_{stage} == 2 ? texture(sampler3D(ff_vol{stage}, ff_sampler{stage}), tc.xyz) : texture(sampler2D(ff_2d{stage}, ff_sampler{stage}), tc.xy); }}
+"""
+        ff = replace_once(ff, old, new, f"de-alias fixed-function pixel sampler stage {stage}")
+    ff_path.write_text(ff, encoding="utf-8")
+    changes.append("De-alias the fixed-function Vulkan pixel shader into three sampled-image bindings and one shared sampler binding per stage")
+
+    shaderlib_path = root / "android/render/s2r_shaderlib.c"
+    shaderlib = shaderlib_path.read_text(encoding="utf-8")
+    shaderlib = replace_once(shaderlib,
+        """    if (s2r_lib_load()) {
+        const s2r_lib_builtin *b = &s2r_shader_library.builtins[which];
+        if (!ui && b->spv_words) { *words = b->spv_words; return s2r_shader_library.spv + b->spv; }
+        if (ui && b->spv_ui_words) { *words = b->spv_ui_words; return s2r_shader_library.spv + b->spv_ui; }
+    }""",
+        """    int library_ready = s2r_lib_load();
+#if defined(VOID_IOS_APP)
+    int use_library_spirv = which != S2R_BUILTIN_FF_PS;
+#else
+    int use_library_spirv = 1;
+#endif
+    if (library_ready && use_library_spirv) {
+        const s2r_lib_builtin *b = &s2r_shader_library.builtins[which];
+        if (!ui && b->spv_words) { *words = b->spv_words; return s2r_shader_library.spv + b->spv; }
+        if (ui && b->spv_ui_words) { *words = b->spv_ui_words; return s2r_shader_library.spv + b->spv_ui; }
+    }""",
+        "recompile the fixed-function pixel shader from de-aliased GLSL on iOS")
+    shaderlib_path.write_text(shaderlib, encoding="utf-8")
+    changes.append("Bypass the APK's precompiled fixed-function pixel SPIR-V on iOS; glslang compiles the patched source at runtime")
+
     vulkan_path.write_text(vulkan, encoding="utf-8")
 
     driver = driver_path.read_text(encoding="utf-8")
