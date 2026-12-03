@@ -105,7 +105,34 @@ def main() -> int:
     for source in sources:
         if not source.is_file():
             raise SystemExit(f"generated source is missing: {source}")
-        compiled, extra_flags = android_builder.override_source(source, local_xmm=True)
+        override_result = android_builder.override_source(source, local_xmm=True)
+        if not isinstance(override_result, tuple) or len(override_result) < 2:
+            raise SystemExit(
+                "override_source returned an unsupported value: "
+                f"type={type(override_result).__name__} value={override_result!r}"
+            )
+        compiled = override_result[0]
+        extra_flags = []
+        for index, item in enumerate(override_result[1:], start=1):
+            if item is None:
+                continue
+            if isinstance(item, str):
+                extra_flags.append(item)
+            elif isinstance(item, (list, tuple)) and all(
+                isinstance(flag, str) for flag in item
+            ):
+                extra_flags.extend(item)
+            else:
+                raise SystemExit(
+                    "override_source returned unsupported trailing value: "
+                    f"index={index} type={type(item).__name__} value={item!r}; "
+                    f"full result types={[type(value).__name__ for value in override_result]}"
+                )
+        if not isinstance(compiled, Path):
+            raise SystemExit(
+                "override_source did not return a pathlib.Path as its first value: "
+                f"type={type(compiled).__name__} value={compiled!r}"
+            )
         compiled_text = compiled.read_text(encoding="utf-8", errors="replace")
         clean_text = non_code.sub(
             lambda match: "\n" * match.group(0).count("\n"), compiled_text
