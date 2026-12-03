@@ -248,6 +248,26 @@ xcodebuild \
 APP="build/ios-native-app/Build/Products/Release-iphoneos/Sims2iOS.app"
 test -d "$APP"
 test -s "$APP/Sims2iOS"
+
+echo "== Verify runtime resources in the actual app bundle =="
+# XcodeGen may preserve a resource's source-group path depending on project
+# generation. The runtime loader intentionally looks up both files at the
+# main bundle root, so stage them there explicitly after the app target builds.
+for resource in runtime.zip runtime.version; do
+  if [ ! -s "$APP/$resource" ]; then
+    source="$(find "$APP" -type f -name "$resource" -print -quit)"
+    if [ -z "$source" ]; then
+      source="build/upstream-runtime/$resource"
+    fi
+    test -s "$source"
+    cp "$source" "$APP/$resource"
+  fi
+  test -s "$APP/$resource"
+done
+EXPECTED_RUNTIME_SHA="$(tr -d '\\r\\n' < "$APP/runtime.version")"
+ACTUAL_RUNTIME_SHA="$(shasum -a 256 "$APP/runtime.zip" | awk '{print $1}')"
+test "$EXPECTED_RUNTIME_SHA" = "$ACTUAL_RUNTIME_SHA"
+echo "PASS: runtime.zip and runtime.version are present at the NSBundle root and SHA-256 verified"
 nm "$APP/Sims2iOS" > build/ios-native-app-symbols.txt
 grep -q '_void_game_main' build/ios-native-app-symbols.txt
 grep -q '_recomp_dispatch_table' build/ios-native-app-symbols.txt
