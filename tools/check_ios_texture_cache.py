@@ -28,7 +28,7 @@ require("s2texconv_convert_sources" in bridge, "cache conversion is not performe
 require("S2TC_FORMAT_ETC2" in bridge and "S2TC_SOURCES_ALL" in bridge, "ETC2/all-DXT conversion policy missing")
 require("threads > 2" in bridge, "converter worker count is not capped for iPhone memory/thermal budget")
 require("status.stale" in bridge, "stale cache is not invalidated")
-require("converted_sources" in bridge, "cache coverage is not verified")
+require("s2tc_covered(status.converted_sources)" in bridge, "legacy all-source cache headers are not handled")
 
 require("s2texconv_encode_rgba" in renderer_patch and "s2texconv_decode_dxt" in renderer_patch,
         "Apple static codec bindings are missing")
