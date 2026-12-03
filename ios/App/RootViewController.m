@@ -1,6 +1,7 @@
 #import "RootViewController.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #include <limits.h>
+#include <stdlib.h>
 #import "S2ZipImporter.h"
 #import "S2RuntimeAssets.h"
 #import "S2NeighborhoodBackup.h"
