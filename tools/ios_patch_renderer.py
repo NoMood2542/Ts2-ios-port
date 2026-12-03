@@ -388,6 +388,112 @@ def main():
         """    dci.bindingCount = 56; dci.pBindings = binds;""",
         "create the expanded 56-binding main descriptor layout")
 
+    # Vulkan guarantees at least 16 vertex bindings (indices 0..15). The old
+    # fallback hard-coded binding 16, which may exceed the device limit.
+    old_vertex_input = """    /* ---- vertex input: each declared input from its element, or a constant (0,0,0,1) */
+    VkBuffer vbs[17] = { 0 };
+    VkDeviceSize vb_offsets[17] = { 0 };
+    for (uint32_t loc = 0; loc < 16; ++loc) {
+        if (!(vs->inputs & (1u << loc))) continue;
+        const d3d_vertex_element *e = s2r_input_element(d, draw->vs, loc);
+        uint32_t i = k.nattr++;
+        k.attr[i].loc = (uint8_t)loc;
+        uint32_t tbit = e && e->type < 32 ? 1u << e->type : 0;
+        s2r_buffer *b = e && e->stream < 16 && !draw->up_vertices ? s2r_buffer_of((d3d_buffer *)st->streams[e->stream]) : NULL;
+        vk_buf *vb = b ? (vk_buf *)b->backend : NULL;
+        int from_up = e && draw->up_vertices && e->stream == 0;
+        if ((!vb && !from_up) || !(tbit & V.vtype_float)) {
+            k.attr[i].binding = 16; k.attr[i].format = 255; k.attr[i].offset = 0;
+            k.bindings |= 1u << 16; k.stride[16] = 0;
+            vbs[16] = V.default_vb;
+            continue;
+        }
+        k.attr[i].binding = (uint8_t)e->stream; k.attr[i].offset = e->offset;
+        k.attr[i].format = e->type;
+        k.bindings |= 1u << e->stream;
+        if (draw->instances && (st->stream_freq[e->stream] & 0x80000000u)) k.instanced |= 1u << e->stream;
+        if (from_up) {
+            k.stride[0] = (uint16_t)draw->up_stride;
+            vbs[0] = V.stream.buf;
+            vb_offsets[0] = up_vb;
+        } else {
+            k.stride[e->stream] = (uint16_t)st->stream_stride[e->stream];
+            vb->v[vb->cur].used = V.serial;
+            vbs[e->stream] = vb->v[vb->cur].buf;
+            vb_offsets[e->stream] = st->stream_offset[e->stream];
+        }
+    }
+    VkPipeline pipe = pipeline_get(&k, vs, ps);"""
+    new_vertex_input = """    /* ---- real input streams first, then a spare supported binding for constants */
+    uint32_t binding_limit = V.props.limits.maxVertexInputBindings;
+    if (binding_limit > 17u) binding_limit = 17u;
+    uint32_t real_bindings = 0;
+    for (uint32_t loc = 0; loc < 16; ++loc) {
+        if (!(vs->inputs & (1u << loc))) continue;
+        const d3d_vertex_element *e = s2r_input_element(d, draw->vs, loc);
+        uint32_t tbit = e && e->type < 32 ? 1u << e->type : 0;
+        s2r_buffer *b = e && e->stream < 16 && !draw->up_vertices ? s2r_buffer_of((d3d_buffer *)st->streams[e->stream]) : NULL;
+        vk_buf *vb = b ? (vk_buf *)b->backend : NULL;
+        int from_up = e && draw->up_vertices && e->stream == 0;
+        if (e && e->stream < 16 && (vb || from_up) && (tbit & V.vtype_float))
+            real_bindings |= 1u << e->stream;
+    }
+    uint32_t default_binding = UINT32_MAX;
+    for (uint32_t b = 0; b < binding_limit; ++b) {
+        if (!(real_bindings & (1u << b))) {
+            default_binding = b;
+            break;
+        }
+    }
+    VkBuffer vbs[17] = { 0 };
+    VkDeviceSize vb_offsets[17] = { 0 };
+    for (uint32_t loc = 0; loc < 16; ++loc) {
+        if (!(vs->inputs & (1u << loc))) continue;
+        const d3d_vertex_element *e = s2r_input_element(d, draw->vs, loc);
+        uint32_t i = k.nattr++;
+        k.attr[i].loc = (uint8_t)loc;
+        uint32_t tbit = e && e->type < 32 ? 1u << e->type : 0;
+        s2r_buffer *b = e && e->stream < 16 && !draw->up_vertices ? s2r_buffer_of((d3d_buffer *)st->streams[e->stream]) : NULL;
+        vk_buf *vb = b ? (vk_buf *)b->backend : NULL;
+        int from_up = e && draw->up_vertices && e->stream == 0;
+        if ((!vb && !from_up) || !(tbit & V.vtype_float)) {
+            if (default_binding == UINT32_MAX) {
+                static unsigned no_default_binding_logged;
+                if (no_default_binding_logged++ < 8)
+                    LOGVK("draw skipped: no spare vertex binding for default attributes (limit %u, used %#x)",
+                        V.props.limits.maxVertexInputBindings, real_bindings);
+                return;
+            }
+            k.attr[i].binding = (uint8_t)default_binding; k.attr[i].format = 255; k.attr[i].offset = 0;
+            k.bindings |= 1u << default_binding; k.stride[default_binding] = 0;
+            vbs[default_binding] = V.default_vb;
+            continue;
+        }
+        k.attr[i].binding = (uint8_t)e->stream; k.attr[i].offset = e->offset;
+        k.attr[i].format = e->type;
+        k.bindings |= 1u << e->stream;
+        if (draw->instances && (st->stream_freq[e->stream] & 0x80000000u)) k.instanced |= 1u << e->stream;
+        if (from_up) {
+            k.stride[0] = (uint16_t)draw->up_stride;
+            vbs[0] = V.stream.buf;
+            vb_offsets[0] = up_vb;
+        } else {
+            k.stride[e->stream] = (uint16_t)st->stream_stride[e->stream];
+            vb->v[vb->cur].used = V.serial;
+            vbs[e->stream] = vb->v[vb->cur].buf;
+            vb_offsets[e->stream] = st->stream_offset[e->stream];
+        }
+    }
+    if (k.nattr > V.props.limits.maxVertexInputAttributes) {
+        LOGVK("draw skipped: %u attributes exceed device limit %u",
+            k.nattr, V.props.limits.maxVertexInputAttributes);
+        return;
+    }
+    VkPipeline pipe = pipeline_get(&k, vs, ps);"""
+    vulkan = replace_once(vulkan, old_vertex_input, new_vertex_input,
+        "select an in-range spare Vulkan vertex binding for default attributes")
+    changes.append("Select a legal unused vertex binding for the constant-input fallback")
+
     # Rebuild only the fixed-function pixel shader from the patched source on
     # iOS. The APK's precompiled SPIR-V still has the old aliased bindings;
     # other runtime-library shaders remain loaded from the verified archive.
@@ -433,6 +539,16 @@ vec4 ff_tex{stage}(vec4 tc) {{ return FF_KIND_{stage} == 1 ? texture(samplerCube
         "recompile the fixed-function pixel shader from de-aliased GLSL on iOS")
     shaderlib_path.write_text(shaderlib, encoding="utf-8")
     changes.append("Bypass the APK's precompiled fixed-function pixel SPIR-V on iOS; glslang compiles the patched source at runtime")
+
+    vulkan = replace_once(vulkan,
+        """    V.ready = 1;
+    LOGVK(""",
+        """    V.ready = 1;
+    LOGVK("vertex input limits: bindings=%u attributes=%u binding_stride=%u attribute_offset=%u",
+        V.props.limits.maxVertexInputBindings, V.props.limits.maxVertexInputAttributes,
+        V.props.limits.maxVertexInputBindingStride, V.props.limits.maxVertexInputAttributeOffset);
+    LOGVK(""",
+        "log Vulkan vertex input device limits")
 
     vulkan_path.write_text(vulkan, encoding="utf-8")
 
