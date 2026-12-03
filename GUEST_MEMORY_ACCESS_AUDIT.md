@@ -155,7 +155,7 @@ The Darwin patch generator has been extended to cover the remaining known direct
 
 ## 13. Generated-C fail-closed gate
 
-The full-engine build now syntax-checks `tools/ios_patch_upstream.py` before execution and syntax-checks the patched pinned Python lifter modules immediately after patch application. The generated-source bundle step also scans every lifted C source after stripping C comments and rejects any remaining `MEM8/16/32/64(...)` or `ADDR(...)` expression. The only accepted guest-memory path is through the checked helpers.
+The full-engine build now syntax-checks `tools/ios_patch_upstream.py` before execution and syntax-checks the patched pinned Python lifter modules immediately after patch application. The generated-source bundle step scans every lifted C source after stripping C comments and string literals while preserving line numbers. It rejects remaining `MEM8/16/32/64/F/D(...)`, `ADDR(...)`, `GPTR(...)`, and `MEMSET16/32(...)` expressions. The additional `MEMF`/`MEMD` checks are important: the pinned `recomp_types.h` defines these floating-point lvalue macros separately from `MEM8/16/32/64`, so omitting them would leave a scanner blind spot. The only accepted guest-memory path is through the checked helpers.
 
 This is a build gate, not a completed test result: it has not run yet. If it reports remaining accesses, the build must remain blocked until each is classified and converted or explicitly proven not to reference guest memory. The scanner strips C comments and string literals while preserving line numbers, reducing false positives without weakening the raw-access gate.
 
