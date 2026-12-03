@@ -7,6 +7,7 @@
 #import "metal_window.h"
 #import "s2r_ios_bridge.h"
 #import "S2TouchOverlay.h"
+#import "S2GamepadController.h"
 
 
 /* Match the Original launcher's Install.child(): Windows game paths are case-insensitive. */
@@ -57,6 +58,7 @@ static NSURL *S2ApplicationSupportDirectory(void)
 @interface RootViewController () <UIDocumentPickerDelegate>
 @property (nonatomic, strong) S2MetalView *metalView;
 @property (nonatomic, strong) S2TouchOverlay *touchOverlay;
+@property (nonatomic, strong) S2GamepadController *gamepadController;
 @property (nonatomic, strong) UILabel *statusLabel;
 @property (nonatomic, strong) UIButton *importButton;
 @property (nonatomic, strong) UIButton *launchButton;
@@ -88,6 +90,7 @@ static NSURL *S2ApplicationSupportDirectory(void)
     self.touchOverlay.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     self.touchOverlay.hidden = YES;
     [self.view addSubview:self.touchOverlay];
+    self.gamepadController = [[S2GamepadController alloc] initWithOverlay:self.touchOverlay];
 
     self.panelView = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemChromeMaterialDark]];
     UIVisualEffectView *panel = self.panelView;
@@ -535,6 +538,7 @@ static NSURL *S2ApplicationSupportDirectory(void)
             });
             return;
         }
+        dispatch_sync(dispatch_get_main_queue(), ^{ [self.gamepadController start]; });
         int result = void_game_main(game.UTF8String, data.UTF8String, images.UTF8String, 0);
         [S2NeighborhoodBackup finishSessionAtDataRoot:dataRoot exitCode:result];
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -554,6 +558,7 @@ static NSURL *S2ApplicationSupportDirectory(void)
 
 - (void)finishGameWithCode:(int)code
 {
+    [self.gamepadController stop];
     self.engineRunning = NO;
     [self.touchOverlay cancelActiveTouches];
     self.touchOverlay.hidden = YES;
@@ -572,6 +577,7 @@ static NSURL *S2ApplicationSupportDirectory(void)
 
 - (void)rendererFailed:(NSNotification *)notification
 {
+    [self.gamepadController stop];
     NSString *reason = notification.userInfo[@"reason"] ?: @"Unknown renderer failure";
     BOOL lost = [notification.userInfo[@"deviceLost"] boolValue];
     [self showMessage:lost ? @"Graphics device lost" : @"Renderer failed to start" message:reason];
