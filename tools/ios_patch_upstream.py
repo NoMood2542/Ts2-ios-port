@@ -1249,7 +1249,7 @@ if build_android.count(thumbnail_loop_anchor) != 1:
     raise SystemExit("build_android.py: expected exactly one thumbnail wrapper loop")
 build_android = build_android.replace(
     thumbnail_loop_anchor,
-    '                original_thumbnail_text = text\\n' + thumbnail_loop_anchor,
+    '                original_thumbnail_text = text\n' + thumbnail_loop_anchor,
     1,
 )
 thumbnail_guard = '                        raise ValueError("thumbnail call site changed: " + str(call))'
