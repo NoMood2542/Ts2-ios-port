@@ -554,7 +554,7 @@ static NSURL *S2ApplicationSupportDirectory(void)
         /* Match the Android launcher's one-time texture-card conversion.
            ETC2 is native on the A14 GPU and avoids repeated DXT -> RGBA8 CPU decode. */
         dispatch_sync(dispatch_get_main_queue(), ^{
-            self.statusLabel.text = @"Checking compressed textures…";
+            self.statusLabel.text = @"Preparing compressed textures (first launch only)…";
         });
         extern int s2r_ios_prepare_texture_cache(const char *game_dir, int threads);
         int textureCacheResult = s2r_ios_prepare_texture_cache(game.UTF8String, 2);
