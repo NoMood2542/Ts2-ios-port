@@ -32,7 +32,7 @@ void sub_A09AC040_native(void) { sub_A09AC040(); }
 if resource.count(resource_anchor) != 1:
     raise SystemExit("sims2_resource.c: DBPF native enumeration declaration anchor changed")
 resource = resource.replace(resource_anchor, resource_replacement, 1)
-resource_path.write_text(resource, encoding="utf-8", newline="\\n")
+resource_path.write_text(resource, encoding="utf-8")
 changes.append("Provide an iOS link-complete DBPF enumeration fallback to the checked lifted body when the optional Android post-lifter native clone is absent")
 
 
