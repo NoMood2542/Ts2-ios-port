@@ -16,6 +16,10 @@ renderer_patch = (ROOT / "tools/ios_patch_renderer.py").read_text(encoding="utf-
 upstream_patch = (ROOT / "tools/ios_patch_upstream.py").read_text(encoding="utf-8")
 controller = (ROOT / "ios/App/RootViewController.m").read_text(encoding="utf-8")
 build = (ROOT / "tools/codemagic_full_engine_build.sh").read_text(encoding="utf-8")
+texture_patch = (ROOT / "tools/ios_patch_texture_cache.py").read_text(encoding="utf-8")
+upstream_converter = (ROOT / "upstream/android/texconv/s2texconv.cpp").read_text(encoding="utf-8")
+upstream_s2tc = (ROOT / "upstream/android/texconv/s2tc.h").read_text(encoding="utf-8")
+upstream_api = (ROOT / "upstream/android/texconv/s2texconv.h").read_text(encoding="utf-8")
 
 require('"android/texconv/s2texconv.cpp"' in renderer, "upstream s2texconv.cpp is not compiled for iOS")
 for source in ("ProcessRGB.cpp", "Tables.cpp", "Dither.cpp", "Decode.cpp"):
@@ -29,8 +33,26 @@ require("s2texconv_convert_sources" in bridge, "cache conversion is not performe
 require("S2TC_FORMAT_ETC2" in bridge and "S2TC_SOURCES_ALL" in bridge, "ETC2/all-DXT conversion policy missing")
 require("threads > 2" in bridge, "converter worker count is not capped for iPhone memory/thermal budget")
 require("status.stale" in bridge, "stale cache is not invalidated")
+require("s2r_ios_texture_worker_count" in bridge and "hw.memsize" in bridge,
+        "texture conversion is not bounded by physical device memory")
+require("timing: scan" in bridge and "warm scan" in bridge,
+        "texture cache warm/cold timings are not reported")
+require("ios_patch_texture_cache.py" in build and "S2TC-PACKAGE-SET-V2" in texture_patch,
+        "complete package-set cache signature patch is not wired")
+require("#define S2TC_VERSION 2u" in upstream_s2tc,
+        "legacy single-package S2TC cache version is not invalidated")
+require("packages_signature(const Source &source, const std::vector<std::string> &files)" in upstream_converter,
+        "cache fingerprint is not calculated from the full package inventory")
+require(upstream_converter.count("packages_signature(source, files)") >= 2,
+        "conversion and warm-cache validation do not share the package inventory")
+require("st_mtimespec" in upstream_converter and "st_mtim" in upstream_converter,
+        "cache fingerprint omits high-resolution package modification metadata")
+require("package-set signature changed" in upstream_api,
+        "converter API still documents single-package cache validity")
 require("s2tc_covered(status.converted_sources)" in bridge, "legacy all-source cache headers are not handled")
 
+require("maxVertexInputBindings" in renderer_patch and "default_binding" in renderer_patch,
+        "Vulkan constant vertex attributes may still use a hard-coded out-of-range binding")
 require("s2texconv_encode_rgba" in renderer_patch and "s2texconv_decode_dxt" in renderer_patch,
         "Apple static codec bindings are missing")
 require("Disable optional S2TC cache" not in renderer_patch, "iOS still disables the upstream texture cache")
