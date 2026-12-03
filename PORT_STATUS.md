@@ -487,3 +487,14 @@ Next: compile the target, test crash/rotation cases, then implement manifest-bac
 - Verified iOS `RootViewController.verifyGameAtRoot:` uses the same three checks and does not request EXE/DLL from the player. The app's separately installed pinned runtime overlay supplies those runtime files, matching the Android APK-owned overlay architecture.
 - Corrected `ios/App/README.md`, which previously contradicted the implementation and told users to import EXE/DLL. Documentation now clearly separates player-owned game data from app-owned port runtime resources and states that launcher-only IPA is not a playable game build.
 - **Source verified:** importer contract and documentation aligned. No new native build or device test is implied by this documentation change.
+
+
+
+## Phase 21 — native iOS GameController adapter (source added; compile pending)
+
+- Added `S2GamepadController.{h,m}` using `GameController.framework`, and linked the framework/source in the XcodeGen project.
+- Wired adapter start after runtime install and neighborhood-session preparation; stop on game exit or renderer failure. The virtual pointer is drawn inside the existing touch overlay and does not intercept finger input.
+- Implemented Android-reference mappings for left-stick pointer, right-stick camera, shoulders, triggers, stick-click modifiers, A/X clicks, B/Menu Escape, Y key, D-pad scrolling, and controller hot-plug/app-active state.
+- Added a strict iOS SDK syntax check for the new controller source to the Codemagic upstream audit workflow.
+- Known initial differences: one active controller only; shoulders currently turn camera rather than rotate Build/Buy preview; Start/Select settings/help UI is not yet mapped. See `IOS_GAMECONTROLLER_AUDIT.md`.
+- **Status: source implemented, not yet compile-verified or device-tested.** GitHub Actions/Codemagic builds triggered by the latest branch pushes are the next gates.
