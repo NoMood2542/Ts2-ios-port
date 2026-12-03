@@ -754,34 +754,80 @@ void s2r_process_end(void)
     d3d_header_path.write_text(d3d_header, encoding="utf-8")
     changes.append("Use Apple OpenGL ES 3 headers for legacy GL types in the shared D3D9 ABI")
 
-    # Until an Apple-native converter/encoder is built, never consume an Android
-    # textures.s2tc cache: a cache miss inside a converted texture calls
-    # dlopen("libs2texconv.so"), which cannot exist as an iOS app library.
-    # Disabling the optional cache forces the proven DXT1/3/5 -> RGBA8 CPU
-    # conversion path in d3d9_format.c for every texture on this target.
+    # Use the upstream S2TC cache on iOS. The converter and ETC2 encoder are
+    # linked into the app; no Android .so is loaded at runtime.
     texcache_path = root / "android/host/d3d9_texcache.c"
     texcache = texcache_path.read_text(encoding="utf-8")
-    texcache = replace_once(texcache,
-        """int d3d_texcache_open(int etc2, int astc)
+    typedef_anchor = """typedef int (*encode_fn)(int, const uint8_t *, uint32_t, uint32_t, uint8_t *);
+typedef void (*decode_fn)(int, const uint8_t *, uint32_t, uint32_t, uint8_t *);
+static encode_fn encoder;
+static decode_fn decoder;"""
+    typedef_replacement = typedef_anchor + """
+#if defined(__APPLE__)
+extern int s2texconv_encode_rgba(int, const uint8_t *, uint32_t, uint32_t, uint8_t *);
+extern void s2texconv_decode_dxt(int, const uint8_t *, uint32_t, uint32_t, uint8_t *);
+#endif"""
+    texcache = replace_once(texcache, typedef_anchor, typedef_replacement,
+        "declare statically linked Apple texture codec")
+    load_anchor = """static int load_codec(void)
 {
-    if (!state) open_cache(etc2, astc);""",
-        """int d3d_texcache_open(int etc2, int astc)
+    static int tried;
+    if (!tried) {
+        tried = 1;
+        void *lib = dlopen("libs2texconv.so", RTLD_NOW | RTLD_LOCAL);
+        Dl_info self;
+        if (!lib && dladdr((void *)d3d_texcache_encode, &self) && self.dli_fname) {
+            /* A development library loaded from the app's files folder: its sibling. */
+            char path[1024];
+            snprintf(path, sizeof path, "%s", self.dli_fname);
+            char *slash = strrchr(path, '/');
+            if (slash) {
+                snprintf(slash + 1, sizeof path - (size_t)(slash + 1 - path), "libs2texconv.so");
+                lib = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+            }
+        }
+        if (lib) {
+            encoder = (encode_fn)dlsym(lib, "s2texconv_encode_rgba");
+            decoder = (decode_fn)dlsym(lib, "s2texconv_decode_dxt");
+        }
+        if (!encoder || !decoder) void_log("[texcache] libs2texconv.so encoder unavailable: %s", lib ? "symbols" : dlerror());
+    }
+    return encoder && decoder;
+}"""
+    load_replacement = """static int load_codec(void)
 {
-#if defined(VOID_IOS_APP)
-    (void)etc2; (void)astc;
-    return 0; /* iOS: no Android .so encoder; use d3d9_format.c RGBA8 decode. */
+    static int tried;
+    if (!tried) {
+        tried = 1;
+#if defined(__APPLE__)
+        encoder = s2texconv_encode_rgba;
+        decoder = s2texconv_decode_dxt;
 #else
-    if (!state) open_cache(etc2, astc);""",
-        "disable unported Android texture cache on iOS")
-    texcache = replace_once(texcache,
-        """    return state == 1 ? cache_format : 0;
-}""",
-        """    return state == 1 ? cache_format : 0;
+        void *lib = dlopen("libs2texconv.so", RTLD_NOW | RTLD_LOCAL);
+        Dl_info self;
+        if (!lib && dladdr((void *)d3d_texcache_encode, &self) && self.dli_fname) {
+            /* A development library loaded from the app's files folder: its sibling. */
+            char path[1024];
+            snprintf(path, sizeof path, "%s", self.dli_fname);
+            char *slash = strrchr(path, '/');
+            if (slash) {
+                snprintf(slash + 1, sizeof path - (size_t)(slash + 1 - path), "libs2texconv.so");
+                lib = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+            }
+        }
+        if (lib) {
+            encoder = (encode_fn)dlsym(lib, "s2texconv_encode_rgba");
+            decoder = (decode_fn)dlsym(lib, "s2texconv_decode_dxt");
+        }
+        if (!encoder || !decoder) void_log("[texcache] libs2texconv.so encoder unavailable: %s", lib ? "symbols" : dlerror());
 #endif
-}""",
-        "close iOS texture-cache compile-time fallback")
+    }
+    return encoder && decoder;
+}"""
+    texcache = replace_once(texcache, load_anchor, load_replacement,
+        "use statically linked ETC2 codec on Apple and retain dlopen on Android")
     texcache_path.write_text(texcache, encoding="utf-8")
-    changes.append("Disable optional S2TC cache on iOS until an Apple-native converter exists; force DXT1/3/5 RGBA8 CPU decode")
+    changes.append("Enable the upstream S2TC cache on iOS with statically linked ETC2 codec and RGBA8 fallback for cache misses")
 
     REPORT.write_text(json.dumps({
         "upstream": "phys-winner/pc_decomp_ts2",
