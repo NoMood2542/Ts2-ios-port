@@ -1,6 +1,7 @@
 #import "RootViewController.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <CommonCrypto/CommonDigest.h>
+#include <limits.h>
 #import "metal_window.h"
 #import "s2r_ios_bridge.h"
 
