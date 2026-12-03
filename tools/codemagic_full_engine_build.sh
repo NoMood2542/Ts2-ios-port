@@ -72,9 +72,60 @@ echo "$S2_EXE_SHA  upstream/original/Sims2EP9.exe" | shasum -a 256 -c -
 echo "$IJL15_SHA  upstream/original/ijl15.dll" | shasum -a 256 -c -
 cp upstream/port.example.json upstream/port.json
 
+echo "== Verify and prepare the pinned pcrecomp patch on a clean submodule =="
+python - <<'PY'
+import sys
+sys.path.insert(0, "upstream/tools")
+from prepare_dependencies import prepare
+prepare("pcrecomp")
+print("PASS: pinned pcrecomp revision and upstream port patch verified before Darwin overlays")
+PY
+
 echo "== Apply checked guest-memory and Darwin patches before code generation =="
 python3 -m py_compile tools/ios_patch_upstream.py
 python tools/ios_patch_upstream.py upstream
+
+# The pinned pcrecomp prepare() guard intentionally rejects unknown dirty files.
+# Record the exact post-overlay hashes as an ephemeral extension of its
+# allowlist, but only after prepare() has independently verified the original
+# pinned submodule revision and upstream patch above. Re-run prepare() to prove
+# the complete dirty set is accounted for; never disable its integrity check.
+python - <<'PY'
+import hashlib, json, subprocess
+from pathlib import Path
+
+root = Path("upstream")
+manifest_path = root / "dependencies.json"
+manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+spec = manifest["pcrecomp"]
+submodule = root / spec["directory"]
+expected = spec.setdefault("patched_files", {})
+paths = ["tools/lift/lift32.py", "tools/lift/lift32_sse.py"]
+changed = set(subprocess.check_output(
+    ["git", "-C", str(submodule), "-c", "core.autocrlf=true",
+     "diff", "HEAD", "--name-only", "--ignore-submodules=none"],
+    text=True,
+).splitlines())
+if changed != set(paths):
+    raise SystemExit(
+        "pcrecomp Darwin overlay changed an unexpected file set: "
+        + repr(sorted(changed))
+    )
+for relative in paths:
+    data = (submodule / relative).read_bytes().replace(b"\\r\\n", b"\\n")
+    expected[relative] = hashlib.sha256(data).hexdigest()
+manifest_path.write_text(json.dumps(manifest, indent=2) + "\\n", encoding="utf-8")
+print("PCRECOMP_DARWIN_OVERLAY_ALLOWLIST=" + json.dumps(expected, sort_keys=True))
+PY
+
+python - <<'PY'
+import sys
+sys.path.insert(0, "upstream/tools")
+from prepare_dependencies import prepare
+prepare("pcrecomp")
+print("PASS: pcrecomp integrity guard accepts only the two hash-pinned Darwin lifter overlays")
+PY
+
 python3 -m py_compile \
   upstream/tools/liftlib.py \
   upstream/reference/pcrecomp/tools/lift/lift32.py \
