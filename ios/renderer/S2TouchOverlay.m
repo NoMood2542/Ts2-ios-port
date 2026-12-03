@@ -559,7 +559,9 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
     CGFloat ox=(self.bounds.size.width-gw*scale)*.5,oy=(self.bounds.size.height-gh*scale)*.5;
     float x=(float)((ox+target.x*scale)/self.bounds.size.width);
     float y=(float)((oy+target.y*scale)/self.bounds.size.height);
-    s2i_touch_mouse_warp(x,y,(float)self.bounds.size.width,(float)self.bounds.size.height);
+    /* Match Android TouchLayer.pointTarget(): emit real mouse motion so both
+     * WM_MOUSEMOVE and DirectInput deltas reach the game. Warp is cursor-only. */
+    s2i_touch_mouse_move(x,y,(float)self.bounds.size.width,(float)self.bounds.size.height);
     s2i_touch_mouse_button(0,1);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.09*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
         s2i_touch_mouse_button(0,0);
@@ -586,20 +588,23 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
     if(menu){self.targetMenu=menu;[self addSubview:menu];}
     return YES;
 }
-- (void)finishTap {
-    if(!self.validOrigin||![self originStillValid]||self.moved||self.multi||self.longPressed||self.hitKind==0)return;
+- (BOOL)finishTap {
+    if(!self.validOrigin||![self originStillValid]||self.moved||self.multi||self.longPressed||self.hitKind==0)return NO;
     [self endCameraContact];
-    if([self tryWorldTargetTap])return;
+    /* World-target selection owns its delayed mouse-up (Android uses 90 ms).
+     * Tell touchesEnded not to release that press synchronously. */
+    if([self tryWorldTargetTap])return YES;
     s2i_touch_mouse_warp((float)(self.pickedPoint.x/self.bounds.size.width),(float)(self.pickedPoint.y/self.bounds.size.height),
       (float)self.bounds.size.width,(float)self.bounds.size.height);
     s2i_touch_mouse_button(0,1);s2i_touch_mouse_button(0,0);
+    return NO;
 }
 - (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     (void)event;
     BOOL primaryEnded=self.primary&&[touches containsObject:self.primary];
     BOOL secondaryEnded=self.secondary&&[touches containsObject:self.secondary];
     if(primaryEnded&&secondaryEnded){
-        [self cancelLongPress];if(self.catalogDrag&&[self buildBuyContext:s2i_touch_context()]&&s2i_touch_tool_token()==2){self.originContext=s2i_touch_context();self.originTool=s2i_touch_tool_token();self.originSize=s2i_touch_game_size();self.originEpoch=s2i_touch_layout_epoch();self.validOrigin=self.originSize!=0;[self updatePreviewAtPoint:[self.primary locationInView:self]];}[self finishTap];[self endCameraContact];if(self.heldPress&&self.heldButton&&!self.moved)s2i_touch_mouse_warp((float)(self.downPoint.x/self.bounds.size.width),(float)(self.downPoint.y/self.bounds.size.height),(float)self.bounds.size.width,(float)self.bounds.size.height);s2i_touch_mouse_button(0,0);self.heldPress=self.heldButton=NO;
+        [self cancelLongPress];if(self.catalogDrag&&[self buildBuyContext:s2i_touch_context()]&&s2i_touch_tool_token()==2){self.originContext=s2i_touch_context();self.originTool=s2i_touch_tool_token();self.originSize=s2i_touch_game_size();self.originEpoch=s2i_touch_layout_epoch();self.validOrigin=self.originSize!=0;[self updatePreviewAtPoint:[self.primary locationInView:self]];}BOOL worldTargetTap=[self finishTap];[self endCameraContact];if(self.heldPress&&self.heldButton&&!self.moved)s2i_touch_mouse_warp((float)(self.downPoint.x/self.bounds.size.width),(float)(self.downPoint.y/self.bounds.size.height),(float)self.bounds.size.width,(float)self.bounds.size.height);if(!worldTargetTap)s2i_touch_mouse_button(0,0);self.heldPress=self.heldButton=NO;
         self.primary=nil;self.secondary=nil;self.validOrigin=NO;self.multi=self.pairGestureActive=self.singleCameraContinuation=NO;return;
     }
     if(primaryEnded&&self.secondary&&!secondaryEnded){
@@ -626,10 +631,10 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
             }
             self.longPressed=YES;
         }
-        [self finishTap];[self endCameraContact];
+        BOOL worldTargetTap=[self finishTap];[self endCameraContact];
         if(self.heldPress&&self.heldButton&&!self.moved)
             s2i_touch_mouse_warp((float)(self.downPoint.x/self.bounds.size.width),(float)(self.downPoint.y/self.bounds.size.height),(float)self.bounds.size.width,(float)self.bounds.size.height);
-        s2i_touch_mouse_button(0,0);self.heldPress=self.heldButton=NO;
+        if(!worldTargetTap)s2i_touch_mouse_button(0,0);self.heldPress=self.heldButton=NO;
         self.primary=nil;if(!self.targetMenu)self.validOrigin=NO;self.multi=self.pairGestureActive=self.singleCameraContinuation=NO;self.catalogDrag=self.catalogPressStarted=NO;[self refreshObjectControls];[self scheduleObjectControlRefresh:4];
     }
 }
