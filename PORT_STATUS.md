@@ -478,3 +478,12 @@ Next: compile the target, test crash/rotation cases, then implement manifest-bac
 - Added a compile-time guard in patched `recomp_types.h`: for `VOID_IOS_APP`, guest base + 4 GiB span must remain at or below the iOS ARM64 user VM ceiling. The standalone iOS SDK probe also asserts the 32 GiB base + 4 GiB span is within that limit.
 - **GitHub Actions run #218 PASS** (head `c4f9c852`): launcher-only unsigned IPA build PASS; renderer/glslang build PASS; iOS vm_map API probe PASS; selected host source compile PASS including patched `memory.c` and guest-base range guard; combined symbol audit PASS; exact 4 GiB fixed reservation probe at 32 GiB on a 16 KiB Darwin host PASS.
 - Full generated Sims 2 guest source generation, engine archive link, app link with real engine bridge, final game-enabled IPA and iPhone runtime are still not verified. The audit workflow deliberately skips private game-source generation and final link. The Codemagic full-engine push workflow is configured for this branch; its completed build result remains the next required evidence.
+
+
+
+## Phase 20 — restore Android Legacy runtime import contract in iOS documentation
+
+- Re-audited the pinned `android/port.json`: the Legacy player-import contract is `Base/TSData/`, `EP9/TSData/`, and non-empty marker `EP9/TSData/Res/Config/globalProps.xml`. It does **not** require the player to import `Sims2EP9.exe` or `ijl15.dll`.
+- Verified iOS `RootViewController.verifyGameAtRoot:` uses the same three checks and does not request EXE/DLL from the player. The app's separately installed pinned runtime overlay supplies those runtime files, matching the Android APK-owned overlay architecture.
+- Corrected `ios/App/README.md`, which previously contradicted the implementation and told users to import EXE/DLL. Documentation now clearly separates player-owned game data from app-owned port runtime resources and states that launcher-only IPA is not a playable game build.
+- **Source verified:** importer contract and documentation aligned. No new native build or device test is implied by this documentation change.
