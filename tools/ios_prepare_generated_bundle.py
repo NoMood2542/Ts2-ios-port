@@ -90,38 +90,31 @@ def main() -> int:
     if not sources:
         raise SystemExit("the completed lift contains no generated C sources")
 
-    # Fail closed if any generated guest code still dereferences the guest
-    # window through legacy MEM* or ADDR macros. Checked helper calls are the
-    # only permitted path for iOS lifted guest-memory accesses.
-    raw_access = re.compile(r"\b(?:MEM(?:8|16|32|64|F|D)|ADDR|GPTR|MEMSET(?:16|32))\s*\(")
+    # Audit the actual compiler inputs after upstream override_source() has
+    # applied the pinned source transformations. Raw lifted C intentionally
+    # contains MEM*/ADDR guest primitives; rejecting those before rewriting
+    # would reject valid source before its checked iOS memory lowering runs.
+    raw_access = re.compile(r"\\b(?:MEM(?:8|16|32|64|F|D)|ADDR|GPTR|MEMSET(?:16|32))\\s*\\(")
+    non_code = re.compile(
+        r'"(?:\\\\.|[^"\\\\])*"|/\\*.*?\\*/|//[^\\n]*',
+        re.DOTALL,
+    )
     violations = []
-    for source in sources:
-        source_text = source.read_text(encoding="utf-8", errors="replace")
-        non_code = re.compile(
-            r'"(?:\\.|[^"\\])*"|/\*.*?\*/|//[^\n]*',
-            re.DOTALL,
-        )
-        clean_text = non_code.sub(
-            lambda match: "\n" * match.group(0).count("\n"), source_text
-        )
-        for match in raw_access.finditer(clean_text):
-            line = clean_text.count("\n", 0, match.start()) + 1
-            violations.append(f"{source.relative_to(upstream)}:{line}: {match.group(0).strip()}")
-    if violations:
-        print("UNSAFE_RAW_GUEST_ACCESS:")
-        print("\n".join(violations[:200]))
-        if len(violations) > 200:
-            print(f"... and {len(violations) - 200} more")
-        raise SystemExit(
-            "generated iOS guest code still contains unchecked guest-memory primitives (MEM*, ADDR, GPTR, MEMSET*)"
-        )
-    print(f"CHECKED_GUEST_MEMORY_AUDIT=PASS sources={len(sources)} raw_accesses=0")
 
     records = []
     for source in sources:
         if not source.is_file():
             raise SystemExit(f"generated source is missing: {source}")
         compiled, extra_flags = android_builder.override_source(source, local_xmm=True)
+        compiled_text = compiled.read_text(encoding="utf-8", errors="replace")
+        clean_text = non_code.sub(
+            lambda match: "\\n" * match.group(0).count("\\n"), compiled_text
+        )
+        for match in raw_access.finditer(clean_text):
+            line = clean_text.count("\\n", 0, match.start()) + 1
+            violations.append(
+                f"{compiled.relative_to(upstream)}:{line}: {match.group(0).strip()}"
+            )
         records.append({
             "source": source.relative_to(upstream).as_posix(),
             "source_sha256": sha256(source),
@@ -129,6 +122,16 @@ def main() -> int:
             "sha256": sha256(compiled),
             "extra_flags": list(extra_flags),
         })
+
+    if violations:
+        print("UNSAFE_RAW_GUEST_ACCESS_IN_COMPILED_SOURCE:")
+        print("\\n".join(violations[:200]))
+        if len(violations) > 200:
+            print(f"... and {len(violations) - 200} more")
+        raise SystemExit(
+            "compiled iOS guest source still contains unchecked guest-memory primitives"
+        )
+    print(f"CHECKED_GUEST_MEMORY_AUDIT=PASS sources={len(records)} raw_accesses=0")
 
     manifest_path = android_builder.OUT / "manifest.json"
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
