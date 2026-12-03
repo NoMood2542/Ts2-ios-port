@@ -135,12 +135,141 @@ static NSURL *S2ApplicationSupportDirectory(void)
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(rendererPresented) name:S2RendererFramePresentedNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(rendererFailed:) name:S2RendererFailureNotification object:nil];
 
+    [self reconcileImportTransaction];
     [self loadPreviouslyImportedGame];
 }
 
 - (void)dealloc
 {
     [NSNotificationCenter.defaultCenter removeObserver:self];
+}
+
+- (NSURL *)gameDirectoryNamed:(NSString *)name
+{
+    return [S2ApplicationSupportDirectory() URLByAppendingPathComponent:name isDirectory:YES];
+}
+
+- (unsigned long long)folderBytesAtURL:(NSURL *)root safe:(BOOL *)safe
+{
+    NSFileManager *fm = NSFileManager.defaultManager;
+    NSNumber *isDirectory = nil;
+    NSNumber *isSymlink = nil;
+    NSError *error = nil;
+    if (![root getResourceValue:&isDirectory forKey:NSURLIsDirectoryKey error:&error] ||
+        !isDirectory.boolValue) {
+        if (safe) *safe = NO;
+        return 0;
+    }
+    [root getResourceValue:&isSymlink forKey:NSURLIsSymbolicLinkKey error:nil];
+    if (isSymlink.boolValue) {
+        if (safe) *safe = NO;
+        return 0;
+    }
+
+    unsigned long long total = 0;
+    NSDirectoryEnumerator *enumerator = [fm enumeratorAtURL:root
+        includingPropertiesForKeys:@[NSURLIsDirectoryKey, NSURLIsSymbolicLinkKey, NSURLFileSizeKey]
+        options:0 errorHandler:^BOOL(NSURL *url, NSError *enumerationError) {
+            (void)url; (void)enumerationError;
+            if (safe) *safe = NO;
+            return NO;
+        }];
+    for (NSURL *item in enumerator) {
+        NSNumber *directory = nil, *symlink = nil, *size = nil;
+        NSError *itemError = nil;
+        if (![item getResourceValue:&directory forKey:NSURLIsDirectoryKey error:&itemError] ||
+            itemError ||
+            ![item getResourceValue:&symlink forKey:NSURLIsSymbolicLinkKey error:&itemError] ||
+            itemError) {
+            if (safe) *safe = NO;
+            continue;
+        }
+        if (symlink.boolValue) {
+            if (safe) *safe = NO;
+            [enumerator skipDescendants];
+            continue;
+        }
+        if (!directory.boolValue) {
+            if (![item getResourceValue:&size forKey:NSURLFileSizeKey error:&itemError] || itemError) {
+                if (safe) *safe = NO;
+                continue;
+            }
+            unsigned long long bytes = size.unsignedLongLongValue;
+            if (ULLONG_MAX - total < bytes) {
+                if (safe) *safe = NO;
+                return ULLONG_MAX;
+            }
+            total += bytes;
+        }
+    }
+    return total;
+}
+
+- (BOOL)hasImportCapacityForSource:(NSURL *)source errorMessage:(NSString **)message
+{
+    BOOL safe = YES;
+    unsigned long long bytes = [self folderBytesAtURL:source safe:&safe];
+    if (!safe || bytes == 0 || bytes == ULLONG_MAX) {
+        if (message) *message = @"The selected folder could not be measured safely. Symbolic links or unreadable files are not supported.";
+        return NO;
+    }
+    NSURL *volume = [S2ApplicationSupportDirectory() URLByAppendingPathComponent:@"."];
+    NSNumber *available = nil;
+    NSError *error = nil;
+    if (![volume getResourceValue:&available forKey:NSURLVolumeAvailableCapacityForImportantUsageKey error:&error] ||
+        !available || available.longLongValue < 0) {
+        if (message) *message = @"Could not verify available storage before import. Free up storage and try again.";
+        return NO;
+    }
+    const unsigned long long reserve = 128ULL * 1024ULL * 1024ULL;
+    unsigned long long required = bytes > ULLONG_MAX - reserve ? ULLONG_MAX : bytes + reserve;
+    if (available.unsignedLongLongValue < required) {
+        double needGB = (double)required / (1024.0 * 1024.0 * 1024.0);
+        double freeGB = (double)available.unsignedLongLongValue / (1024.0 * 1024.0 * 1024.0);
+        if (message) *message = [NSString stringWithFormat:@"Not enough free space. Import needs approximately %.2f GB including safety space; %.2f GB is available.", needGB, freeGB];
+        return NO;
+    }
+    return YES;
+}
+
+- (void)reconcileImportTransaction
+{
+    NSFileManager *fm = NSFileManager.defaultManager;
+    NSURL *destination = [self gameDirectoryNamed:@"Game"];
+    NSURL *previous = [self gameDirectoryNamed:@"Game.previous"];
+    NSURL *staging = [self gameDirectoryNamed:@"Game.importing"];
+    BOOL destinationExists = [fm fileExistsAtPath:destination.path];
+    BOOL previousExists = [fm fileExistsAtPath:previous.path];
+    BOOL stagingExists = [fm fileExistsAtPath:staging.path];
+    BOOL destinationValid = destinationExists && [self verifyGameAtRoot:destination showErrors:NO];
+    BOOL previousValid = previousExists && [self verifyGameAtRoot:previous showErrors:NO];
+
+    if (destinationValid) {
+        if (previousExists) [fm removeItemAtURL:previous error:nil];
+        if (stagingExists) [fm removeItemAtURL:staging error:nil];
+        return;
+    }
+    if (previousValid) {
+        if (destinationExists && ![fm removeItemAtURL:destination error:nil]) {
+            self.statusLabel.text = @"An interrupted import was detected. The previous verified game is preserved for recovery.";
+            return;
+        }
+        NSError *restoreError = nil;
+        if ([fm moveItemAtURL:previous toURL:destination error:&restoreError] &&
+            [self verifyGameAtRoot:destination showErrors:NO]) {
+            if (stagingExists) [fm removeItemAtURL:staging error:nil];
+            self.statusLabel.text = @"Recovered the previous verified game after an interrupted import.";
+            return;
+        }
+        self.statusLabel.text = [NSString stringWithFormat:@"Game recovery needs attention: %@", restoreError.localizedDescription ?: @"the previous game could not be restored."];
+        return;
+    }
+    if (stagingExists && ![self verifyGameAtRoot:staging showErrors:NO]) {
+        [fm removeItemAtURL:staging error:nil];
+    }
+    if (stagingExists && [fm fileExistsAtPath:staging.path]) {
+        self.statusLabel.text = @"An interrupted import was found. The staged copy was preserved; import again to complete installation safely.";
+    }
 }
 
 - (void)loadPreviouslyImportedGame
@@ -189,12 +318,20 @@ static NSURL *S2ApplicationSupportDirectory(void)
     BOOL scoped = [source startAccessingSecurityScopedResource];
     @try {
         if (![self verifyGameAtRoot:source showErrors:YES]) return;
-        NSURL *parent = S2ApplicationSupportDirectory();
-        NSURL *destination = [parent URLByAppendingPathComponent:@"Game" isDirectory:YES];
+
+        NSString *capacityError = nil;
+        if (![self hasImportCapacityForSource:source errorMessage:&capacityError]) {
+            [self showMessage:@"Not enough safe storage" message:capacityError ?: @"The selected folder cannot be imported safely."];
+            return;
+        }
+
+        NSURL *destination = [self gameDirectoryNamed:@"Game"];
+        NSURL *staging = [self gameDirectoryNamed:@"Game.importing"];
+        NSURL *previous = [self gameDirectoryNamed:@"Game.previous"];
         NSFileManager *fm = NSFileManager.defaultManager;
-        NSURL *staging = [parent URLByAppendingPathComponent:@"Game.importing" isDirectory:YES];
-        [fm removeItemAtURL:staging error:nil];
         NSError *error = nil;
+
+        [fm removeItemAtURL:staging error:nil];
         if (![fm copyItemAtURL:source toURL:staging error:&error]) {
             [self showMessage:@"Import failed" message:error.localizedDescription ?: @"The selected folder could not be copied."];
             return;
@@ -203,11 +340,37 @@ static NSURL *S2ApplicationSupportDirectory(void)
             [fm removeItemAtURL:staging error:nil];
             return;
         }
-        [fm removeItemAtURL:destination error:nil];
+
+        BOOL hadDestination = [fm fileExistsAtPath:destination.path];
+        if (hadDestination) {
+            [fm removeItemAtURL:previous error:nil];
+            if (![fm moveItemAtURL:destination toURL:previous error:&error]) {
+                [self showMessage:@"Import failed" message:error.localizedDescription ?: @"The existing game could not be preserved before installation."];
+                return;
+            }
+        }
+
+        error = nil;
         if (![fm moveItemAtURL:staging toURL:destination error:&error]) {
-            [self showMessage:@"Import failed" message:error.localizedDescription ?: @"The verified game folder could not be installed."];
+            if (hadDestination && [fm fileExistsAtPath:previous.path]) {
+                NSError *restoreError = nil;
+                [fm moveItemAtURL:previous toURL:destination error:&restoreError];
+            }
+            [self showMessage:@"Import failed" message:error.localizedDescription ?: @"The verified game folder could not be installed. The previous game was retained when possible."];
             return;
         }
+
+        if (![self verifyGameAtRoot:destination showErrors:NO]) {
+            [fm removeItemAtURL:destination error:nil];
+            if (hadDestination && [fm fileExistsAtPath:previous.path]) {
+                NSError *restoreError = nil;
+                [fm moveItemAtURL:previous toURL:destination error:&restoreError];
+            }
+            [self showMessage:@"Import verification failed" message:@"The installed copy did not pass its integrity check. The previous game was restored when available."];
+            return;
+        }
+
+        [fm removeItemAtURL:previous error:nil];
         self.gameRootURL = destination;
         self.launchButton.enabled = YES;
 #if defined(S2_ENGINE_LINKED)
