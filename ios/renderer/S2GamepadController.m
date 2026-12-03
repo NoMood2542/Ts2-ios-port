@@ -105,15 +105,18 @@ static float S2GamepadAxis(float value)
 - (void)controllerConnected:(NSNotification *)note
 {
     GCController *controller=note.object;
-    if(self.running&&!self.controller)[self attachController:controller];
+    dispatch_async(dispatch_get_main_queue(),^{if(self.running&&!self.suspended&&!self.controller)[self attachController:controller];});
 }
 - (void)controllerDisconnected:(NSNotification *)note
 {
-    if(note.object==self.controller){
-        self.controller=nil;[self clearAxes];
-        self.pointerView.hidden=YES;
-    }
-    if(self.running&&!self.controller)[self attachController:GCController.controllers.firstObject];
+    GCController *disconnected=note.object;
+    dispatch_async(dispatch_get_main_queue(),^{
+        if(disconnected==self.controller){
+            self.controller=nil;[self clearAxes];
+            self.pointerView.hidden=YES;
+        }
+        if(self.running&&!self.suspended&&!self.controller)[self attachController:GCController.controllers.firstObject];
+    });
 }
 - (void)attachController:(GCController *)controller
 {
@@ -128,26 +131,30 @@ static float S2GamepadAxis(float value)
     if(pad){
         pad.leftThumbstick.valueChangedHandler=^(GCControllerDirectionPad *stick,float x,float y){
             (void)stick;
-            __strong typeof(weakSelf) self=weakSelf;if(!self||!self.running)return;
-            self.leftX=S2GamepadAxis(x);self.leftY=S2GamepadAxis(y);[self wakeDisplayLink];
+            __strong typeof(weakSelf) self=weakSelf;if(!self)return;
+            dispatch_async(dispatch_get_main_queue(),^{if(!self.running||self.suspended)return;
+                self.leftX=S2GamepadAxis(x);self.leftY=S2GamepadAxis(y);[self wakeDisplayLink];});
         };
         pad.rightThumbstick.valueChangedHandler=^(GCControllerDirectionPad *stick,float x,float y){
             (void)stick;
-            __strong typeof(weakSelf) self=weakSelf;if(!self||!self.running)return;
-            self.rightX=S2GamepadAxis(x);self.rightY=S2GamepadAxis(y);[self wakeDisplayLink];
+            __strong typeof(weakSelf) self=weakSelf;if(!self)return;
+            dispatch_async(dispatch_get_main_queue(),^{if(!self.running||self.suspended)return;
+                self.rightX=S2GamepadAxis(x);self.rightY=S2GamepadAxis(y);[self wakeDisplayLink];});
         };
         pad.leftTrigger.valueChangedHandler=^(GCControllerButtonInput *button,float value,BOOL pressed){
             (void)button;(void)pressed;
-            __strong typeof(weakSelf) self=weakSelf;if(!self||!self.running)return;
-            self.leftTrigger=fmaxf(0.0f,fminf(1.0f,value));[self wakeDisplayLink];
+            __strong typeof(weakSelf) self=weakSelf;if(!self)return;
+            dispatch_async(dispatch_get_main_queue(),^{if(!self.running||self.suspended)return;
+                self.leftTrigger=fmaxf(0.0f,fminf(1.0f,value));[self wakeDisplayLink];});
         };
         pad.rightTrigger.valueChangedHandler=^(GCControllerButtonInput *button,float value,BOOL pressed){
             (void)button;(void)pressed;
-            __strong typeof(weakSelf) self=weakSelf;if(!self||!self.running)return;
-            self.rightTrigger=fmaxf(0.0f,fminf(1.0f,value));[self wakeDisplayLink];
+            __strong typeof(weakSelf) self=weakSelf;if(!self)return;
+            dispatch_async(dispatch_get_main_queue(),^{if(!self.running||self.suspended)return;
+                self.rightTrigger=fmaxf(0.0f,fminf(1.0f,value));[self wakeDisplayLink];});
         };
-        pad.leftShoulder.pressedChangedHandler=^(GCControllerButtonInput *b,float v,BOOL down){(void)b;(void)v;__strong typeof(weakSelf) self=weakSelf;if(self)[self shoulderChanged:down direction:-1];};
-        pad.rightShoulder.pressedChangedHandler=^(GCControllerButtonInput *b,float v,BOOL down){(void)b;(void)v;__strong typeof(weakSelf) self=weakSelf;if(self)[self shoulderChanged:down direction:1];};
+        pad.leftShoulder.pressedChangedHandler=^(GCControllerButtonInput *b,float v,BOOL down){(void)b;(void)v;__strong typeof(weakSelf) self=weakSelf;if(self)dispatch_async(dispatch_get_main_queue(),^{if(self.running&&!self.suspended)[self shoulderChanged:down direction:-1];});};
+        pad.rightShoulder.pressedChangedHandler=^(GCControllerButtonInput *b,float v,BOOL down){(void)b;(void)v;__strong typeof(weakSelf) self=weakSelf;if(self)dispatch_async(dispatch_get_main_queue(),^{if(self.running&&!self.suspended)[self shoulderChanged:down direction:1];});};
         pad.leftThumbstickButton.pressedChangedHandler=^(GCControllerButtonInput *b,float v,BOOL down){(void)b;(void)v;__strong typeof(weakSelf) self=weakSelf;if(self){self.slow=down;[self wakeDisplayLink];}};
         pad.rightThumbstickButton.pressedChangedHandler=^(GCControllerButtonInput *b,float v,BOOL down){(void)b;(void)v;__strong typeof(weakSelf) self=weakSelf;if(self){self.tilt=down;[self wakeDisplayLink];}};
         [self bindButton:pad.buttonA key:0 rightMouse:NO];
@@ -170,6 +177,7 @@ static float S2GamepadAxis(float value)
 }
 - (void)shoulderChanged:(BOOL)pressed direction:(int)direction
 {
+    if(!self.running||self.suspended)return;
     if(direction<0)self.leftShoulder=pressed;else self.rightShoulder=pressed;
     if(pressed){
         unsigned context=s2i_touch_context();
@@ -213,11 +221,12 @@ static float S2GamepadAxis(float value)
     __weak typeof(self) weakSelf=self;
     dpad.valueChangedHandler=^(GCControllerDirectionPad *pad,float x,float y){
         (void)pad;
-        __strong typeof(weakSelf) self=weakSelf;if(!self||!self.running)return;
-        int hx=(int)lrintf(x),hy=(int)lrintf(y);
-        if(hx!=self.hatX&&hx!=0)[self scroll:-hx];
-        if(hy!=self.hatY&&hy!=0)[self scroll:-hy];
-        self.hatX=hx;self.hatY=hy;
+        __strong typeof(weakSelf) self=weakSelf;if(!self)return;
+        dispatch_async(dispatch_get_main_queue(),^{if(!self.running||self.suspended)return;
+            int hx=(int)lrintf(x),hy=(int)lrintf(y);
+            if(hx!=self.hatX&&hx!=0)[self scroll:-hx];
+            if(hy!=self.hatY&&hy!=0)[self scroll:-hy];
+            self.hatX=hx;self.hatY=hy;});
     };
 }
 - (void)sendKey:(uint32_t)key
