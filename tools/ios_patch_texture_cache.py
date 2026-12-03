@@ -95,7 +95,7 @@ def main() -> None:
         if (h.signature == current_signature) {""",
         "validate warm cache against every game package")
 
-converter = replace_once(converter,
+    converter = replace_once(converter,
         """    const std::string &game = source.game;
     begin(S2TEXCONV_SCANNING);
     cancelled = false;
