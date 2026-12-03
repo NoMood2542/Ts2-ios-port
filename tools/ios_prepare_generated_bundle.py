@@ -94,9 +94,9 @@ def main() -> int:
     # applied the pinned source transformations. Raw lifted C intentionally
     # contains MEM*/ADDR guest primitives; rejecting those before rewriting
     # would reject valid source before its checked iOS memory lowering runs.
-    raw_access = re.compile(r"\\b(?:MEM(?:8|16|32|64|F|D)|ADDR|GPTR|MEMSET(?:16|32))\\s*\\(")
+    raw_access = re.compile(r"\b(?:MEM(?:8|16|32|64|F|D)|ADDR|GPTR|MEMSET(?:16|32))\s*\(")
     non_code = re.compile(
-        r'"(?:\\\\.|[^"\\\\])*"|/\\*.*?\\*/|//[^\\n]*',
+        r'"(?:\\.|[^"\\])*"|/\*.*?\*/|//[^\n]*',
         re.DOTALL,
     )
     violations = []
@@ -108,10 +108,10 @@ def main() -> int:
         compiled, extra_flags = android_builder.override_source(source, local_xmm=True)
         compiled_text = compiled.read_text(encoding="utf-8", errors="replace")
         clean_text = non_code.sub(
-            lambda match: "\\n" * match.group(0).count("\\n"), compiled_text
+            lambda match: "\n" * match.group(0).count("\n"), compiled_text
         )
         for match in raw_access.finditer(clean_text):
-            line = clean_text.count("\\n", 0, match.start()) + 1
+            line = clean_text.count("\n", 0, match.start()) + 1
             violations.append(
                 f"{compiled.relative_to(upstream)}:{line}: {match.group(0).strip()}"
             )
@@ -125,7 +125,7 @@ def main() -> int:
 
     if violations:
         print("UNSAFE_RAW_GUEST_ACCESS_IN_COMPILED_SOURCE:")
-        print("\\n".join(violations[:200]))
+        print("\n".join(violations[:200]))
         if len(violations) > 200:
             print(f"... and {len(violations) - 200} more")
         raise SystemExit(
