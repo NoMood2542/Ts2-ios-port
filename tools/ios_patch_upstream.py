@@ -349,7 +349,7 @@ new_memory_sample = """    const double mb = 1048576.0;
         phys_footprint_valid = 1;
     }
 #endif
-    void_log("[mem] rss %.0f MB phys_footprint %.0f MB%s swap %.0f MB | guest committed %.0f resident %.0f heaps %d footprint %.0f peak %.0f MB """
+    void_log("[mem] rss %.0f MB phys_footprint %.0f MB%s swap %.0f MB | guest committed %.0f resident %.0f heaps %d footprint %.0f peak %.0f MB """"
 if iostat.count(old_memory_sample) != 1:
     raise SystemExit("iostat.c: expected one original memory sample for Darwin telemetry")
 iostat = iostat.replace(old_memory_sample, new_memory_sample, 1)
