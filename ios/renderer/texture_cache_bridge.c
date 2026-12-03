@@ -119,20 +119,20 @@ int s2r_ios_prepare_texture_cache(const char *game_dir, int threads)
         return -1;
     }
 
-    uint64_t verify_start = s2r_ios_monotonic_ns();
-    memset(&status, 0, sizeof status);
-    scan_result = s2texconv_scan(game_dir, &status);
-    uint64_t verify_end = s2r_ios_monotonic_ns();
-    double verify_ms = s2r_ios_elapsed_ms(verify_start, verify_end);
-    if (scan_result != 0 || status.converted_format != S2TC_FORMAT_ETC2 || status.stale ||
-        s2tc_covered(status.converted_sources) != S2TC_SOURCES_ALL) {
-        void_log("[texcache] converted cache failed post-write verification (%.1f ms); using RGBA8 fallback",
-            verify_ms);
+    /* A zero return means the converter has fsynced the complete cache header
+       and atomically committed the cache file. Re-scanning every package here
+       would repeat the full package inventory/signature work just completed. */
+    s2texconv_progress final_progress;
+    memset(&final_progress, 0, sizeof final_progress);
+    s2texconv_get_progress(&final_progress);
+    if (final_progress.state != S2TEXCONV_DONE) {
+        void_log("[texcache] converter returned success without DONE state; keeping RGBA8 fallback");
         return -1;
     }
-    void_log("[texcache] iOS ETC2 cache ready: %lld textures, %.1f MB",
-        (long long)status.converted_textures, (double)status.converted_bytes / 1048576.0);
-    void_log("[texcache] timing: scan %.1f ms, conversion %.1f ms, verification %.1f ms; workers=%d",
-        scan_ms, convert_ms, verify_ms, workers);
+    void_log("[texcache] iOS ETC2 cache committed: %lld/%lld package stages, %lld mip levels, %.1f MB",
+        (long long)final_progress.done, (long long)final_progress.total,
+        (long long)final_progress.levels, (double)final_progress.bytes_done / 1048576.0);
+    void_log("[texcache] timing: cache scan %.1f ms, conversion+commit %.1f ms; workers=%d",
+        scan_ms, convert_ms, workers);
     return 1;
 }

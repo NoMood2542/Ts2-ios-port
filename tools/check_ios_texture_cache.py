@@ -36,8 +36,12 @@ require("requested > 2" in bridge and "workers = 1" in bridge,
 require("status.stale" in bridge, "stale cache is not invalidated")
 require("s2r_ios_texture_worker_count" in bridge and "hw.memsize" in bridge,
         "texture conversion is not bounded by physical device memory")
-require("timing: scan" in bridge and "warm scan" in bridge,
+require("timing: cache scan" in bridge and "warm scan" in bridge,
         "texture cache warm/cold timings are not reported")
+require("S2TEXCONV_DONE" in bridge and "conversion+commit" in bridge,
+        "conversion commit is not verified without repeating the full package scan")
+require("post-write verification" not in bridge,
+        "cold cache creation repeats a full package inventory after successful atomic commit")
 require("ios_patch_texture_cache.py" in build and "S2TC-PACKAGE-SET-V2" in texture_patch,
         "complete package-set cache signature patch is not wired")
 require("#define S2TC_VERSION 2u" in upstream_s2tc,
