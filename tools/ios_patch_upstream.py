@@ -330,9 +330,9 @@ if iostat.count("#include <malloc.h>") != 1 or iostat.count("    struct mallinfo
 iostat = iostat.replace("#include <malloc.h>", "#if !defined(__APPLE__)\n#include <malloc.h>\n#endif", 1)
 iostat = iostat.replace("    struct mallinfo host = mallinfo();", "    double host_malloc_mb = 0.0;\n#if !defined(__APPLE__)\n    struct mallinfo host = mallinfo();\n    host_malloc_mb = (double)host.uordblks / 1048576.0;\n#endif", 1)
 iostat = iostat.replace("(double)host.uordblks / mb,", "host_malloc_mb,", 1)
-iostat = iostat.replace("#include <unistd.h>\\n", "#include <unistd.h>\\n#if defined(__APPLE__)\\n#include <mach/mach.h>\\n#include <mach/task_info.h>\\n#endif\\n", 1)
+iostat = iostat.replace("#include <unistd.h>\n", "#include <unistd.h>\n#if defined(__APPLE__)\n#include <mach/mach.h>\n#include <mach/task_info.h>\n#endif\n", 1)
 old_memory_sample = """    const double mb = 1048576.0;
-    void_log("[mem] rss %.0f MB swap %.0f MB | guest committed %.0f resident %.0f heaps %d footprint %.0f peak %.0f MB """
+    void_log("[mem] rss %.0f MB swap %.0f MB | guest committed %.0f resident %.0f heaps %d footprint %.0f peak %.0f MB """"
 new_memory_sample = """    const double mb = 1048576.0;
     long rss_kb = proc_kb("/proc/self/status", "VmRSS:");
     long swap_kb = proc_kb("/proc/self/status", "VmSwap:");
@@ -353,8 +353,8 @@ new_memory_sample = """    const double mb = 1048576.0;
 if iostat.count(old_memory_sample) != 1:
     raise SystemExit("iostat.c: expected one original memory sample for Darwin telemetry")
 iostat = iostat.replace(old_memory_sample, new_memory_sample, 1)
-args_old = '        proc_kb("/proc/self/status", "VmRSS:") / 1024.0, proc_kb("/proc/self/status", "VmSwap:") / 1024.0,\\n        committed / mb, resident / mb, heaps, footprint / mb, peak / mb, released / mb, host_malloc_mb,'
-args_new = '        rss_mb, phys_footprint_mb, phys_footprint_valid ? "" : " (unavailable)", swap_mb,\\n        committed / mb, resident / mb, heaps, footprint / mb, peak / mb, released / mb, host_malloc_mb,'
+args_old = '        proc_kb("/proc/self/status", "VmRSS:") / 1024.0, proc_kb("/proc/self/status", "VmSwap:") / 1024.0,\n        committed / mb, resident / mb, heaps, footprint / mb, peak / mb, released / mb, host_malloc_mb,'
+args_new = '        rss_mb, phys_footprint_mb, phys_footprint_valid ? "" : " (unavailable)", swap_mb,\n        committed / mb, resident / mb, heaps, footprint / mb, peak / mb, released / mb, host_malloc_mb,'
 if iostat.count(args_old) != 1:
     raise SystemExit("iostat.c: expected one original memory argument list")
 iostat = iostat.replace(args_old, args_new, 1)
