@@ -70,6 +70,12 @@ def main():
             symbol_check = {"void_game_main": "_void_game_main" in symbols,
                             "no_cli_main": "_main" not in symbols}
             success = nm.returncode == 0 and all(symbol_check.values())
+        elif success and row["path"] == "android/host/sims2_resource.c":
+            nm = subprocess.run(["xcrun", "nm", "-gU", str(object_path)],
+                text=True, capture_output=True)
+            symbols = {line.split()[-1] for line in nm.stdout.splitlines() if line.split()}
+            symbol_check = {"resource_native_fallback": "_sub_A09AC040_native" in symbols}
+            success = nm.returncode == 0 and all(symbol_check.values())
         result = {
             "source": row["path"],
             "manifest_classification": row["classification"],
