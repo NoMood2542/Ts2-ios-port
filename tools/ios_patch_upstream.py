@@ -1257,7 +1257,7 @@ if build_android.count(thumbnail_guard) != 1:
     raise SystemExit("build_android.py: expected exactly one thumbnail call-site guard")
 build_android = build_android.replace(
     thumbnail_guard,
-    '                        return original_thumbnail_text  # Optional preview deferral: keep original call sites when layout differs.',
+    '                        text = original_thumbnail_text; break  # Optional preview deferral: keep original call sites when layout differs.',
     1,
 )
 changes.append("Preserve original thumbnail call sites atomically when optional preview deferral fingerprints differ")
