@@ -1261,6 +1261,23 @@ build_android = build_android.replace(
     1,
 )
 changes.append("Preserve original thumbnail call sites atomically when optional preview deferral fingerprints differ")
+ucp_block = r"""                    if text.count(call) != 1:
+                        raise ValueError("expected one UCP floor button call")
+                    before = b"    const uint32_t toolbar = esi, old_floor = MEM32(toolbar + 0x34);\n"
+                    after = b"\n    if (MEM32(toolbar + 0x34) != old_floor) s2_touch_note_floor_button();"
+                    text = b"void s2_touch_note_floor_button(void);\n" + text.replace(
+                        call, before + call + after, 1)"""
+if build_android.count(ucp_block) != 1:
+    raise SystemExit("build_android.py: expected exactly one UCP floor callback patch block")
+ucp_replacement = r"""                    if text.count(call) == 1:
+                        before = b"    const uint32_t toolbar = esi, old_floor = MEM32(toolbar + 0x34);\n"
+                        after = b"\n    if (MEM32(toolbar + 0x34) != old_floor) s2_touch_note_floor_button();"
+                        text = b"void s2_touch_note_floor_button(void);\n" + text.replace(
+                            call, before + call + after, 1)
+                    # If the lifted call-site differs, keep the original toolbar code."""
+build_android = build_android.replace(ucp_block, ucp_replacement, 1)
+changes.append("Make the optional touch floor-button notification conditional on its exact lifted call-site fingerprint")
+
 pie_menu_guard = '        raise ValueError(f"{name}: expected two pie-menu map value loads")'
 if build_android.count(pie_menu_guard) != 1:
     raise SystemExit("build_android.py: expected exactly one pie-menu layout guard")
