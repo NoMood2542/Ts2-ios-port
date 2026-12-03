@@ -183,8 +183,10 @@ test -s "$MOLTENVK_STATIC"
 echo "== Apply remaining iOS host, renderer and audio patches =="
 python tools/ios_patch_main.py
 python tools/ios_patch_renderer.py
+python tools/ios_patch_texture_cache.py
 python tools/ios_patch_audio.py
 python tools/check_ios_navigation_input.py
+python tools/check_ios_texture_cache.py
 
 echo "== Build the native host and renderer objects =="
 python tools/ios_source_inventory.py

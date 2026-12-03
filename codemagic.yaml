@@ -217,6 +217,8 @@ workflows:
       branch_patterns:
         - pattern: work/ios-renderer-link-audit
           include: true
+        - pattern: work/ios-texture-pipeline-optimization
+          include: true
 
     cache:
       cache_paths:

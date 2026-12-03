@@ -388,6 +388,112 @@ def main():
         """    dci.bindingCount = 56; dci.pBindings = binds;""",
         "create the expanded 56-binding main descriptor layout")
 
+    # Vulkan guarantees at least 16 vertex bindings (indices 0..15). The old
+    # fallback hard-coded binding 16, which may exceed the device limit.
+    old_vertex_input = """    /* ---- vertex input: each declared input from its element, or a constant (0,0,0,1) */
+    VkBuffer vbs[17] = { 0 };
+    VkDeviceSize vb_offsets[17] = { 0 };
+    for (uint32_t loc = 0; loc < 16; ++loc) {
+        if (!(vs->inputs & (1u << loc))) continue;
+        const d3d_vertex_element *e = s2r_input_element(d, draw->vs, loc);
+        uint32_t i = k.nattr++;
+        k.attr[i].loc = (uint8_t)loc;
+        uint32_t tbit = e && e->type < 32 ? 1u << e->type : 0;
+        s2r_buffer *b = e && e->stream < 16 && !draw->up_vertices ? s2r_buffer_of((d3d_buffer *)st->streams[e->stream]) : NULL;
+        vk_buf *vb = b ? (vk_buf *)b->backend : NULL;
+        int from_up = e && draw->up_vertices && e->stream == 0;
+        if ((!vb && !from_up) || !(tbit & V.vtype_float)) {
+            k.attr[i].binding = 16; k.attr[i].format = 255; k.attr[i].offset = 0;
+            k.bindings |= 1u << 16; k.stride[16] = 0;
+            vbs[16] = V.default_vb;
+            continue;
+        }
+        k.attr[i].binding = (uint8_t)e->stream; k.attr[i].offset = e->offset;
+        k.attr[i].format = e->type;
+        k.bindings |= 1u << e->stream;
+        if (draw->instances && (st->stream_freq[e->stream] & 0x80000000u)) k.instanced |= 1u << e->stream;
+        if (from_up) {
+            k.stride[0] = (uint16_t)draw->up_stride;
+            vbs[0] = V.stream.buf;
+            vb_offsets[0] = up_vb;
+        } else {
+            k.stride[e->stream] = (uint16_t)st->stream_stride[e->stream];
+            vb->v[vb->cur].used = V.serial;
+            vbs[e->stream] = vb->v[vb->cur].buf;
+            vb_offsets[e->stream] = st->stream_offset[e->stream];
+        }
+    }
+    VkPipeline pipe = pipeline_get(&k, vs, ps);"""
+    new_vertex_input = """    /* ---- real input streams first, then a spare supported binding for constants */
+    uint32_t binding_limit = V.props.limits.maxVertexInputBindings;
+    if (binding_limit > 17u) binding_limit = 17u;
+    uint32_t real_bindings = 0;
+    for (uint32_t loc = 0; loc < 16; ++loc) {
+        if (!(vs->inputs & (1u << loc))) continue;
+        const d3d_vertex_element *e = s2r_input_element(d, draw->vs, loc);
+        uint32_t tbit = e && e->type < 32 ? 1u << e->type : 0;
+        s2r_buffer *b = e && e->stream < 16 && !draw->up_vertices ? s2r_buffer_of((d3d_buffer *)st->streams[e->stream]) : NULL;
+        vk_buf *vb = b ? (vk_buf *)b->backend : NULL;
+        int from_up = e && draw->up_vertices && e->stream == 0;
+        if (e && e->stream < 16 && (vb || from_up) && (tbit & V.vtype_float))
+            real_bindings |= 1u << e->stream;
+    }
+    uint32_t default_binding = UINT32_MAX;
+    for (uint32_t b = 0; b < binding_limit; ++b) {
+        if (!(real_bindings & (1u << b))) {
+            default_binding = b;
+            break;
+        }
+    }
+    VkBuffer vbs[17] = { 0 };
+    VkDeviceSize vb_offsets[17] = { 0 };
+    for (uint32_t loc = 0; loc < 16; ++loc) {
+        if (!(vs->inputs & (1u << loc))) continue;
+        const d3d_vertex_element *e = s2r_input_element(d, draw->vs, loc);
+        uint32_t i = k.nattr++;
+        k.attr[i].loc = (uint8_t)loc;
+        uint32_t tbit = e && e->type < 32 ? 1u << e->type : 0;
+        s2r_buffer *b = e && e->stream < 16 && !draw->up_vertices ? s2r_buffer_of((d3d_buffer *)st->streams[e->stream]) : NULL;
+        vk_buf *vb = b ? (vk_buf *)b->backend : NULL;
+        int from_up = e && draw->up_vertices && e->stream == 0;
+        if ((!vb && !from_up) || !(tbit & V.vtype_float)) {
+            if (default_binding == UINT32_MAX) {
+                static unsigned no_default_binding_logged;
+                if (no_default_binding_logged++ < 8)
+                    LOGVK("draw skipped: no spare vertex binding for default attributes (limit %u, used %#x)",
+                        V.props.limits.maxVertexInputBindings, real_bindings);
+                return;
+            }
+            k.attr[i].binding = (uint8_t)default_binding; k.attr[i].format = 255; k.attr[i].offset = 0;
+            k.bindings |= 1u << default_binding; k.stride[default_binding] = 0;
+            vbs[default_binding] = V.default_vb;
+            continue;
+        }
+        k.attr[i].binding = (uint8_t)e->stream; k.attr[i].offset = e->offset;
+        k.attr[i].format = e->type;
+        k.bindings |= 1u << e->stream;
+        if (draw->instances && (st->stream_freq[e->stream] & 0x80000000u)) k.instanced |= 1u << e->stream;
+        if (from_up) {
+            k.stride[0] = (uint16_t)draw->up_stride;
+            vbs[0] = V.stream.buf;
+            vb_offsets[0] = up_vb;
+        } else {
+            k.stride[e->stream] = (uint16_t)st->stream_stride[e->stream];
+            vb->v[vb->cur].used = V.serial;
+            vbs[e->stream] = vb->v[vb->cur].buf;
+            vb_offsets[e->stream] = st->stream_offset[e->stream];
+        }
+    }
+    if (k.nattr > V.props.limits.maxVertexInputAttributes) {
+        LOGVK("draw skipped: %u attributes exceed device limit %u",
+            k.nattr, V.props.limits.maxVertexInputAttributes);
+        return;
+    }
+    VkPipeline pipe = pipeline_get(&k, vs, ps);"""
+    vulkan = replace_once(vulkan, old_vertex_input, new_vertex_input,
+        "select an in-range spare Vulkan vertex binding for default attributes")
+    changes.append("Select a legal unused vertex binding for the constant-input fallback")
+
     # Rebuild only the fixed-function pixel shader from the patched source on
     # iOS. The APK's precompiled SPIR-V still has the old aliased bindings;
     # other runtime-library shaders remain loaded from the verified archive.
@@ -433,6 +539,16 @@ vec4 ff_tex{stage}(vec4 tc) {{ return FF_KIND_{stage} == 1 ? texture(samplerCube
         "recompile the fixed-function pixel shader from de-aliased GLSL on iOS")
     shaderlib_path.write_text(shaderlib, encoding="utf-8")
     changes.append("Bypass the APK's precompiled fixed-function pixel SPIR-V on iOS; glslang compiles the patched source at runtime")
+
+    vulkan = replace_once(vulkan,
+        """    V.ready = 1;
+    LOGVK(""",
+        """    V.ready = 1;
+    LOGVK("vertex input limits: bindings=%u attributes=%u binding_stride=%u attribute_offset=%u",
+        V.props.limits.maxVertexInputBindings, V.props.limits.maxVertexInputAttributes,
+        V.props.limits.maxVertexInputBindingStride, V.props.limits.maxVertexInputAttributeOffset);
+    LOGVK(""",
+        "log Vulkan vertex input device limits")
 
     vulkan_path.write_text(vulkan, encoding="utf-8")
 
@@ -754,46 +870,91 @@ void s2r_process_end(void)
     d3d_header_path.write_text(d3d_header, encoding="utf-8")
     changes.append("Use Apple OpenGL ES 3 headers for legacy GL types in the shared D3D9 ABI")
 
-    # Until an Apple-native converter/encoder is built, never consume an Android
-    # textures.s2tc cache: a cache miss inside a converted texture calls
-    # dlopen("libs2texconv.so"), which cannot exist as an iOS app library.
-    # Disabling the optional cache forces the proven DXT1/3/5 -> RGBA8 CPU
-    # conversion path in d3d9_format.c for every texture on this target.
+    # Use the upstream S2TC cache on iOS. The converter and ETC2 encoder are
+    # linked into the app; no Android .so is loaded at runtime.
     texcache_path = root / "android/host/d3d9_texcache.c"
     texcache = texcache_path.read_text(encoding="utf-8")
-    texcache = replace_once(texcache,
-        """int d3d_texcache_open(int etc2, int astc)
+    typedef_anchor = """typedef int (*encode_fn)(int, const uint8_t *, uint32_t, uint32_t, uint8_t *);
+typedef void (*decode_fn)(int, const uint8_t *, uint32_t, uint32_t, uint8_t *);
+static encode_fn encoder;
+static decode_fn decoder;"""
+    typedef_replacement = typedef_anchor + """
+#if defined(__APPLE__)
+extern int s2texconv_encode_rgba(int, const uint8_t *, uint32_t, uint32_t, uint8_t *);
+extern void s2texconv_decode_dxt(int, const uint8_t *, uint32_t, uint32_t, uint8_t *);
+#endif"""
+    texcache = replace_once(texcache, typedef_anchor, typedef_replacement,
+        "declare statically linked Apple texture codec")
+    load_anchor = """static int load_codec(void)
 {
-    if (!state) open_cache(etc2, astc);""",
-        """int d3d_texcache_open(int etc2, int astc)
+    static int tried;
+    if (!tried) {
+        tried = 1;
+        void *lib = dlopen("libs2texconv.so", RTLD_NOW | RTLD_LOCAL);
+        Dl_info self;
+        if (!lib && dladdr((void *)d3d_texcache_encode, &self) && self.dli_fname) {
+            /* A development library loaded from the app's files folder: its sibling. */
+            char path[1024];
+            snprintf(path, sizeof path, "%s", self.dli_fname);
+            char *slash = strrchr(path, '/');
+            if (slash) {
+                snprintf(slash + 1, sizeof path - (size_t)(slash + 1 - path), "libs2texconv.so");
+                lib = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+            }
+        }
+        if (lib) {
+            encoder = (encode_fn)dlsym(lib, "s2texconv_encode_rgba");
+            decoder = (decode_fn)dlsym(lib, "s2texconv_decode_dxt");
+        }
+        if (!encoder || !decoder) void_log("[texcache] libs2texconv.so encoder unavailable: %s", lib ? "symbols" : dlerror());
+    }
+    return encoder && decoder;
+}"""
+    load_replacement = """static int load_codec(void)
 {
-#if defined(VOID_IOS_APP)
-    (void)etc2; (void)astc;
-    return 0; /* iOS: no Android .so encoder; use d3d9_format.c RGBA8 decode. */
+    static int tried;
+    if (!tried) {
+        tried = 1;
+#if defined(__APPLE__)
+        encoder = s2texconv_encode_rgba;
+        decoder = s2texconv_decode_dxt;
 #else
-    if (!state) open_cache(etc2, astc);""",
-        "disable unported Android texture cache on iOS")
-    texcache = replace_once(texcache,
-        """    return state == 1 ? cache_format : 0;
-}""",
-        """    return state == 1 ? cache_format : 0;
+        void *lib = dlopen("libs2texconv.so", RTLD_NOW | RTLD_LOCAL);
+        Dl_info self;
+        if (!lib && dladdr((void *)d3d_texcache_encode, &self) && self.dli_fname) {
+            /* A development library loaded from the app's files folder: its sibling. */
+            char path[1024];
+            snprintf(path, sizeof path, "%s", self.dli_fname);
+            char *slash = strrchr(path, '/');
+            if (slash) {
+                snprintf(slash + 1, sizeof path - (size_t)(slash + 1 - path), "libs2texconv.so");
+                lib = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+            }
+        }
+        if (lib) {
+            encoder = (encode_fn)dlsym(lib, "s2texconv_encode_rgba");
+            decoder = (decode_fn)dlsym(lib, "s2texconv_decode_dxt");
+        }
+        if (!encoder || !decoder) void_log("[texcache] libs2texconv.so encoder unavailable: %s", lib ? "symbols" : dlerror());
 #endif
-}""",
-        "close iOS texture-cache compile-time fallback")
+    }
+    return encoder && decoder;
+}"""
+    texcache = replace_once(texcache, load_anchor, load_replacement,
+        "use statically linked ETC2 codec on Apple and retain dlopen on Android")
     texcache_path.write_text(texcache, encoding="utf-8")
-    changes.append("Disable optional S2TC cache on iOS until an Apple-native converter exists; force DXT1/3/5 RGBA8 CPU decode")
+    changes.append("Enable the upstream S2TC cache on iOS with statically linked ETC2 codec and RGBA8 fallback for cache misses")
 
     REPORT.write_text(json.dumps({
         "upstream": "phys-winner/pc_decomp_ts2",
-        "scope": "ephemeral CI checkout only; Android Vulkan WSI replaced by VK_EXT_metal_surface, with portability extension handling and iOS-safe DXT fallback",
+        "scope": "ephemeral CI checkout only; Android Vulkan WSI replaced by VK_EXT_metal_surface, with portability handling and native ETC2 cache/codec support",
         "changes": changes,
         "renderer_files": ["android/render/s2r_vulkan.c", "android/render/s2r_vkdriver.c", "android/render/s2r_process.c", "android/host/d3d9_texcache.c"],
         "not_implemented": [
             "UIKit lifecycle and renderer-thread synchronization validation on a physical device",
             "VK_KHR_portability_subset capability/property and feature behavior validation on iOS hardware",
             "shared D3D9 frontend and shader library full source link",
-            "iPhone 12 GPU texture upload correctness/performance and visual DXT sample comparison",
-            "Apple-native S2TC converter/cache generation (optional optimization; not required for rendering)",
+            "iPhone 12 first-run ETC2 conversion time, cache hit rate, GPU upload performance and visual parity validation",
         ],
     }, indent=2) + "\n")
 

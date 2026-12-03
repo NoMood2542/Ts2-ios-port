@@ -2,6 +2,7 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #include <limits.h>
 #include <stdlib.h>
+#include <stdint.h>
 #import "S2ZipImporter.h"
 #import "S2RuntimeAssets.h"
 #import "S2NeighborhoodBackup.h"
@@ -549,6 +550,52 @@ static NSURL *S2ApplicationSupportDirectory(void)
                     message:runtimeError.localizedDescription ?: @"The APK runtime resources are missing or invalid."];
             });
             return;
+        }
+
+        /* Match the Android launcher's one-time texture-card conversion.
+           ETC2 is native on the A14 GPU and avoids repeated DXT -> RGBA8 CPU decode. */
+        dispatch_sync(dispatch_get_main_queue(), ^{
+            self.statusLabel.text = @"Preparing compressed textures (first launch only)…";
+        });
+        typedef struct {
+            int state;
+            int64_t done, total, bytes_done, bytes_total, levels;
+        } s2r_ios_texture_progress;
+        extern void s2r_ios_texture_cache_progress(s2r_ios_texture_progress *out);
+        extern int s2r_ios_prepare_texture_cache(const char *game_dir, int threads);
+
+        /* The upstream converter exposes the same package/byte/level progress
+           that Android's launcher polls. Keep the UIKit status label live
+           while the one-time cache is prepared on this background queue. */
+        dispatch_source_t textureProgressTimer = dispatch_source_create(
+            DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0));
+        if (textureProgressTimer) {
+            dispatch_source_set_timer(textureProgressTimer, DISPATCH_TIME_NOW,
+                NSEC_PER_SEC / 2, NSEC_PER_SEC / 10);
+            dispatch_source_set_event_handler(textureProgressTimer, ^{
+                s2r_ios_texture_progress progress = {0};
+                s2r_ios_texture_cache_progress(&progress);
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    if (!self.engineRunning || self.panelView.hidden) return;
+                    if (progress.bytes_total > 0) {
+                        double fraction = (double)progress.bytes_done / (double)progress.bytes_total;
+                        if (fraction < 0.0) fraction = 0.0;
+                        if (fraction > 1.0) fraction = 1.0;
+                        int percent = (int)(fraction * 100.0);
+                        self.statusLabel.text = [NSString stringWithFormat:
+                            @"Preparing textures · %d%% · %lld mip levels",
+                            percent, (long long)progress.levels];
+                    } else {
+                        self.statusLabel.text = @"Checking existing compressed texture cache…";
+                    }
+                });
+            });
+            dispatch_resume(textureProgressTimer);
+        }
+        int textureCacheResult = s2r_ios_prepare_texture_cache(game.UTF8String, 2);
+        if (textureProgressTimer) dispatch_source_cancel(textureProgressTimer);
+        if (textureCacheResult < 0) {
+            NSLog(@"[Sims2] texture cache unavailable; renderer will use its RGBA8 fallback");
         }
 
         dispatch_sync(dispatch_get_main_queue(), ^{
