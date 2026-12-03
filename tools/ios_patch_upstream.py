@@ -332,7 +332,7 @@ iostat = iostat.replace("    struct mallinfo host = mallinfo();", "    double ho
 iostat = iostat.replace("(double)host.uordblks / mb,", "host_malloc_mb,", 1)
 iostat = iostat.replace("#include <unistd.h>\n", "#include <unistd.h>\n#if defined(__APPLE__)\n#include <mach/mach.h>\n#include <mach/task_info.h>\n#endif\n", 1)
 old_memory_sample = """    const double mb = 1048576.0;
-    void_log("[mem] rss %.0f MB swap %.0f MB | guest committed %.0f resident %.0f heaps %d footprint %.0f peak %.0f MB """"
+    void_log("[mem] rss %.0f MB swap %.0f MB | guest committed %.0f resident %.0f heaps %d footprint %.0f peak %.0f MB """""
 new_memory_sample = """    const double mb = 1048576.0;
     long rss_kb = proc_kb("/proc/self/status", "VmRSS:");
     long swap_kb = proc_kb("/proc/self/status", "VmSwap:");
