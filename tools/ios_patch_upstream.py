@@ -362,7 +362,7 @@ iostat = iostat.replace('"host malloc %.0f MB | gl textures', '"host malloc %.0f
 if "phys_footprint" not in iostat:
     raise SystemExit("iostat.c: Darwin physical-footprint telemetry was not applied")
 iostat_path.write_text(iostat, encoding="utf-8", newline="\n")
-changes.append("Disable glibc mallinfo on Apple while preserving guest/GPU memory diagnostics")
+changes.append("Add Darwin TASK_VM_INFO resident/phys_footprint telemetry and keep glibc mallinfo disabled on Apple")
 
 replace_once(root / "android/host/sims2_fast.c",
     'void sub_A0039752(void) __attribute__((alias("sims2_rgbx_row")));\nvoid sub_A003AA9F(void) __attribute__((alias("sims2_alpha_row")));',
