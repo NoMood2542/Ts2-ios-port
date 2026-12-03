@@ -879,6 +879,8 @@ special_replacements = [
      'f"{self._fmt_write(ops[0], f\'void_guest_load({addr}, 4u, 0x{insn.address:08X}u)\')}; "'),
     ('f"_seg_{m[1:]} = MEM16({addr} + 4); {comment}"',
      'f"_seg_{m[1:]} = (uint16_t)void_guest_load({addr} + 4, 2u, 0x{insn.address:08X}u); {comment}"'),
+    ('lines.append(f"_flag_a = eax; _flag_b = MEM32(edi); _flag_k = FK_CMP; "',
+     'lines.append(f"_flag_a = eax; _flag_b = (uint32_t)void_guest_load(edi, 4u, 0x{insn.address:08X}u); _flag_k = FK_CMP; "'),
 ]
 for old, new in special_replacements:
     if vendor_lift.count(old) != 1:
@@ -1148,6 +1150,32 @@ for old, new in sse_replacements:
     if sse_lift.count(old) != 1:
         raise SystemExit("lift32_sse.py: memory emitter anchor changed: " + old)
     sse_lift = sse_lift.replace(old, new, 1)
+# MOVSS/MOVSD used a dynamically selected MEM32/MEM64 lvalue instead of the
+# scalar formatter above. Rewrite both memory directions through checked APIs.
+mov_scalar_anchor = """    if m in ('movss', 'movsd') and len(ops) == 2:
+        k = 'u32' if m == 'movss' else 'u64'
+        mem = 'MEM32' if m == 'movss' else 'MEM64'
+        if di is not None and _xi(s) is not None:
+            return one(f"_xmm[{di}].{k}[0] = _xmm[{_xi(s)}].{k}[0];")
+        if di is not None:
+            return one(f"_xmm[{di}].u64[0] = {mem}({addr(s)}); _xmm[{di}].u64[1] = 0;")
+        return one(f"{mem}({addr(d)}) = _xmm[{_xi(s)}].{k}[0];")"""
+mov_scalar_replacement = """    if m in ('movss', 'movsd') and len(ops) == 2:
+        k = 'u32' if m == 'movss' else 'u64'
+        size = 4 if m == 'movss' else 8
+        if di is not None and _xi(s) is not None:
+            return one(f"_xmm[{di}].{k}[0] = _xmm[{_xi(s)}].{k}[0];")
+        if di is not None:
+            value = f"void_guest_load({addr(s)}, {size}u, 0x{pc:08X}u)"
+            if size == 4:
+                value = f"(uint32_t)({value})"
+            return one(f"_xmm[{di}].u64[0] = {value}; _xmm[{di}].u64[1] = 0;")
+        return one(f"void_guest_store({addr(d)}, (uint64_t)_xmm[{_xi(s)}].{k}[0], {size}u, 0x{pc:08X}u);")"""
+if sse_lift.count(mov_scalar_anchor) != 1:
+    raise SystemExit("lift32_sse.py: expected exactly one MOVSS/MOVSD dynamic memory emitter")
+sse_lift = sse_lift.replace(mov_scalar_anchor, mov_scalar_replacement, 1)
+changes.append("Route MOVSS/MOVSD memory source and destination through checked guest accessors")
+
 sse_lift_path.write_text(sse_lift, encoding="utf-8", newline="\n")
 changes.append("Route SSE/SSE2 lane, MXCSR and 64-bit move memory operands through checked guest accessors")
 
