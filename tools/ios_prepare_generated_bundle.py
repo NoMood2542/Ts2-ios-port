@@ -93,7 +93,7 @@ def main() -> int:
     # Fail closed if any generated guest code still dereferences the guest
     # window through legacy MEM* or ADDR macros. Checked helper calls are the
     # only permitted path for iOS lifted guest-memory accesses.
-    raw_access = re.compile(r"\b(?:MEM(?:8|16|32|64)|ADDR)\s*\(")
+    raw_access = re.compile(r"\b(?:MEM(?:8|16|32|64|F|D)|ADDR|GPTR|MEMSET(?:16|32))\s*\(")
     violations = []
     for source in sources:
         source_text = source.read_text(encoding="utf-8", errors="replace")
@@ -113,7 +113,7 @@ def main() -> int:
         if len(violations) > 200:
             print(f"... and {len(violations) - 200} more")
         raise SystemExit(
-            "generated iOS guest code still contains unchecked MEM*/ADDR accesses"
+            "generated iOS guest code still contains unchecked guest-memory primitives (MEM*, ADDR, GPTR, MEMSET*)"
         )
     print(f"CHECKED_GUEST_MEMORY_AUDIT=PASS sources={len(sources)} raw_accesses=0")
 
