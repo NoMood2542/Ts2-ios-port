@@ -37,6 +37,7 @@ targets:
       - sdk: OpenGLES.framework
       - sdk: AVFAudio.framework
       - sdk: AudioToolbox.framework
+      - sdk: GameController.framework
     sources:
       - path: main.m
       - path: AppDelegate.m
@@ -52,6 +53,7 @@ targets:
       - path: ../renderer/S2NativeTouchBridge.m
       - path: ../renderer/S2TouchOverlay.m
       - path: ../renderer/S2WorldTargetMenu.m
+      - path: ../renderer/S2GamepadController.m
     resources:
       - path: RuntimeResources/runtime.zip
       - path: RuntimeResources/runtime.version
