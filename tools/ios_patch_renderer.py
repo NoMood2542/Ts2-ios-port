@@ -181,6 +181,20 @@ def main():
         }""",
         "validate selected graphics queue supports the Metal presentation surface")
     vulkan = replace_once(vulkan,
+        """    if (r == VK_ERROR_DEVICE_LOST) s2r_renderer_lost(reason);
+    s2r_renderer_failed(reason, 0);""",
+        """#if defined(VOID_IOS_APP)
+    /* The UIKit process owns both the game and renderer. Do not use Android's
+     * process-killing failure path; preserve the live session so the user can
+     * inspect and copy sims2.log from the on-screen diagnostics control. */
+    LOGVK("%s; keeping the iOS app alive for diagnostics", reason);
+    s2r_fail_note("%s", reason);
+#else
+    if (r == VK_ERROR_DEVICE_LOST) s2r_renderer_lost(reason);
+    s2r_renderer_failed(reason, 0);
+#endif""",
+        "keep iOS app alive after a pre-first-frame surface/swapchain failure")
+    vulkan = replace_once(vulkan,
         """    if (image == UINT32_MAX || (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR)) {
         /* no window: the frame still completes, paced like a display */""",
         """    if (image == UINT32_MAX || (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR)) {

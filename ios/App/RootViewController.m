@@ -67,6 +67,7 @@ static NSURL *S2ApplicationSupportDirectory(void)
 @property (nonatomic, strong) UIVisualEffectView *panelView;
 @property (nonatomic, strong) NSURL *gameRootURL;
 @property (nonatomic, assign) BOOL engineRunning;
+@property (nonatomic, assign) BOOL rendererHasPresented;
 @end
 
 @implementation RootViewController
@@ -164,7 +165,9 @@ static NSURL *S2ApplicationSupportDirectory(void)
     [self.diagnosticsButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
     self.diagnosticsButton.layer.cornerRadius = 9.0;
     self.diagnosticsButton.accessibilityLabel = @"Copy renderer diagnostics";
-    self.diagnosticsButton.hidden = YES;
+    NSString *previousLogPath = [[[S2ApplicationSupportDirectory() URLByAppendingPathComponent:@"Data" isDirectory:YES]
+        URLByAppendingPathComponent:@"sims2.log"] path];
+    self.diagnosticsButton.hidden = ![NSFileManager.defaultManager fileExistsAtPath:previousLogPath];
     [self.diagnosticsButton addTarget:self action:@selector(showRendererDiagnostics) forControlEvents:UIControlEventTouchUpInside];
     [self.view addSubview:self.diagnosticsButton];
     [NSLayoutConstraint activateConstraints:@[
@@ -549,6 +552,7 @@ static NSURL *S2ApplicationSupportDirectory(void)
             self.panelView.hidden = YES;
             self.touchOverlay.hidden = NO;
             self.diagnosticsButton.hidden = NO;
+            self.rendererHasPresented = NO;
             [self.diagnosticsButton setTitle:@"LOG · WAITING" forState:UIControlStateNormal];
             [self.metalView becomeFirstResponder];
         });
@@ -630,7 +634,7 @@ static NSURL *S2ApplicationSupportDirectory(void)
     NSString *tail = logText.length > 6500
         ? [logText substringFromIndex:logText.length - 6500]
         : logText;
-    NSString *frameState = [self.diagnosticsButton.currentTitle containsString:@"PRESENT OK"]
+    NSString *frameState = self.rendererHasPresented
         ? @"A Vulkan frame has been presented."
         : @"No confirmed Vulkan present has been reported yet.";
     NSString *message = [NSString stringWithFormat:@"%@\nLog size: %lu characters\n\n%@",
@@ -652,6 +656,7 @@ static NSURL *S2ApplicationSupportDirectory(void)
 
 - (void)rendererPresented
 {
+    self.rendererHasPresented = YES;
     self.statusLabel.text = @"The Vulkan renderer presented its first frame.";
     [self.diagnosticsButton setTitle:@"LOG · PRESENT OK" forState:UIControlStateNormal];
 }
