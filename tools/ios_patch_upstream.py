@@ -110,23 +110,38 @@ old_reserve = """    void *want = (void *)(uintptr_t)VOID_GUEST_BASE;
     }"""
 new_reserve = """    void *want = (void *)(uintptr_t)VOID_GUEST_BASE;
 #if defined(__APPLE__)
-    /* Darwin treats mmap address as a hint; reserve the exact guest VA without
-     * overwriting any existing mapping. */
 #if TARGET_OS_IPHONE
-    vm_address_t address = (vm_address_t)(uintptr_t)want;
-    kern_return_t kr = vm_allocate(mach_task_self(), &address,
-        (vm_size_t)VOID_GUEST_SPAN, VM_FLAGS_FIXED);
+    /*
+     * Do not assume a fixed 32 GiB slot is free in an iOS process: ASLR and
+     * system mappings vary by device and launch. Ask XNU for any contiguous
+     * 4 GiB + one allocation-granule region, then align the guest base to the
+     * Win32 64 KiB allocation granularity inside that owned reservation.
+     */
+    vm_address_t allocation = 0;
+    vm_size_t allocation_size = (vm_size_t)VOID_GUEST_SPAN + (vm_size_t)GUEST_GRANULARITY;
+    kern_return_t kr = vm_allocate(mach_task_self(), &allocation,
+        allocation_size, VM_FLAGS_ANYWHERE);
     if (kr != KERN_SUCCESS) {
-        void_log("[void] fixed guest window reservation failed: mach=%d", (int)kr);
+        void_log("[void] any-address guest window reservation failed: mach=%d", (int)kr);
         return 0;
     }
-    kr = vm_protect(mach_task_self(), address,
-        (vm_size_t)VOID_GUEST_SPAN, FALSE, VM_PROT_NONE);
+    vm_address_t guest_base = (allocation + (vm_address_t)GUEST_GRANULARITY - 1) &
+        ~((vm_address_t)GUEST_GRANULARITY - 1);
+    if (guest_base < allocation ||
+        guest_base + (vm_address_t)VOID_GUEST_SPAN < guest_base ||
+        guest_base + (vm_address_t)VOID_GUEST_SPAN > allocation + allocation_size) {
+        void_log("[void] aligned guest window escaped its Mach reservation");
+        vm_deallocate(mach_task_self(), allocation, allocation_size);
+        return 0;
+    }
+    kr = vm_protect(mach_task_self(), allocation, allocation_size, FALSE, VM_PROT_NONE);
     if (kr != KERN_SUCCESS) {
         void_log("[void] guest window protection failed: mach=%d", (int)kr);
-        vm_deallocate(mach_task_self(), address, (vm_size_t)VOID_GUEST_SPAN);
+        vm_deallocate(mach_task_self(), allocation, allocation_size);
         return 0;
     }
+    g_mem_base = (ptrdiff_t)guest_base;
+    want = (void *)(uintptr_t)guest_base;
 #else
     mach_vm_address_t address = (mach_vm_address_t)(uintptr_t)want;
     kern_return_t kr = mach_vm_allocate(mach_task_self(), &address,
@@ -160,6 +175,18 @@ if source.count(old_reserve) != 1:
     raise SystemExit("memory.c: expected exactly one guest-window mmap reservation block")
 source = source.replace(old_reserve, new_reserve, 1)
 changes.append("Use a non-clobbering fixed Mach VM reservation for the iOS guest window instead of Darwin mmap hints")
+
+old_fault = """    if (fault < (uintptr_t)VOID_GUEST_BASE ||
+        fault >= (uintptr_t)VOID_GUEST_BASE + (uintptr_t)VOID_GUEST_SPAN) return 0;
+    *guest_va = (uint32_t)(fault - (uintptr_t)VOID_GUEST_BASE);"""
+new_fault = """    uintptr_t guest_base = (uintptr_t)g_mem_base;
+    if (fault < guest_base ||
+        fault >= guest_base + (uintptr_t)VOID_GUEST_SPAN) return 0;
+    *guest_va = (uint32_t)(fault - guest_base);"""
+if source.count(old_fault) != 1:
+    raise SystemExit("memory.c: expected exactly one fixed-base fault translation block")
+source = source.replace(old_fault, new_fault, 1)
+changes.append("Translate host faults relative to the runtime-selected guest-window base")
 
 old_call = "if (!mincore(GPTR(first << 12), bytes, vec))"
 new_call = "if (!mincore(GPTR(first << 12), bytes, (char *)vec))"
@@ -817,7 +844,33 @@ base_guard_replacement = """#define VOID_GUEST_SEGMENTED 0
 if runtime_types.count(base_guard_anchor) != 1:
     raise SystemExit("recomp_types.h: guest base range guard anchor changed")
 runtime_types = runtime_types.replace(base_guard_anchor, base_guard_replacement, 1)
-changes.append("Guard iOS guest base plus 4 GiB span against the XNU ARM64 user VM ceiling")
+pointer_macro_anchor = """/* Equal to VOID_GUEST_BASE once the window is reserved; kept for code that
+ * still reads it. Generated code does not: ADDR folds the constant. */
+extern VOID_HIDDEN ptrdiff_t g_mem_base;
+
+#define ADDR(va)     ((uintptr_t)(uint32_t)(va) + (uintptr_t)VOID_GUEST_BASE)
+/* Host pointer <-> guest VA for host code. */
+#define GPTR(va)     ((void *)ADDR(va))
+#define GVA(p)       ((uint32_t)((uintptr_t)(p) - (uintptr_t)VOID_GUEST_BASE))"""
+pointer_macro_replacement = """/* Actual host base of the guest window. iOS selects this at runtime because
+ * fixed virtual addresses are not stable across iOS process layouts. */
+extern VOID_HIDDEN ptrdiff_t g_mem_base;
+
+/* Keep constant-folded guest addressing on other targets. */
+#if defined(VOID_IOS_APP)
+#define ADDR(va)     ((uintptr_t)(uint32_t)(va) + (uintptr_t)g_mem_base)
+#define GVA(p)       ((uint32_t)((uintptr_t)(p) - (uintptr_t)g_mem_base))
+#else
+#define ADDR(va)     ((uintptr_t)(uint32_t)(va) + (uintptr_t)VOID_GUEST_BASE)
+#define GVA(p)       ((uint32_t)((uintptr_t)(p) - (uintptr_t)VOID_GUEST_BASE))
+#endif
+/* Host pointer <-> guest VA for host code. */
+#define GPTR(va)     ((void *)ADDR(va))"""
+if runtime_types.count(pointer_macro_anchor) != 1:
+    raise SystemExit("recomp_types.h: expected one fixed-base ADDR/GPTR/GVA block")
+runtime_types = runtime_types.replace(pointer_macro_anchor, pointer_macro_replacement, 1)
+changes.append("Use the runtime-selected base in iOS ADDR/GPTR/GVA while retaining constant-folded addressing elsewhere")
+changes.append("Keep the guest VA ceiling guard; resolve the iOS host base dynamically at startup")
 proto_anchor = """#include <stdint.h>"""
 proto_addition = """#include <stdint.h>
 /* iOS checked guest accessors: declarations must precede every inline helper. */
@@ -841,6 +894,20 @@ for old, new in replacements:
         raise SystemExit("recomp_types.h: expected exactly one stack macro fragment: " + old)
     runtime_types = runtime_types.replace(old, new, 1)
 runtime_types_path.write_text(runtime_types, encoding="utf-8", newline="\n")
+
+core_path = root / "android/host/core.c"
+core = core_path.read_text(encoding="utf-8")
+core_base_anchor = "VOID_HIDDEN ptrdiff_t g_mem_base = (ptrdiff_t)VOID_GUEST_BASE;"
+core_base_replacement = """#if defined(VOID_IOS_APP)
+VOID_HIDDEN ptrdiff_t g_mem_base;
+#else
+VOID_HIDDEN ptrdiff_t g_mem_base = (ptrdiff_t)VOID_GUEST_BASE;
+#endif"""
+if core.count(core_base_anchor) != 1:
+    raise SystemExit("core.c: expected one initial guest memory base definition")
+core = core.replace(core_base_anchor, core_base_replacement, 1)
+core_path.write_text(core, encoding="utf-8", newline="\n")
+changes.append("Initialize the iOS guest base only after XNU selects the reserved host range")
 changes.append("Route PUSH32/POP32_VAL/PUSH16/POP16_VAL and derived PUSHAD/POPAD stack transfers through checked guest accessors")
 
 
@@ -1574,7 +1641,7 @@ report = {
     "scope": "ephemeral Darwin compatibility patch to the pinned upstream checkout; guest-window reservation and 16 KiB mapping behavior still require runtime validation",
     "upstream_files": ["android/host/memory.c", "android/host/host.h", "android/runtime/recomp_types.h", "tools/liftlib.py", "reference/pcrecomp/tools/lift/lift32.py", "reference/pcrecomp/tools/lift/lift32_sse.py", "tools/sse_ext.py", "android/host/pe.c", "android/host/threads.c", "android/host/registry.c", "android/host/iostat.c", "android/host/sims2_fast.c", "android/host/sims2_rgb24.c", "android/host/sims2_shims.c", "android/host/system.c", "android/host/zip_files.c", "android/host/audio.c", "android/host/files.c", "android/host/readcache.c", "android/host/sims2_extender.c"],
     "changes": changes,
-    "host_page_size_policy": "preserve upstream host_page grouping; reserve the exact VOID_GUEST_BASE with the fixed-address Mach VM API (vm_allocate/vm_protect/vm_deallocate on iOS; mach_vm_* on macOS), set VM_PROT_NONE; validate MAP_FIXED subrange mapping and 16 KiB mprotect/mincore/madvise at runtime",
+    "host_page_size_policy": "preserve upstream host_page grouping; on iOS reserve a contiguous 4 GiB plus 64 KiB with vm_allocate(VM_FLAGS_ANYWHERE), align the guest base to 64 KiB, set the allocation VM_PROT_NONE, and use the runtime base for ADDR/GPTR/GVA and fault translation; validate MAP_FIXED subrange mapping and 16 KiB mprotect/mincore/madvise at runtime",
 }
 Path("ios-memory-patch-report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 print(json.dumps(report, indent=2))

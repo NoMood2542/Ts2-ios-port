@@ -26,7 +26,7 @@ xcodebuild -version
 xcrun --sdk iphoneos --show-sdk-version
 mkdir -p build/upstream-runtime build/ios-ipa
 
-echo "== Fail-fast Darwin fixed guest-window probe =="
+echo "== Fail-fast Darwin anywhere guest-window probe =="
 clang -std=c11 -O2 -Wall -Wextra -Werror \
   ios/probes/darwin_guest_window_probe.c -o build/darwin_guest_window_probe
 ./build/darwin_guest_window_probe

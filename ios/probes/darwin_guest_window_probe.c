@@ -1,9 +1,9 @@
 /*
- * Darwin smoke test for the exact 4 GiB guest window used by upstream.
- * macOS 15 ARM64 reports 16 KiB host pages. The iOS guest window is based at
- * 32 GiB to remain inside the iOS arm64 user VM range. Darwin mmap() treats its
- * address as a hint; iOS uses vm_allocate and macOS uses mach_vm_allocate with
- * VM_FLAGS_FIXED before the engine maps guest subranges.
+ * Darwin smoke test for the runtime-selected 4 GiB guest window.
+ * The iOS engine asks XNU for any contiguous 4 GiB + 64 KiB reservation,
+ * aligns a 64 KiB guest base within it, and maps guest subranges with MAP_FIXED.
+ * macOS uses mach_vm_allocate here to exercise the same Mach VM semantics;
+ * the full iOS engine compile separately checks the iOS vm_allocate API.
  */
 #include <errno.h>
 #include <stdint.h>
@@ -15,17 +15,21 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
-#define TS2_GUEST_BASE ((mach_vm_address_t)0x0000000800000000ULL)
 #define TS2_GUEST_SPAN ((mach_vm_size_t)0x100000000ULL)
-#define TS2_GUEST_GRANULE ((size_t)0x10000)
+#define TS2_GUEST_GRANULE ((mach_vm_size_t)0x10000)
 
-static int fail(const char *what, int code, mach_vm_address_t base)
+static mach_vm_address_t reservation_start;
+static mach_vm_size_t reservation_size;
+
+static int fail(const char *what, int code)
 {
     fprintf(stderr, "FAIL: %s (errno=%d: %s)\n", what, errno, strerror(errno));
-    if (base) {
-        kern_return_t kr = mach_vm_deallocate(mach_task_self(), base, TS2_GUEST_SPAN);
+    if (reservation_start) {
+        kern_return_t kr = mach_vm_deallocate(
+            mach_task_self(), reservation_start, reservation_size);
         if (kr != KERN_SUCCESS)
             fprintf(stderr, "cleanup mach_vm_deallocate: %s\n", mach_error_string(kr));
+        reservation_start = 0;
     }
     return code;
 }
@@ -39,67 +43,67 @@ int main(void)
     }
     size_t page = (size_t)page_value;
 
-    /* Demonstrate why the old mmap(hint) reserve is not valid on Darwin. */
-    void *hint = mmap((void *)(uintptr_t)TS2_GUEST_BASE, (size_t)TS2_GUEST_SPAN,
-                      PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0);
-    if (hint != MAP_FAILED) {
-        printf("MMAP_HINT_RESULT=%p EXPECTED=%p\n", hint, (void *)(uintptr_t)TS2_GUEST_BASE);
-        munmap(hint, (size_t)TS2_GUEST_SPAN);
-    } else {
-        printf("MMAP_HINT_RESULT=MAP_FAILED errno=%d\n", errno);
-    }
-
-    /* VM_FLAGS_FIXED reserves exactly this address and fails if it is occupied. */
-    mach_vm_address_t base = TS2_GUEST_BASE;
-    kern_return_t kr = mach_vm_allocate(mach_task_self(), &base, TS2_GUEST_SPAN, VM_FLAGS_FIXED);
+    reservation_size = TS2_GUEST_SPAN + TS2_GUEST_GRANULE;
+    kern_return_t kr = mach_vm_allocate(
+        mach_task_self(), &reservation_start, reservation_size, VM_FLAGS_ANYWHERE);
     if (kr != KERN_SUCCESS) {
-        fprintf(stderr, "FAIL: mach_vm_allocate fixed guest window: %s (0x%x)\n",
+        fprintf(stderr, "FAIL: mach_vm_allocate anywhere guest window: %s (0x%x)\n",
                 mach_error_string(kr), kr);
         return 2;
     }
-    if (base != TS2_GUEST_BASE)
-        return fail("mach_vm_allocate returned a different address", 3, base);
 
-    kr = mach_vm_protect(mach_task_self(), base, TS2_GUEST_SPAN, FALSE, VM_PROT_NONE);
+    mach_vm_address_t base = (reservation_start + TS2_GUEST_GRANULE - 1) &
+        ~(TS2_GUEST_GRANULE - 1);
+    if (base < reservation_start ||
+        base + TS2_GUEST_SPAN < base ||
+        base + TS2_GUEST_SPAN > reservation_start + reservation_size)
+        return fail("aligned guest window escaped the Mach reservation", 3);
+
+    kr = mach_vm_protect(
+        mach_task_self(), reservation_start, reservation_size, FALSE, VM_PROT_NONE);
     if (kr != KERN_SUCCESS)
-        return fail("mach_vm_protect whole guest window PROT_NONE", 4, base);
+        return fail("mach_vm_protect reservation PROT_NONE", 4);
 
     /* Replace one 64 KiB guest allocation granule inside our own reservation. */
     void *granule = (void *)(uintptr_t)(base + TS2_GUEST_GRANULE);
-    void *mapped = mmap(granule, TS2_GUEST_GRANULE, PROT_NONE,
+    void *mapped = mmap(granule, (size_t)TS2_GUEST_GRANULE, PROT_NONE,
                         MAP_PRIVATE | MAP_ANON | MAP_FIXED, -1, 0);
     if (mapped == MAP_FAILED || mapped != granule)
-        return fail("MAP_FIXED inside Mach-reserved guest window", 5, base);
+        return fail("MAP_FIXED inside Mach-reserved guest window", 5);
 
     /* Commit/protect one 16 KiB host page, as memory.c must on iOS. */
     if (mprotect(mapped, page, PROT_READ | PROT_WRITE) != 0)
-        return fail("mprotect 16 KiB guest page RW", 6, base);
+        return fail("mprotect 16 KiB guest page RW", 6);
     volatile unsigned char *byte = (volatile unsigned char *)mapped;
     *byte = 0x5a;
-    if (*byte != 0x5a) return fail("guest page read/write", 7, base);
+    if (*byte != 0x5a) return fail("guest page read/write", 7);
 
     if (mprotect(mapped, page, PROT_READ) != 0)
-        return fail("mprotect 16 KiB guest page RO", 8, base);
-    if (*byte != 0x5a) return fail("read-only guest page", 9, base);
+        return fail("mprotect 16 KiB guest page RO", 8);
+    if (*byte != 0x5a) return fail("read-only guest page", 9);
 
     char resident[1] = {0};
     if (mincore(mapped, page, resident) != 0)
-        return fail("mincore guest page", 10, base);
+        return fail("mincore guest page", 10);
     if (madvise(mapped, page, MADV_DONTNEED) != 0)
-        return fail("madvise guest page", 11, base);
+        return fail("madvise guest page", 11);
     if (mprotect(mapped, page, PROT_NONE) != 0)
-        return fail("mprotect guest page PROT_NONE", 12, base);
+        return fail("mprotect guest page PROT_NONE", 12);
 
-    kr = mach_vm_deallocate(mach_task_self(), base, TS2_GUEST_SPAN);
+    kr = mach_vm_deallocate(
+        mach_task_self(), reservation_start, reservation_size);
     if (kr != KERN_SUCCESS) {
-        fprintf(stderr, "FAIL: release 4 GiB guest window: %s (0x%x)\n",
+        fprintf(stderr, "FAIL: release guest window: %s (0x%x)\n",
                 mach_error_string(kr), kr);
+        reservation_start = 0;
         return 13;
     }
+    reservation_start = 0;
 
-    printf("GUEST_WINDOW_BASE=0x%llx\n", (unsigned long long)TS2_GUEST_BASE);
+    printf("GUEST_WINDOW_BASE=0x%llx\n", (unsigned long long)base);
     printf("GUEST_WINDOW_SPAN=%llu\n", (unsigned long long)TS2_GUEST_SPAN);
+    printf("RESERVATION_BYTES=%llu\n", (unsigned long long)reservation_size);
     printf("HOST_PAGE_SIZE=%zu\n", page);
-    printf("PASS: fixed Mach reservation, 64 KiB MAP_FIXED subrange, 16 KiB mprotect, mincore, madvise and deallocation\n");
+    printf("PASS: anywhere Mach reservation, 64 KiB aligned guest window, MAP_FIXED subrange, 16 KiB mprotect, mincore, madvise and deallocation\n");
     return 0;
 }
