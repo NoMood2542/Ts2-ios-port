@@ -12,6 +12,29 @@ root = Path(sys.argv[1] if len(sys.argv) > 1 else "upstream")
 path = root / "android/host/memory.c"
 source = path.read_text(encoding="utf-8")
 changes = []
+resource_path = root / "android/host/sims2_resource.c"
+resource = resource_path.read_text(encoding="utf-8")
+resource_anchor = """void sub_A01F3D30(void);
+void sub_A09AC040(void), sub_A09AC040_native(void);
+void sims2_resource_enumerate(void);"""
+resource_replacement = resource_anchor + """
+
+#if defined(VOID_IOS_APP)
+/*
+ * The upstream Android build emits a separate optimized clone of
+ * sub_A09AC040 as native-generated/sims2_resource_enum.c. The iOS source
+ * bundle intentionally contains only checked lifted sources, not that
+ * post-lifter clone. Keep the host wrapper link-complete with the exact
+ * lifted implementation; this loses only the optional row-skip fast path.
+ */
+void sub_A09AC040_native(void) { sub_A09AC040(); }
+#endif"""
+if resource.count(resource_anchor) != 1:
+    raise SystemExit("sims2_resource.c: DBPF native enumeration declaration anchor changed")
+resource = resource.replace(resource_anchor, resource_replacement, 1)
+resource_path.write_text(resource, encoding="utf-8", newline="\\n")
+changes.append("Provide an iOS link-complete DBPF enumeration fallback to the checked lifted body when the optional Android post-lifter native clone is absent")
+
 
 old = "#include <sys/prctl.h>\n"
 new = "#if defined(__linux__)\n#include <sys/prctl.h>\n#endif\n"
