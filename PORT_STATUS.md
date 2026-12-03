@@ -21,19 +21,21 @@ This section supersedes older status snapshots below; dated entries are retained
 
 ### Latest build-pipeline hardening
 - Commit `ac5426e` updates the private Codemagic build to Python 3.13 and removes loose `Sims2EP9.exe` / `ijl15.dll` copies from both `upstream/original` and `upstream/generated/input` after the verified generated-source bundle is created.
-- Commit `768546a` broadens the generated-C memory-access gate to catch `MEMF`, `MEMD`, `GPTR` and `MEMSET16/32` in addition to `MEM8/16/32/64` and `ADDR`. This closes a scanner blind spot found in the pinned `recomp_types.h`.
-- The private Codemagic workflow is configured to build the complete engine and unsigned IPA on pushes to this branch. A push was issued, but its Codemagic execution has not been independently confirmed from the available account/browser context.
+- Commit `768546a` broadens the generated-C memory-access gate to catch `MEMF`, `MEMD`, `GPTR` and `MEMSET16/32` in addition to `MEM8/16/32/64` and `ADDR`.
+- The uploaded Codemagic log identified the next blocker precisely: `lift_sims2.py` imports `liftlib.py`, which calls the pinned `prepare("pcrecomp")` guard. Darwin overlays had already modified `reference/pcrecomp/tools/lift/lift32.py` and `lift32_sse.py`, so the guard rejected the dirty submodule before code generation. This was a source-preparation failure, not an engine compiler failure.
+- Commits `eedc5b6` and `29e46a0` fix the ordering without disabling the guard: verify/apply the original pinned pcrecomp patch on a clean submodule first; apply the guarded Darwin patcher; extend the ephemeral pcrecomp hash allowlist to exactly the two modified lifter files; then rerun `prepare("pcrecomp")` and syntax-check both lifters. Any other changed pcrecomp file fails the build.
+- GitHub Actions push audit run #243 (`47009213637`) is currently in progress. Renderer and MojoShader build stages have passed; glslang and launcher packaging are still pending. This is a public audit workflow, not the private full-engine build.
+- The Codemagic full-engine workflow is configured to trigger on pushes to this branch, but its execution status cannot be independently confirmed from the connected account/browser context in this session.
 
 ### Remaining blockers — do not claim playable
-1. **Full engine build:** run the private lifter, generated-C audit, ARM64 guest engine compile, static link and final app link. The source-only checked-memory patcher has not yet passed this end-to-end gate.
+1. **Full engine build:** run the private lifter, generated-C audit, ARM64 guest engine compile, static link and final app link. The newly corrected pcrecomp preparation path still needs a Codemagic run proving it passes.
 2. **Guest-memory correctness:** checked accessors fail closed; Win32 SEH recovery and 4 KiB subpage behavior on a real 16 KiB iPhone remain unverified. The macOS reservation probe is not an iPhone test.
 3. **Lifecycle safety:** the app still lacks a verified guest-owner-thread pause/save/resume handshake for backgrounding and interruptions.
 4. **Input parity:** text-entry integration and some Android settings/tool overlays remain incomplete; the current gesture/control source has not been validated in live gameplay.
 5. **Device validation:** install the private unsigned IPA on iPhone 12, test first boot/import, renderer/audio, save/load, touch gestures, Build/Buy, cheats, app interruption, memory, frame pacing and thermal behavior.
 
 ### Next action
-Start or inspect the Codemagic workflow **Sims 2 iOS — Full Engine and Unsigned IPA** for branch `work/ios-renderer-link-audit`. Fix the first real build failure; do not merge this branch to `main` or call the port complete until the engine-linked IPA and device launch are verified.
-
+Inspect GitHub audit run #243 for regressions, then inspect the Codemagic **Sims 2 iOS — Full Engine and Unsigned IPA** run. Fix the first real failure; do not merge this branch to `main` or call the port complete until the engine-linked IPA and device launch are verified.
 
 ## Target
 
