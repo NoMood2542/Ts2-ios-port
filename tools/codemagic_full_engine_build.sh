@@ -288,4 +288,11 @@ mkdir -p build/ios-ipa/Payload
 ditto "$APP" build/ios-ipa/Payload/Sims2iOS.app
 ditto -c -k --sequesterRsrc --keepParent build/ios-ipa/Payload build/Sims2iOS-unsigned.ipa
 test -s build/Sims2iOS-unsigned.ipa
+echo "== Verify runtime resources inside the final IPA =="
+unzip -Z1 build/Sims2iOS-unsigned.ipa | grep -Fx "Payload/Sims2iOS.app/runtime.zip"
+unzip -Z1 build/Sims2iOS-unsigned.ipa | grep -Fx "Payload/Sims2iOS.app/runtime.version"
+unzip -p build/Sims2iOS-unsigned.ipa Payload/Sims2iOS.app/runtime.version > build/ipa-runtime.version
+unzip -p build/Sims2iOS-unsigned.ipa Payload/Sims2iOS.app/runtime.zip > build/ipa-runtime.zip
+test "$(tr -d '\\r\\n' < build/ipa-runtime.version)" = "$(shasum -a 256 build/ipa-runtime.zip | awk '{print $1}')"
+echo "PASS: final IPA contains both pinned runtime resources with matching SHA-256"
 echo "UNSIGNED_IPA=build/Sims2iOS-unsigned.ipa"
