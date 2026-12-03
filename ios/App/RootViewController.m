@@ -576,7 +576,22 @@ static NSURL *S2ApplicationSupportDirectory(void)
     /* The host process state is not reinitializable in-process after ExitProcess. */
     self.launchButton.enabled = NO;
     self.statusLabel.text = [NSString stringWithFormat:
-        @"Game process exited (%d). Relaunch the app to start again.", code];
+        @"Game engine returned (%d). Relaunch the app to start again.", code];
+
+    /* Surface the native host log on-device; the app container is not Files-shared. */
+    NSURL *dataRoot = [S2ApplicationSupportDirectory() URLByAppendingPathComponent:@"Data" isDirectory:YES];
+    NSURL *logURL = [dataRoot URLByAppendingPathComponent:@"sims2.log"];
+    NSString *logText = [NSString stringWithContentsOfURL:logURL encoding:NSUTF8StringEncoding error:nil];
+    if (logText.length) {
+        NSString *tail = logText.length > 7000
+            ? [logText substringFromIndex:logText.length - 7000]
+            : logText;
+        [self showMessage:@"Game engine startup diagnostics"
+            message:[NSString stringWithFormat:@"Engine return code: %d\\n\\n%@", code, tail]];
+    } else if (code == 65) {
+        [self showMessage:@"Game engine startup diagnostics"
+            message:@"Engine returned 65 while reserving the guest virtual-memory window, but sims2.log is empty or unavailable. The next diagnostic build will report the VM error directly."];
+    }
 }
 
 - (void)rendererPresented
