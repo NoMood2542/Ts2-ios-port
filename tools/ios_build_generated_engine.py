@@ -210,12 +210,23 @@ def main() -> int:
             if row["result"] == "FAIL":
                 failures.append(str(row["source"]))
                 print(f"FAIL: {row['source']}", flush=True)
+                diagnostic = str(row.get("diagnostic") or "").strip()
+                if diagnostic:
+                    print("----- compiler diagnostic begin -----", flush=True)
+                    print(diagnostic, flush=True)
+                    print("----- compiler diagnostic end -----", flush=True)
             elif (row["index"] + 1) % 100 == 0:
                 print(f"Compiled generated source {row['index'] + 1}/{len(compile_jobs)}", flush=True)
 
     results.sort(key=lambda row: int(row["index"]))
+    compile_report = json.dumps(results, indent=2) + "\n"
     (output_dir / "compile-report.json").write_text(
-        json.dumps(results, indent=2) + "\n", encoding="utf-8"
+        compile_report, encoding="utf-8"
+    )
+    # Codemagic artifacts must retain the compiler diagnostics even when this
+    # script exits non-zero before the IPA stage.
+    (ROOT / "ios-generated-compile-report.json").write_text(
+        compile_report, encoding="utf-8"
     )
     if failures:
         raise SystemExit(

@@ -239,6 +239,7 @@ workflows:
       - ios-private-source-report.json
       - ios-host-object-report.json
       - ios-renderer-object-report.json
+      - ios-generated-compile-report.json
       - ios-source-inventory.json
       - ios-source-manifest.json
       - build/ios-glslang/ios-glslang-build-report.json
