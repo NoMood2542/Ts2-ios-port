@@ -146,6 +146,63 @@ def main():
     ]
     if remaining:
         raise SystemExit("Android WSI references remain in patched Vulkan renderer:\n" + "\n".join(remaining))
+    # The generic D3D Present callback is not proof of an onscreen frame. Keep
+    # the iOS first-frame notification at s2r_renderer_presented(), which the
+    # Vulkan backend calls only after vkQueuePresentKHR succeeds.
+    vulkan = replace_once(vulkan,
+        "X(vkGetPhysicalDeviceSurfaceCapabilitiesKHR) \\",
+        "X(vkGetPhysicalDeviceSurfaceCapabilitiesKHR) X(vkGetPhysicalDeviceSurfaceSupportKHR) \\",
+        "load Vulkan surface presentation-support query")
+    vulkan = replace_once(vulkan,
+        "if (r == VK_SUCCESS || r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_ERROR_SURFACE_LOST_KHR || s2r_renderer_has_presented()) return;",
+        "if (r == VK_SUCCESS || r == VK_ERROR_OUT_OF_DATE_KHR || s2r_renderer_has_presented()) return;",
+        "report a lost Metal surface instead of silently suppressing a pre-first-frame failure")
+    vulkan = replace_once(vulkan,
+        """        VkResult sr = vkCreateMetalSurfaceEXT(V.instance, &si, NULL, &V.surface);
+        if (sr == VK_SUCCESS) swapchain_create();
+        else { LOGVK("vkCreateMetalSurfaceEXT failed"); V.sc_result = sr; V.sc_failed = "vkCreateMetalSurfaceEXT"; }""",
+        """        VkResult sr = vkCreateMetalSurfaceEXT(V.instance, &si, NULL, &V.surface);
+        if (sr == VK_SUCCESS) {
+            VkBool32 present_supported = VK_FALSE;
+            VkResult support_result = vkGetPhysicalDeviceSurfaceSupportKHR(
+                V.phys, V.queue_family, V.surface, &present_supported);
+            if (support_result != VK_SUCCESS || !present_supported) {
+                LOGVK("graphics queue family %u cannot present to the Metal surface (query %d, supported %u)",
+                    V.queue_family, (int)support_result, (unsigned)present_supported);
+                V.sc_result = support_result != VK_SUCCESS ? support_result : VK_ERROR_INITIALIZATION_FAILED;
+                V.sc_failed = "selected graphics queue lacks Metal surface presentation support";
+            } else {
+                LOGVK("Metal surface presentation supported by queue family %u", V.queue_family);
+                swapchain_create();
+            }
+        } else {
+            LOGVK("vkCreateMetalSurfaceEXT failed: %d", (int)sr);
+            V.sc_result = sr; V.sc_failed = "vkCreateMetalSurfaceEXT";
+        }""",
+        "validate selected graphics queue supports the Metal presentation surface")
+    vulkan = replace_once(vulkan,
+        """    if (image == UINT32_MAX || (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR)) {
+        /* no window: the frame still completes, paced like a display */""",
+        """    if (image == UINT32_MAX || (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR)) {
+        /* Make missing-window/swapchain/backbuffer state visible in sims2.log. */
+        static unsigned no_present_logged;
+        if (no_present_logged++ < 8)
+            LOGVK("onscreen present skipped: ready=%d window=%d surface=%d swapchain=%d backbuffer=%d drawable=%ux%u VkResult=%d",
+                V.ready, V.window != NULL, V.surface != VK_NULL_HANDLE, V.swapchain != VK_NULL_HANDLE,
+                show != NULL, V.win_w, V.win_h, (int)r);
+        /* no window: the frame still completes, paced like a display */""",
+        "log why an onscreen Vulkan frame was skipped")
+    vulkan = replace_once(vulkan,
+        """    if (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR) s2r_renderer_presented();
+    if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) V.sc_dirty = 1;""",
+        """    if (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR) {
+        static int first_present_logged;
+        if (!first_present_logged++) LOGVK("first onscreen Vulkan frame presented successfully (%ux%u)",
+            V.sc_extent.width, V.sc_extent.height);
+        s2r_renderer_presented();
+    }
+    if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) V.sc_dirty = 1;""",
+        "log confirmed first Vulkan present")
     vulkan_path.write_text(vulkan, encoding="utf-8")
 
     driver = driver_path.read_text(encoding="utf-8")
@@ -226,11 +283,15 @@ static void s2r_read_debug_property(const char *name, char *out, size_t cap)
     if (void_android_renderer_failed) void_android_renderer_failed(reason, device_lost, recorded);
 #endif""", "route renderer failures to the iOS UI bridge")
     core = replace_once(core, "    if (void_android_frame_presented) void_android_frame_presented();",
-        """#if defined(VOID_IOS_APP)
-    if (void_ios_frame_presented) void_ios_frame_presented();
-#else
+        """#if !defined(VOID_IOS_APP)
     if (void_android_frame_presented) void_android_frame_presented();
-#endif""", "route first-present notification through iOS bridge")
+#endif""", "keep Android callback at generic present boundary; iOS callback moves to successful Vulkan present")
+    core = replace_once(core, "    port_renderer_presented();",
+        """    port_renderer_presented();
+#if defined(VOID_IOS_APP)
+    if (void_ios_frame_presented) void_ios_frame_presented();
+#endif""",
+        "notify iOS only after vkQueuePresentKHR reports a successful present")
     core = replace_once(core, "static int selected = S2R_BACKEND_GLES;   /* native OpenGL ES until JNI chooses GLES or Vulkan */",
         """#if defined(VOID_IOS_APP)
 static int selected = S2R_BACKEND_VULKAN; /* MoltenVK is the only iOS renderer */

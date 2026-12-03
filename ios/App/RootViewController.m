@@ -62,6 +62,7 @@ static NSURL *S2ApplicationSupportDirectory(void)
 @property (nonatomic, strong) UILabel *statusLabel;
 @property (nonatomic, strong) UIButton *importButton;
 @property (nonatomic, strong) UIButton *launchButton;
+@property (nonatomic, strong) UIButton *diagnosticsButton;
 @property (nonatomic, strong) UIActivityIndicatorView *importSpinner;
 @property (nonatomic, strong) UIVisualEffectView *panelView;
 @property (nonatomic, strong) NSURL *gameRootURL;
@@ -152,6 +153,25 @@ static NSURL *S2ApplicationSupportDirectory(void)
         [stack.trailingAnchor constraintEqualToAnchor:panel.contentView.trailingAnchor constant:-22],
         [self.importButton.heightAnchor constraintEqualToConstant:48],
         [self.launchButton.heightAnchor constraintEqualToConstant:48]
+    ]];
+
+
+    self.diagnosticsButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.diagnosticsButton.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.diagnosticsButton setTitle:@"LOG · WAITING" forState:UIControlStateNormal];
+    self.diagnosticsButton.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightBold];
+    self.diagnosticsButton.backgroundColor = [UIColor colorWithWhite:0 alpha:0.78];
+    [self.diagnosticsButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    self.diagnosticsButton.layer.cornerRadius = 9.0;
+    self.diagnosticsButton.accessibilityLabel = @"Copy renderer diagnostics";
+    self.diagnosticsButton.hidden = YES;
+    [self.diagnosticsButton addTarget:self action:@selector(showRendererDiagnostics) forControlEvents:UIControlEventTouchUpInside];
+    [self.view addSubview:self.diagnosticsButton];
+    [NSLayoutConstraint activateConstraints:@[
+        [self.diagnosticsButton.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:8],
+        [self.diagnosticsButton.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor constant:-8],
+        [self.diagnosticsButton.widthAnchor constraintGreaterThanOrEqualToConstant:112],
+        [self.diagnosticsButton.heightAnchor constraintEqualToConstant:34]
     ]];
 
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(rendererPresented) name:S2RendererFramePresentedNotification object:nil];
@@ -528,6 +548,8 @@ static NSURL *S2ApplicationSupportDirectory(void)
             [self.importSpinner stopAnimating];
             self.panelView.hidden = YES;
             self.touchOverlay.hidden = NO;
+            self.diagnosticsButton.hidden = NO;
+            [self.diagnosticsButton setTitle:@"LOG · WAITING" forState:UIControlStateNormal];
             [self.metalView becomeFirstResponder];
         });
         NSString *images = runtimeURL.path;
@@ -594,9 +616,44 @@ static NSURL *S2ApplicationSupportDirectory(void)
     }
 }
 
+- (void)showRendererDiagnostics
+{
+    extern void void_log_flush(void);
+    void_log_flush();
+
+    NSURL *dataRoot = [S2ApplicationSupportDirectory() URLByAppendingPathComponent:@"Data" isDirectory:YES];
+    NSURL *logURL = [dataRoot URLByAppendingPathComponent:@"sims2.log"];
+    NSError *readError = nil;
+    NSString *logText = [NSString stringWithContentsOfURL:logURL
+        encoding:NSUTF8StringEncoding error:&readError];
+    if (!logText) logText = @"";
+    NSString *tail = logText.length > 6500
+        ? [logText substringFromIndex:logText.length - 6500]
+        : logText;
+    NSString *frameState = [self.diagnosticsButton.currentTitle containsString:@"PRESENT OK"]
+        ? @"A Vulkan frame has been presented."
+        : @"No confirmed Vulkan present has been reported yet.";
+    NSString *message = [NSString stringWithFormat:@"%@\nLog size: %lu characters\n\n%@",
+        frameState, (unsigned long)logText.length,
+        logText.length ? tail : (readError.localizedDescription ?: @"sims2.log is not available yet.")];
+
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Renderer diagnostics"
+        message:message preferredStyle:UIAlertControllerStyleAlert];
+    if (logText.length) {
+        [alert addAction:[UIAlertAction actionWithTitle:@"Copy full log" style:UIAlertActionStyleDefault
+            handler:^(__unused UIAlertAction *action) {
+                UIPasteboard.generalPasteboard.string = logText;
+                [self.diagnosticsButton setTitle:@"LOG · COPIED" forState:UIControlStateNormal];
+            }]];
+    }
+    [alert addAction:[UIAlertAction actionWithTitle:@"Close" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
 - (void)rendererPresented
 {
-    self.statusLabel.text = @"The renderer presented its first frame.";
+    self.statusLabel.text = @"The Vulkan renderer presented its first frame.";
+    [self.diagnosticsButton setTitle:@"LOG · PRESENT OK" forState:UIControlStateNormal];
 }
 
 - (void)rendererFailed:(NSNotification *)notification
@@ -611,6 +668,7 @@ static NSURL *S2ApplicationSupportDirectory(void)
     self.panelView.hidden = NO;
     self.importButton.enabled = YES;
     self.launchButton.enabled = NO;
+    self.diagnosticsButton.hidden = NO;
 }
 
 - (void)showMessage:(NSString *)title message:(NSString *)message
