@@ -112,9 +112,9 @@ if changed != set(paths):
         + repr(sorted(changed))
     )
 for relative in paths:
-    data = (submodule / relative).read_bytes().replace(b"\\r\\n", b"\\n")
+    data = (submodule / relative).read_bytes().replace(b"\r\n", b"\n")
     expected[relative] = hashlib.sha256(data).hexdigest()
-manifest_path.write_text(json.dumps(manifest, indent=2) + "\\n", encoding="utf-8")
+manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 print("PCRECOMP_DARWIN_OVERLAY_ALLOWLIST=" + json.dumps(expected, sort_keys=True))
 PY
 
