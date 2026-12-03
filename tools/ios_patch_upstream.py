@@ -806,7 +806,37 @@ for old, new in vendor_replacements:
     if vendor_lift.count(old) != 1:
         raise SystemExit("pcrecomp lift32.py: indirect control-flow emitter anchor changed: " + old)
     vendor_lift = vendor_lift.replace(old, new, 1)
+
+# POP r/m evaluates its effective destination after the stack value is popped.
+# Sequence the operations to avoid both a non-assignable checked-load destination
+# and unspecified C argument evaluation order for ESP-relative destinations.
+pop_anchor = """                if _stack_bits(insn, ops[0]) == 16:
+                    # _fmt_write keeps a 16-bit destination's upper half, for a
+                    # register (SET_LO16) and for memory (MEM16) alike.
+                    lines.append(f"{self._fmt_write(ops[0], 'POP16_VAL(esp)')}; {comment}")
+                else:
+                    lines.append(f"POP32(esp, {self._fmt_read(ops[0])}); {comment}")"""
+pop_replacement = """                if _stack_bits(insn, ops[0]) == 16:
+                    if ops[0].type == X86_OP_MEM:
+                        lines.append(
+                            f"{{ uint16_t _pop_value = (uint16_t)POP16_VAL(esp); "
+                            f"{self._fmt_write(ops[0], '_pop_value')}; }} {comment}"
+                        )
+                    else:
+                        lines.append(f"{self._fmt_write(ops[0], 'POP16_VAL(esp)')}; {comment}")
+                else:
+                    if ops[0].type == X86_OP_MEM:
+                        lines.append(
+                            f"{{ uint32_t _pop_value = POP32_VAL(esp); "
+                            f"{self._fmt_write(ops[0], '_pop_value')}; }} {comment}"
+                        )
+                    else:
+                        lines.append(f"POP32(esp, {self._fmt_read(ops[0])}); {comment}")"""
+if vendor_lift.count(pop_anchor) != 1:
+    raise SystemExit("pcrecomp lift32.py: POP r/m emitter anchor changed")
+vendor_lift = vendor_lift.replace(pop_anchor, pop_replacement, 1)
 vendor_lift_path.write_text(vendor_lift, encoding="utf-8", newline="\n")
+changes.append("Sequence POP r/m memory destinations through checked stores after the stack pop")
 changes.append("Route indirect CALL and computed JMP memory operands through CheckedLifter scalar accessors")
 
 

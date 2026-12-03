@@ -137,6 +137,17 @@ def main() -> int:
         clean_text = non_code.sub(
             lambda match: "\n" * match.group(0).count("\n"), compiled_text
         )
+        # A checked load is a value, never an lvalue. Reject invalid POP r/m
+        # destinations before spending time compiling hundreds of C files.
+        invalid_pop_destination = re.compile(
+            r"\bPOP(?:16|32)\s*\(\s*esp\s*,\s*void_guest_load\s*\("
+        )
+        for match in invalid_pop_destination.finditer(clean_text):
+            line = clean_text.count("\n", 0, match.start()) + 1
+            violations.append(
+                f"{compiled.relative_to(upstream)}:{line}: "
+                "POP r/m destination incorrectly uses a checked load expression"
+            )
         for match in raw_access.finditer(clean_text):
             line = clean_text.count("\n", 0, match.start()) + 1
             violations.append(
