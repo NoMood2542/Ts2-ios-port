@@ -49,9 +49,20 @@ HOST_EXTRA_SOURCES = [
     "android/host/audio.c",
 ]
 
+# Build the upstream ETC2-only texture converter into the iOS engine. ETC2 is
+# supported by the A14 GPU; omitting ASTC keeps first-run conversion smaller.
+TEXTURE_CONVERTER_SOURCES = [
+    "android/texconv/s2texconv.cpp",
+    "reference/etcpak/ProcessRGB.cpp",
+    "reference/etcpak/Tables.cpp",
+    "reference/etcpak/Dither.cpp",
+    "reference/etcpak/Decode.cpp",
+]
+
 IOS_COMPAT_SOURCES = [
     "ios/renderer/d3d9_gl_compat.c",
     "ios/renderer/d3d9_native_shared.c",
+    "ios/renderer/texture_cache_bridge.c",
 ]
 
 MOJO_SOURCES = [
@@ -120,22 +131,30 @@ def main() -> int:
         include_root,
     ]
     flags = common[:]
+    cxx_flags = common[:]
+    cxx_flags[cxx_flags.index("clang")] = "clang++"
+    cxx_flags.remove("-std=gnu11")
+    cxx_flags += ["-std=c++17", "-DS2TC_NO_ASTC=1"]
     for path in includes:
         flags += ["-I", str(path)]
+        cxx_flags += ["-I", str(path)]
 
     OUT.mkdir(parents=True, exist_ok=True)
     results: list[dict[str, object]] = []
     object_paths: list[Path] = []
 
     source_rows = [(UPSTREAM / relative, relative)
-                   for relative in D3D9_SOURCES + HOST_EXTRA_SOURCES + RENDER_SOURCES]
+                   for relative in D3D9_SOURCES + HOST_EXTRA_SOURCES + RENDER_SOURCES + TEXTURE_CONVERTER_SOURCES]
     source_rows += [(ROOT / relative, relative) for relative in IOS_COMPAT_SOURCES]
     for source, relative in source_rows:
         if not source.is_file():
-            raise SystemExit(f"required upstream source missing: {relative}")
+            raise SystemExit(f"required source missing: {relative}")
         obj = OUT / "objects" / (relative.replace("/", "__") + ".o")
         obj.parent.mkdir(parents=True, exist_ok=True)
-        run(flags + ["-c", str(source), "-o", str(obj)])
+        compile_flags = cxx_flags if source.suffix == ".cpp" else flags
+        if relative.startswith("reference/etcpak/"):
+            compile_flags = compile_flags + ["-DBCDEC_STATIC", "-DBCDEC_IMPLEMENTATION"]
+        run(compile_flags + ["-c", str(source), "-o", str(obj)])
         results.append({
             "source": relative,
             "object": obj.relative_to(ROOT).as_posix(),
@@ -224,6 +243,8 @@ def main() -> int:
         "d3d9_object_count": len(D3D9_SOURCES),
         "host_extra_object_count": len(HOST_EXTRA_SOURCES),
         "renderer_object_count": len(RENDER_SOURCES),
+        "texture_converter_object_count": len(TEXTURE_CONVERTER_SOURCES) + 1,
+        "texture_converter": "ETC2-only upstream s2texconv with statically linked etcpak",
         "mojoshader_object_count": len(MOJO_SOURCES),
         "mojoshader_archive": archive.relative_to(ROOT).as_posix(),
         "mojoshader_archive_bytes": archive.stat().st_size,
