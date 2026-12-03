@@ -1443,9 +1443,42 @@ if build_android.count(jump_table_anchor) != 1:
     raise SystemExit("build_android.py: direct jump-table emitter anchor changed")
 build_android = build_android.replace(jump_table_anchor, jump_table_replacement, 1)
 
+# The upstream optimizer intentionally leaves very large jump tables on the
+# address-switch path. That fallback still reads its guest table entry, so it
+# must use a checked load as well. Also check tables for which no dense target
+# list can be built.
+large_jump_anchor = """        if len(labels) > 2000:
+            # Bodies labelled at nearly every instruction (the CRT's memcpy
+            # family: 112 tables, ~5,000 labels) took clang over ten minutes
+            # with label tables; they keep the switch.
+            continue"""
+large_jump_replacement = """        if len(labels) > 2000:
+            # Retain the existing address switch, but make each table read checked.
+            def checked_table_jump(jump):
+                register = jump.group(1)
+                table = int(jump.group(2), 16) if jump.group(2) else (-int(jump.group(3), 16)) & 0xFFFFFFFF
+                return (b"{ _itail_tgt = (uint32_t)void_guest_load((uint32_t)(%s * 4u + 0x%08Xu), 4u, 0); goto _ljump; }"
+                        % (register, table))
+            body = JUMP_TABLE.sub(checked_table_jump, body)
+            parts += [text[pos:match.end()], body]
+            pos = end.end()
+            continue"""
+if build_android.count(large_jump_anchor) != 1:
+    raise SystemExit("build_android.py: large jump-table fallback anchor changed")
+build_android = build_android.replace(large_jump_anchor, large_jump_replacement, 1)
+
+no_targets_anchor = """            if not targets:
+                return jump.group(0)"""
+no_targets_replacement = """            if not targets:
+                return (b"{ _itail_tgt = (uint32_t)void_guest_load((uint32_t)(%s * 4u + 0x%08Xu), 4u, 0); goto _ljump; }"
+                        % (register, table))"""
+if build_android.count(no_targets_anchor) != 1:
+    raise SystemExit("build_android.py: empty jump-table target fallback anchor changed")
+build_android = build_android.replace(no_targets_anchor, no_targets_replacement, 1)
+
 if "uint32_t next = MEM32(node)" in build_android or "__builtin_prefetch((const void *)ADDR(MEM32(next + 8))" in build_android:
     raise SystemExit("build_android.py: unchecked particle prefetch emitter remains")
-if 'MEM32(%s * 4 + 0x%08Xu)' in build_android:
+if 'MEM32(%s * 4 + 0x%08Xu)' in build_android or "return jump.group(0)" in build_android:
     raise SystemExit("build_android.py: unchecked direct jump-table emitter remains")
 changes.append("Route post-lift particle prefetch and direct jump-table reads through checked guest-memory accessors")
 
