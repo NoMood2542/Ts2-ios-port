@@ -31,7 +31,8 @@ require("s2texconv_scan(game_dir" in bridge, "cache scan is not performed")
 require("s2texconv_get_progress" in bridge and "s2r_ios_texture_cache_progress" in bridge, "converter progress is not exposed to iOS")
 require("s2texconv_convert_sources" in bridge, "cache conversion is not performed")
 require("S2TC_FORMAT_ETC2" in bridge and "S2TC_SOURCES_ALL" in bridge, "ETC2/all-DXT conversion policy missing")
-require("threads > 2" in bridge, "converter worker count is not capped for iPhone memory/thermal budget")
+require("requested > 2" in bridge and "workers = 1" in bridge,
+        "converter worker count is not capped for iPhone memory/thermal budget")
 require("status.stale" in bridge, "stale cache is not invalidated")
 require("s2r_ios_texture_worker_count" in bridge and "hw.memsize" in bridge,
         "texture conversion is not bounded by physical device memory")
