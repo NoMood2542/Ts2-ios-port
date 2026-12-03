@@ -1244,6 +1244,23 @@ build_android = build_android.replace(
     '        return text  # Optional fast path: preserve the original lifted loop when layout differs.',
     1,
 )
+thumbnail_loop_anchor = '                for call, wrapper in calls.items():'
+if build_android.count(thumbnail_loop_anchor) != 1:
+    raise SystemExit("build_android.py: expected exactly one thumbnail wrapper loop")
+build_android = build_android.replace(
+    thumbnail_loop_anchor,
+    '                original_thumbnail_text = text\\n' + thumbnail_loop_anchor,
+    1,
+)
+thumbnail_guard = '                        raise ValueError("thumbnail call site changed: " + str(call))'
+if build_android.count(thumbnail_guard) != 1:
+    raise SystemExit("build_android.py: expected exactly one thumbnail call-site guard")
+build_android = build_android.replace(
+    thumbnail_guard,
+    '                        return original_thumbnail_text  # Optional preview deferral: keep original call sites when layout differs.',
+    1,
+)
+changes.append("Preserve original thumbnail call sites atomically when optional preview deferral fingerprints differ")
 pie_menu_guard = '        raise ValueError(f"{name}: expected two pie-menu map value loads")'
 if build_android.count(pie_menu_guard) != 1:
     raise SystemExit("build_android.py: expected exactly one pie-menu layout guard")
