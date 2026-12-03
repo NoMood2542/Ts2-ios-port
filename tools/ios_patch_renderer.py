@@ -803,6 +803,52 @@ void s2r_process_end(void)
     process_path.write_text(process, encoding="utf-8")
     changes.append("Replace Android EGL ProcessVertices context with native iOS EAGL wrapper")
 
+    # ProcessVertices is used by preprocessing and portrait/preview rendering.
+    # The iOS EAGL context has no drawable by default; a complete 1x1 FBO is
+    # required for transform-feedback draws on devices that validate the
+    # framebuffer even with GL_RASTERIZER_DISCARD enabled. Reuse its GL objects
+    # across calls instead of generating/deleting them for every preview.
+    shader_path = root / "android/host/d3d9_shader.c"
+    shader = shader_path.read_text(encoding="utf-8")
+    shader = replace_once(shader,
+        "static void run_process_gl(process_args *a);",
+        "extern int void_ios_process_objects(GLuint *vao, GLuint *tf, GLuint *buffer);\\nstatic void run_process_gl(process_args *a);",
+        "declare persistent iOS ProcessVertices objects")
+    shader = replace_once(shader,
+        """    GLuint vao, tf, buffer;
+    glGenVertexArrays(1, &vao); glBindVertexArray(vao);
+    glGenTransformFeedbacks(1, &tf); glBindTransformFeedback(GL_TRANSFORM_FEEDBACK, tf);
+    glGenBuffers(1, &buffer); glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, buffer);""",
+        """    GLuint vao = 0, tf = 0, buffer = 0;
+    if (!void_ios_process_objects(&vao, &tf, &buffer)) {
+        free(floats); free(integers);
+        a->result = D3DERR_INVALIDCALL;
+        return;
+    }
+    glBindVertexArray(vao);
+    glBindTransformFeedback(GL_TRANSFORM_FEEDBACK, tf);
+    glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, buffer);""",
+        "reuse persistent iOS transform-feedback objects")
+    shader = replace_once(shader,
+        "    glDeleteBuffers(1, &buffer); glDeleteTransformFeedbacks(1, &tf); glDeleteVertexArrays(1, &vao);",
+        "    /* iOS ProcessVertices objects are retained by the private EAGL context. */",
+        "retain iOS ProcessVertices objects between preview calls")
+    shader_path.write_text(shader, encoding="utf-8")
+    changes.append("Give iOS ProcessVertices a complete offscreen framebuffer and reuse its VAO/transform-feedback/output-buffer objects")
+
+    present_path = root / "android/render/s2r_present.c"
+    present = present_path.read_text(encoding="utf-8")
+    present = replace_once(present,
+        """        enabled = profile && !strncmp(profile, "userdata-qa-", 12) && profile[12];""",
+        """#if defined(VOID_IOS_APP)
+        enabled = 1; /* Log slow iOS frames even when the data folder is not a QA profile. */
+#else
+        enabled = profile && !strncmp(profile, "userdata-qa-", 12) && profile[12];
+#endif""",
+        "enable detailed slow-frame breakdowns on iOS")
+    present_path.write_text(present, encoding="utf-8")
+    changes.append("Enable per-slow-frame game/render CPU, waits, draw, upload, shader-link and present diagnostics on iOS")
+
     thread_path = root / "android/host/d3d9_thread.c"
     thread = thread_path.read_text(encoding="utf-8")
     thread = replace_once(thread, '#include "d3d9_rt_cores.inc"',
@@ -955,6 +1001,7 @@ extern void s2texconv_decode_dxt(int, const uint8_t *, uint32_t, uint32_t, uint8
             "VK_KHR_portability_subset capability/property and feature behavior validation on iOS hardware",
             "shared D3D9 frontend and shader library full source link",
             "iPhone 12 first-run ETC2 conversion time, cache hit rate, GPU upload performance and visual parity validation",
+        "iPhone 12 ProcessVertices transform-feedback and Neighborhood-preview runtime validation",
         ],
     }, indent=2) + "\n")
 
