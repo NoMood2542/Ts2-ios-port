@@ -167,13 +167,8 @@ static float S2GamepadAxis(float value)
         GCMicroGamepad *micro=controller.microGamepad;
         [self bindButton:micro.buttonA key:0 rightMouse:NO];
         [self bindButton:micro.buttonX key:0 rightMouse:YES];
-        [self bindButton:micro.buttonB key:0x1B rightMouse:NO];
         [self bindDPad:micro.dpad];
     }
-    controller.controllerPausedHandler=^(GCController *paused){
-        (void)paused;
-        __strong typeof(weakSelf) self=weakSelf;if(self&&self.running)[self sendKey:0x1B];
-    };
 }
 - (void)shoulderChanged:(BOOL)pressed direction:(int)direction
 {
@@ -187,7 +182,7 @@ static float S2GamepadAxis(float value)
             if(view.bounds.size.width>0&&view.bounds.size.height>0){
                 (void)s2i_touch_rotate_object(self.pointerX,self.pointerY,
                     (float)view.bounds.size.width,(float)view.bounds.size.height,
-                    tool,context,s2i_touch_game_size(),s2i_touch_layout_epoch(),direction);
+                    tool,context,s2i_touch_game_size(),(unsigned)s2i_touch_layout_epoch(),direction);
             }
             if(direction<0)self.leftShoulder=NO;else self.rightShoulder=NO;
             return;
