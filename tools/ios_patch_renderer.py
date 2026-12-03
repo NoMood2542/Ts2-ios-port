@@ -231,11 +231,20 @@ def main():
         else if (uncached) vkDestroyPipeline(V.dev, uncached, NULL);
     }
     d3d_rt_wait_end();
-    if (r != VK_SUCCESS) LOGVK("vkCreateGraphicsPipelines failed: %d (vs %s ps %s; rp=%p color=%u depth=%u samples=%u mrt=%u topology=%u attrs=%u bindings=%08x instanced=%08x colorOn=%u depthOn=%u z=%u/%u stencil=%u blend=%u cull=%u bias=%u)",
-        (int)r, vs->lib ? vs->lib->name : "ff", ps->lib ? ps->lib->name : "ff",
-        (void *)(uintptr_t)ci.renderPass, k->cfmt, k->dfmt, k->samples, k->xcount,
-        k->topology, k->nattr, k->bindings, k->instanced, k->has_color, k->has_depth,
-        k->ztest, k->zwrite, k->stencil, k->blend, k->cull, k->bias);""",
+    if (r != VK_SUCCESS) {
+        LOGVK("vkCreateGraphicsPipelines failed: %d (vs %s uid=%u module=%p inputs=%04x specs=%u ps %s uid=%u module=%p inputs=%04x specs=%u; rp=%p color=%u depth=%u samples=%u mrt=%u topology=%u attrs=%u bindings=%08x instanced=%08x colorOn=%u depthOn=%u z=%u/%u stencil=%u blend=%u cull=%u bias=%u)",
+            (int)r, vs->lib ? vs->lib->name : "ff", vs->uid, (void *)(uintptr_t)vs->module, vs->inputs, vs->spec_count,
+            ps->lib ? ps->lib->name : "ff", ps->uid, (void *)(uintptr_t)ps->module, ps->inputs, ps->spec_count,
+            (void *)(uintptr_t)ci.renderPass, k->cfmt, k->dfmt, k->samples, k->xcount,
+            k->topology, k->nattr, k->bindings, k->instanced, k->has_color, k->has_depth,
+            k->ztest, k->zwrite, k->stencil, k->blend, k->cull, k->bias);
+        for (uint32_t i = 0; i < k->nattr && i < 16; ++i)
+            LOGVK("pipeline attr[%u]: loc=%u binding=%u format=%u offset=%u", i,
+                k->attr[i].loc, k->attr[i].binding, k->attr[i].format, k->attr[i].offset);
+        for (uint32_t b = 0; b < 17; ++b) if (k->bindings & (1u << b))
+            LOGVK("pipeline binding[%u]: stride=%u rate=%s", b, k->stride[b],
+                (k->instanced & (1u << b)) ? "instance" : "vertex");
+    }""",
         "retry failed pipelines without the persisted cache and log the complete D3D9/Vulkan pipeline key")
     vulkan_path.write_text(vulkan, encoding="utf-8")
 
