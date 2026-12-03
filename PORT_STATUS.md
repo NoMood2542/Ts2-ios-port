@@ -498,3 +498,12 @@ Next: compile the target, test crash/rotation cases, then implement manifest-bac
 - Added a strict iOS SDK syntax check for the new controller source to the Codemagic upstream audit workflow.
 - Known initial differences: one active controller only; shoulders currently turn camera rather than rotate Build/Buy preview; Start/Select settings/help UI is not yet mapped. See `IOS_GAMECONTROLLER_AUDIT.md`.
 - **Status: source implemented, not yet compile-verified or device-tested.** GitHub Actions/Codemagic builds triggered by the latest branch pushes are the next gates.
+
+
+## Phase 22 — launcher build verified; controller compile fixes and import hardening
+
+- GitHub Actions run **#235 PASS** (`a1c6b90f`): renderer/MoltenVK/glslang build PASS; unsigned UIKit launcher Xcode build PASS; audit job PASS for iOS API probes, Darwin host objects, symbol audit, guest-memory source compile and exact 4 GiB / 16 KiB-host-page reservation probe.
+- The Xcode launcher build compiled `S2GamepadController.m` after fixing real SDK errors found in run #234: removed nonexistent `GCMicroGamepad.buttonB`, removed deprecated `controllerPausedHandler`, and explicitly narrowed the native layout epoch to its declared 32-bit parameter.
+- Controller events are now serialized onto the main queue and ignored while the app is inactive. Extended-gamepad shoulders rotate a Build/Buy preview when the active context/tool supports it; otherwise they rotate the camera.
+- Hardened folder import: reject a symbolic-link root, nested symbolic links, special files, and unreadable entries before copying. ZIP importer already rejects symlinks, traversal paths, duplicate case-insensitive paths and verifies CRC during extraction. The updated folder-import source compiled in the #235 launcher build; no import-on-device test has been run.
+- **Still not verified:** full generated Sims 2 C compilation, static engine archive, final game-enabled UIKit link/IPA, import test on device, controller hardware test, save/load test, renderer gameplay, or iPhone 12 runtime. GitHub audit run #235 deliberately skipped private game-source generation and final engine link. Codemagic full-engine result is not available in this audit evidence.

@@ -29,6 +29,7 @@ The virtual pointer is drawn in the existing transparent gameplay overlay and do
 
 - The first iOS implementation attaches one active extended or micro gamepad; Android can aggregate multiple pads.
 - Android's context-aware shoulder behavior rotates Build/Buy preview objects when appropriate. The current iOS adapter uses shoulders for camera turn and does not yet call the preview-rotation command.
-- Android Start opens touch settings and Select shows help; the initial iOS adapter maps Menu to Escape and does not yet expose those launcher actions.
+- Android Start opens touch settings and Select shows help; the initial iOS adapter does not yet expose those launcher actions. Extended-gamepad B/Menu map to Escape. Micro Gamepad exposes only A/X and D-pad in this adapter, so it has no separate Back/Escape button.
 - Controller behavior, Bluetooth hot-plug, pointer/touch coexistence, and camera response still require iPhone/iPad hardware testing.
-- Strict iOS SDK syntax gate and full Xcode app build are pending. Source implementation is not a claim of a tested controller.
+- **Compile verified:** GitHub Actions run #235 built the unsigned UIKit launcher with `S2GamepadController.m` included. The earlier #234 build exposed SDK mismatches that were fixed before #235.
+- Controller behavior, Bluetooth hot-plug, pointer/touch coexistence, and camera response still require iPhone/iPad hardware testing.
