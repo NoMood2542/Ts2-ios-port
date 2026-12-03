@@ -35,6 +35,37 @@ resource = resource.replace(resource_anchor, resource_replacement, 1)
 resource_path.write_text(resource, encoding="utf-8")
 changes.append("Provide an iOS link-complete DBPF enumeration fallback to the checked lifted body when the optional Android post-lifter native clone is absent")
 
+# The script command's profile action is useful only in upstream PGO builds.
+# This iOS engine is deliberately compiled without --pgo-generate and does not
+# ship compiler-rt's profile runtime. Keep Android behavior intact while making
+# the optional QA action a no-op for the iOS app.
+script_path = root / "android/host/script.c"
+script = script_path.read_text(encoding="utf-8")
+profile_anchor = """/* Present in a build instrumented for PGO (tools/build_android.py --pgo-generate). */
+extern int __llvm_profile_write_file(void) __attribute__((weak));
+
+static void write_profile(void)
+{
+    if (__llvm_profile_write_file) void_log("[script] profile written (%d)", __llvm_profile_write_file());
+}"""
+profile_replacement = """#if !defined(VOID_IOS_APP)
+/* Present in a build instrumented for PGO (tools/build_android.py --pgo-generate). */
+extern int __llvm_profile_write_file(void) __attribute__((weak));
+
+static void write_profile(void)
+{
+    if (__llvm_profile_write_file) void_log("[script] profile written (%d)", __llvm_profile_write_file());
+}
+#else
+/* The iOS target is not PGO-instrumented; do not import the LLVM profile runtime. */
+static void write_profile(void) {}
+#endif"""
+if script.count(profile_anchor) != 1:
+    raise SystemExit("script.c: optional PGO writer anchor changed")
+script = script.replace(profile_anchor, profile_replacement, 1)
+script_path.write_text(script, encoding="utf-8")
+changes.append("Keep the optional script profile action as a no-op on non-PGO iOS builds, avoiding an unnecessary LLVM profile runtime import")
+
 
 old = "#include <sys/prctl.h>\n"
 new = "#if defined(__linux__)\n#include <sys/prctl.h>\n#endif\n"
