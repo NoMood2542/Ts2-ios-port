@@ -1244,6 +1244,14 @@ build_android = build_android.replace(
     '        return text  # Optional fast path: preserve the original lifted loop when layout differs.',
     1,
 )
+neighborhood_guard = '            raise ValueError("expected one absent neighborhood-flythrough default")'
+if build_android.count(neighborhood_guard) != 1:
+    raise SystemExit("build_android.py: expected exactly one neighborhood-flythrough layout guard")
+build_android = build_android.replace(
+    neighborhood_guard,
+    '            return text  # Optional default tweak: preserve upstream behavior when the lifted layout differs.',
+    1,
+)
 height_guard = '        raise ValueError("D3DXComputeNormalMap height row layout changed")'
 if build_android.count(height_guard) != 1:
     raise SystemExit("build_android.py: expected exactly one normal-map height layout guard")
