@@ -30,7 +30,7 @@ int s2r_ios_prepare_texture_cache(const char *game_dir, int threads)
     }
 
     if (status.converted_format == S2TC_FORMAT_ETC2 && !status.stale &&
-        (status.converted_sources & S2TC_SOURCES_ALL) == S2TC_SOURCES_ALL) {
+        s2tc_covered(status.converted_sources) == S2TC_SOURCES_ALL) {
         void_log("[texcache] iOS ETC2 cache valid: %lld textures, %.1f MB",
             (long long)status.converted_textures, (double)status.converted_bytes / 1048576.0);
         return 0;
@@ -52,7 +52,7 @@ int s2r_ios_prepare_texture_cache(const char *game_dir, int threads)
 
     memset(&status, 0, sizeof status);
     if (s2texconv_scan(game_dir, &status) != 0 || status.converted_format != S2TC_FORMAT_ETC2 ||
-        status.stale || (status.converted_sources & S2TC_SOURCES_ALL) != S2TC_SOURCES_ALL) {
+        status.stale || s2tc_covered(status.converted_sources) != S2TC_SOURCES_ALL) {
         void_log("[texcache] converted cache failed post-write verification; using RGBA8 fallback");
         return -1;
     }
