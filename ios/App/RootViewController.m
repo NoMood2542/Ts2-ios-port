@@ -307,19 +307,25 @@ static NSURL *S2ApplicationSupportDirectory(void)
 
 - (unsigned long long)directoryBytesAtURL:(NSURL *)url
 {
+    NSNumber *rootSymlink = nil;
+    if (![url getResourceValue:&rootSymlink forKey:NSURLIsSymbolicLinkKey error:nil] ||
+        rootSymlink.boolValue) return ULLONG_MAX;
     NSFileManager *fm = NSFileManager.defaultManager;
     __block BOOL enumerationFailed = NO;
     NSDirectoryEnumerator<NSURL *> *enumerator = [fm enumeratorAtURL:url
-        includingPropertiesForKeys:@[NSURLIsDirectoryKey, NSURLIsSymbolicLinkKey, NSURLFileSizeKey]
+        includingPropertiesForKeys:@[NSURLIsDirectoryKey, NSURLIsSymbolicLinkKey, NSURLIsRegularFileKey, NSURLFileSizeKey]
         options:0 errorHandler:^BOOL(NSURL *item, NSError *error) {
             (void)item; (void)error; enumerationFailed = YES; return NO;
         }];
     unsigned long long total = 0;
     for (NSURL *item in enumerator) {
-        NSNumber *directory = nil, *symlink = nil, *size = nil;
+        NSNumber *directory = nil, *symlink = nil, *regular = nil, *size = nil;
         if (![item getResourceValue:&directory forKey:NSURLIsDirectoryKey error:nil] ||
-            ![item getResourceValue:&symlink forKey:NSURLIsSymbolicLinkKey error:nil]) return ULLONG_MAX;
-        if (symlink.boolValue) { [enumerator skipDescendants]; continue; }
+            ![item getResourceValue:&symlink forKey:NSURLIsSymbolicLinkKey error:nil] ||
+            ![item getResourceValue:&regular forKey:NSURLIsRegularFileKey error:nil]) return ULLONG_MAX;
+        /* Folder imports must not copy symlinks or special files outside the
+           user's selected game tree. ZIP imports enforce the same policy. */
+        if (symlink.boolValue || (!directory.boolValue && !regular.boolValue)) return ULLONG_MAX;
         if (!directory.boolValue) {
             if (![item getResourceValue:&size forKey:NSURLFileSizeKey error:nil] || !size) return ULLONG_MAX;
             unsigned long long bytes = size.unsignedLongLongValue;
@@ -361,6 +367,9 @@ static NSURL *S2ApplicationSupportDirectory(void)
     unsigned long long importBytes = 0;
     if (isDirectory) {
         importBytes = [self directoryBytesAtURL:source];
+        if (importBytes == ULLONG_MAX) {
+            return @"The selected folder contains symbolic links, special files, or unreadable entries. Select a normal game folder without links and try again.";
+        }
     } else if ([source.pathExtension.lowercaseString isEqualToString:@"zip"]) {
         NSError *sizeError = nil;
         NSNumber *expanded = [S2ZipImporter expandedSizeOfArchiveAtURL:source error:&sizeError];
