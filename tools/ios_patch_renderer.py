@@ -812,7 +812,7 @@ void s2r_process_end(void)
     shader = shader_path.read_text(encoding="utf-8")
     shader = replace_once(shader,
         "static void run_process_gl(process_args *a);",
-        "extern int void_ios_process_objects(GLuint *vao, GLuint *tf, GLuint *buffer);\\nstatic void run_process_gl(process_args *a);",
+        "extern int void_ios_process_objects(GLuint *vao, GLuint *tf, GLuint *buffer);\nstatic void run_process_gl(process_args *a);",
         "declare persistent iOS ProcessVertices objects")
     shader = replace_once(shader,
         """    GLuint vao, tf, buffer;
@@ -995,7 +995,7 @@ extern void s2texconv_decode_dxt(int, const uint8_t *, uint32_t, uint32_t, uint8
         "upstream": "phys-winner/pc_decomp_ts2",
         "scope": "ephemeral CI checkout only; Android Vulkan WSI replaced by VK_EXT_metal_surface, with portability handling and native ETC2 cache/codec support",
         "changes": changes,
-        "renderer_files": ["android/render/s2r_vulkan.c", "android/render/s2r_vkdriver.c", "android/render/s2r_process.c", "android/host/d3d9_texcache.c"],
+        "renderer_files": ["android/render/s2r_vulkan.c", "android/render/s2r_vkdriver.c", "android/render/s2r_process.c", "android/host/d3d9_shader.c", "android/host/d3d9_texcache.c"],
         "not_implemented": [
             "UIKit lifecycle and renderer-thread synchronization validation on a physical device",
             "VK_KHR_portability_subset capability/property and feature behavior validation on iOS hardware",
