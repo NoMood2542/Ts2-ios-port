@@ -76,6 +76,14 @@ def main():
             symbols = {line.split()[-1] for line in nm.stdout.splitlines() if line.split()}
             symbol_check = {"resource_native_fallback": "_sub_A09AC040_native" in symbols}
             success = nm.returncode == 0 and all(symbol_check.values())
+        if success and row["path"] == "android/host/script.c":
+            nm = subprocess.run(["xcrun", "nm", "-gU", str(object_path)],
+                text=True, capture_output=True)
+            symbols = {line.split()[-1] for line in nm.stdout.splitlines() if line.split()}
+            symbol_check = {
+                "no_llvm_profile_runtime_import": "___llvm_profile_write_file" not in symbols,
+            }
+            success = nm.returncode == 0 and all(symbol_check.values())
         result = {
             "source": row["path"],
             "manifest_classification": row["classification"],
