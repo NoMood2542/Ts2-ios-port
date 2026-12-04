@@ -379,6 +379,10 @@ static const unsigned S2TouchSwipeTimeState=1024u;
 }
 - (void)cancelGestureState {
     [self cancelLongPress];[self stopHeightRepeat];[self endCameraContact];[self stopFling];
+    if(self.heldWorldCapture){
+        s2i_touch_key(0x1Bu,1);
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.09*NSEC_PER_SEC)),dispatch_get_main_queue(),^{s2i_touch_key(0x1Bu,0);});
+    }
     s2i_touch_mouse_button(0,0);
     self.primary=nil;self.secondary=nil;self.tertiary=nil;self.validOrigin=NO;
     self.scrollOwner=0;self.velocityOriginTime=0;self.floorSwipeActive=self.floorSwipeDone=self.chordPossible=NO;
@@ -727,6 +731,9 @@ static const unsigned S2TouchSwipeTimeState=1024u;
                          (float)self.bounds.size.width,(float)self.bounds.size.height);
     s2i_touch_mouse_button(0,1);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.05*NSEC_PER_SEC)),dispatch_get_main_queue(),^{s2i_touch_mouse_button(0,0);});
+}
+- (BOOL)townLotGesture {
+    return self.originContext==S2TouchTown&&(uint32_t)self.originTool==7u;
 }
 - (BOOL)isNavigationContext:(unsigned)c tool:(uint64_t)t {
     if(c&(S2TouchBlockers|S2TouchTextFocus))return NO;
