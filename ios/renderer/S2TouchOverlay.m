@@ -4,8 +4,9 @@
 #import "S2NativeTouchBridge.h"
 #import "S2WorldTargetMenu.h"
 
-static const unsigned S2TouchOptions=2u, S2TouchCAS=4u, S2TouchLoading=16u,
+static const unsigned S2TouchOptions=2u, S2TouchCAS=4u, S2TouchChooser=8u, S2TouchLoading=16u,
  S2TouchLotInfo=32u, S2TouchTown=64u, S2TouchLive=128u, S2TouchBuy=256u, S2TouchBuild=512u, S2TouchTextFocus=1024u;
+static const unsigned S2TouchSwipeHorizontal=256u, S2TouchSwipeVertical=512u;
 static const unsigned S2TouchBlockers=1u|S2TouchOptions|8u|S2TouchLoading|S2TouchLotInfo;
 static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHoldButton=65536u;
 
@@ -17,8 +18,8 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
 @property (nonatomic,assign) uint64_t scrollOwner;
 @property (nonatomic,assign) CGPoint velocityOrigin,touchVelocity,flingVelocity;
 @property (nonatomic,assign) CFTimeInterval velocityOriginTime,flingLastTimestamp;
-@property (nonatomic,assign) CGFloat flingRemainder;
-@property (nonatomic,assign) BOOL flingHorizontal,flingActive;
+@property (nonatomic,assign) CGFloat flingRemainder,swipeRemainder;
+@property (nonatomic,assign) BOOL flingHorizontal,flingActive,widgetSwipe,swipeHorizontal,chooserPaged;
 @property (nonatomic,strong) CADisplayLink *flingLink;
 @property (nonatomic,assign) NSInteger hitKind;
 @property (nonatomic,assign) unsigned originContext;
@@ -428,7 +429,7 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
     if(cancel)s2i_touch_stop_fling();
 }
 - (BOOL)startFling {
-    if(!self.scrollOwner||![self originStillValid]||(self.hitKind&9)!=9||(self.hitKind&(4|64))!=0)return NO;
+    if(self.widgetSwipe||!self.scrollOwner||![self originStillValid]||(self.hitKind&9)!=9||(self.hitKind&(4|64))!=0)return NO;
     CGFloat speed=self.flingHorizontal?self.touchVelocity.x:self.touchVelocity.y;
     if(fabs(speed)<50.0)return NO;
     speed=copysign(MIN(fabs(speed),4000.0),speed);
@@ -491,12 +492,14 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
     [self closeCheats];[self cancelLongPress];[self stopHeightRepeat];[self.targetMenu removeFromSuperview];self.targetMenu=nil;
     [self endCameraContact];[self stopFling];s2i_touch_mouse_button(0,0);
     self.primary=nil;self.secondary=nil;self.validOrigin=NO;self.targetMenu=nil;self.scrollOwner=0;self.velocityOriginTime=0;
-    self.moved=self.multi=self.pairGestureActive=self.singleCameraContinuation=self.longPressed=self.heldPress=self.heldButton=self.fillArmed=self.previewActive=self.catalogDrag=self.catalogPressStarted=NO;self.accumulatedScroll=0;
+    self.moved=self.multi=self.pairGestureActive=self.singleCameraContinuation=self.longPressed=self.heldPress=self.heldButton=self.fillArmed=self.previewActive=self.catalogDrag=self.catalogPressStarted=NO;
+    self.widgetSwipe=self.chooserPaged=NO;self.swipeRemainder=0;self.accumulatedScroll=0;
 }
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     (void)event;if(self.cheatPanel)return;
     if(!self.primary){
         [self stopFling];self.scrollOwner=0;self.velocityOriginTime=0;self.touchVelocity=CGPointZero;
+        self.widgetSwipe=self.chooserPaged=NO;self.swipeRemainder=0;
         UITouch *t=touches.anyObject;if(!t)return;self.primary=t;
         CGPoint p=[t locationInView:self];self.downPoint=self.lastPoint=p;
         self.moved=self.multi=self.longPressed=self.heldPress=NO;self.accumulatedScroll=0;[self cancelLongPress];
@@ -509,6 +512,8 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
           (float)d,(float)self.bounds.size.width,(float)self.bounds.size.height,&kind,&px,&py);
         self.hitKind=ok?kind:0;self.pickedPoint=CGPointMake(px*self.bounds.size.width,py*self.bounds.size.height);
         if(!ok||kind==0||![self originStillValid]){self.validOrigin=NO;return;}
+        self.widgetSwipe=(kind&(S2TouchSwipeHorizontal|S2TouchSwipeVertical))!=0;
+        self.swipeHorizontal=(kind&S2TouchSwipeHorizontal)!=0;
         self.scrollOwner=s2i_touch_scroll_owner();
         self.catalogDrag=NO;self.catalogPressStarted=NO;
         if((kind&3)==2&&[self buildBuyContext:self.originContext]&&self.originTool==2)[self updatePreviewAtPoint:self.pickedPoint];
@@ -596,6 +601,20 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
             self.originSize=s2i_touch_game_size();self.originEpoch=s2i_touch_layout_epoch();
             self.validOrigin=self.originSize!=0;self.hitKind=2;
             [self updatePreviewAtPoint:CGPointMake(nx*self.bounds.size.width,ny*self.bounds.size.height)];
+        }
+        self.lastPoint=p;return;
+    }
+    if(self.widgetSwipe){
+        CGFloat delta=self.swipeHorizontal?dx:dy;
+        self.swipeRemainder+=delta;
+        CGFloat step=self.swipeHorizontal?64.0:40.0;
+        NSInteger steps=(NSInteger)copysign((NSInteger)(fabs(self.swipeRemainder)/step+0.5),self.swipeRemainder);
+        steps=MAX(-8,MIN(8,steps));
+        if(steps&&!self.chooserPaged&&s2i_touch_scroll((float)(self.downPoint.x/self.bounds.size.width),
+            (float)(self.downPoint.y/self.bounds.size.height),(float)self.bounds.size.width,
+            (float)self.bounds.size.height,(int)steps,self.originContext,self.originSize,(unsigned)self.originEpoch)){
+            self.chooserPaged=(self.originContext&S2TouchChooser)!=0;
+            self.swipeRemainder-=steps*step;
         }
         self.lastPoint=p;return;
     }
@@ -717,9 +736,9 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
             s2i_touch_mouse_warp((float)(self.downPoint.x/self.bounds.size.width),(float)(self.downPoint.y/self.bounds.size.height),(float)self.bounds.size.width,(float)self.bounds.size.height);
         if(!worldTargetTap)s2i_touch_mouse_button(0,0);self.heldPress=self.heldButton=NO;
         BOOL startedFling=NO;
-        if(self.moved&&!self.multi&&!hadHeldPress&&(self.hitKind&9)==9&&(self.hitKind&(4|64))==0)
+        if(self.moved&&!self.multi&&!hadHeldPress&&!self.widgetSwipe&&(self.hitKind&9)==9&&(self.hitKind&(4|64))==0)
             startedFling=[self startFling];
-        self.primary=nil;if(!self.targetMenu&&!startedFling)self.validOrigin=NO;self.multi=self.pairGestureActive=self.singleCameraContinuation=NO;self.catalogDrag=self.catalogPressStarted=NO;[self refreshObjectControls];[self scheduleObjectControlRefresh:4];
+        self.primary=nil;if(!self.targetMenu&&!startedFling)self.validOrigin=NO;self.multi=self.pairGestureActive=self.singleCameraContinuation=NO;self.widgetSwipe=NO;self.catalogDrag=self.catalogPressStarted=NO;[self refreshObjectControls];[self scheduleObjectControlRefresh:4];
     }
 }
 - (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {(void)touches;(void)event;[self cancelActiveTouches];}
