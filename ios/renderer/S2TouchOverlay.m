@@ -241,6 +241,7 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     NSInteger radius=[self targetRadiusValue];
     self.targetRadiusSlider.value=(float)radius;
     self.targetRadiusValueLabel.text=[NSString stringWithFormat:@"World target radius %ld",(long)radius];
+    [self setNeedsDisplay];
     BOOL tools=(mode==S2TouchBuy||mode==S2TouchBuild)&&[self prefBool:@"show_game_tools" fallback:NO];
     self.toolsButton.hidden=blocked||!tools;
     BOOL photo=mode==S2TouchLive&&s2i_touch_photo();
@@ -276,6 +277,7 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     NSInteger radius=MAX(4,MIN(48,(NSInteger)lroundf(sender.value)));
     [NSUserDefaults.standardUserDefaults setInteger:radius forKey:@"world_target_radius"];
     self.targetRadiusValueLabel.text=[NSString stringWithFormat:@"World target radius %ld",(long)radius];
+    [self setNeedsDisplay];
 }
 - (void)takePhoto {
     if(s2i_touch_context()!=S2TouchLive||!s2i_touch_photo())return;
@@ -1394,6 +1396,27 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     }
 }
 - (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {(void)touches;(void)event;[self cancelActiveTouches];}
+- (void)drawRect:(CGRect)rect {
+    [super drawRect:rect];
+    if(self.targetRadiusSlider.hidden||self.hidden)return;
+    uint64_t gameSize=s2i_touch_game_size();
+    CGFloat gameWidth=(CGFloat)(uint32_t)gameSize;
+    CGFloat gameHeight=(CGFloat)(uint32_t)(gameSize>>32);
+    if(gameWidth<=0||gameHeight<=0||self.bounds.size.width<=0||self.bounds.size.height<=0)return;
+    CGFloat scale=MIN(self.bounds.size.width/gameWidth,self.bounds.size.height/gameHeight);
+    CGFloat radius=[self targetRadiusValue]*scale;
+    if(radius<=0)return;
+    CGContextRef ctx=UIGraphicsGetCurrentContext();if(!ctx)return;
+    CGPoint center=CGPointMake(CGRectGetMidX(self.bounds),CGRectGetMidY(self.bounds));
+    CGContextSaveGState(ctx);
+    CGContextSetLineWidth(ctx,MAX(1.5,MIN(4.0,radius*.12)));
+    CGContextSetStrokeColorWithColor(ctx,[UIColor colorWithWhite:0.08 alpha:.9].CGColor);
+    CGContextStrokeEllipseInRect(ctx,CGRectMake(center.x-radius,center.y-radius,radius*2,radius*2));
+    CGContextSetLineWidth(ctx,MAX(1.0,MIN(2.0,radius*.06)));
+    CGContextSetStrokeColorWithColor(ctx,[UIColor colorWithRed:.90 green:.95 blue:1 alpha:.95].CGColor);
+    CGContextStrokeEllipseInRect(ctx,CGRectMake(center.x-radius,center.y-radius,radius*2,radius*2));
+    CGContextRestoreGState(ctx);
+}
 - (void)layoutSubviews {
     [super layoutSubviews];[self layoutAPKControls];
     if(self.cheatPanel)self.cheatPanel.frame=self.bounds;
