@@ -8,6 +8,7 @@ on:
       - "ios/renderer/S2TouchOverlay.m"
       - "ios/renderer/S2TouchOverlay.h"
       - "ios/renderer/S2NativeTouchBridge.h"
+      - "ios/renderer/S2NativeTouchBridge.m"
       - "ios/renderer/S2WorldTargetMenu.h"
       - ".github/workflows/ios-touch-objc-syntax.yml"
   workflow_dispatch:
@@ -30,3 +31,10 @@ jobs:
             -isysroot "$SDK" \
             -I ios/renderer \
             ios/renderer/S2TouchOverlay.m
+          xcrun --sdk iphoneos clang \
+            -fsyntax-only -fobjc-arc -fmodules \
+            -DS2_IOS_LAUNCHER_ONLY \
+            -target arm64-apple-ios16.0 \
+            -isysroot "$SDK" \
+            -I ios/renderer \
+            ios/renderer/S2NativeTouchBridge.m
