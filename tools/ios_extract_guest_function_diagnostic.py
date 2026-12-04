@@ -265,6 +265,11 @@ def main() -> int:
         })
 
     has_refs = bool(callers or referencing_functions or unmatched_refs)
+    direct_call_instruction_count = sum(
+        1
+        for file_row in file_reports if file_row["role"] == "source"
+        for occurrence in file_row["occurrences"] if occurrence.get("direct_call")
+    )
     report = {
         "format": "sims2-ios-guest-function-diagnostic-v1",
         "upstream_commit": PINNED_UPSTREAM,
@@ -278,7 +283,8 @@ def main() -> int:
         ),
         "target_definition_count": len(definitions),
         "direct_caller_function_count": len({x["function"] for x in callers if x["role"] == "source"}),
-        "direct_call_site_count": len(direct_call_sites),
+        "direct_call_instruction_count": direct_call_instruction_count,
+        "unique_guest_call_address_count": len(direct_call_sites),
         "direct_call_sites": list(direct_call_sites.values()),
         "matched_files": file_reports,
         "definitions": definitions,
@@ -302,6 +308,8 @@ def main() -> int:
     print(f"GUEST_DIAGNOSTIC_STATUS={report['status']}")
     print(f"GUEST_TARGET_DEFINITIONS={len(definitions)}")
     print(f"GUEST_DIRECT_CALLER_FUNCTIONS={report['direct_caller_function_count']}")
+    print(f"GUEST_DIRECT_CALL_INSTRUCTIONS={report['direct_call_instruction_count']}")
+    print(f"GUEST_UNIQUE_CALL_ADDRESSES={report['unique_guest_call_address_count']}")
     print(f"GUEST_MATCHED_FILES={len(file_reports)}")
     print(f"GUEST_DIAGNOSTIC_BYTES={args.output.stat().st_size}")
     print(f"GUEST_DIAGNOSTIC_SHA256={sha256(args.output)}")
