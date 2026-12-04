@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - work/ios-audit-closure
+      - work/ios-apk-touch-port
     paths:
       - "ios/renderer/S2TouchOverlay.m"
       - "ios/renderer/S2NativeTouchBridge.h"
