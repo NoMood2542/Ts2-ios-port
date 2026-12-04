@@ -840,7 +840,7 @@ void s2r_process_end(void)
         """        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
         GLenum pv_fbo_status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
         if (pv_fbo_status != GL_FRAMEBUFFER_COMPLETE) {
-            NSLog(@"[Sims2][pv] ProcessVertices incomplete FBO before draw: 0x%04x", pv_fbo_status);
+            void_log("[pv] ProcessVertices incomplete FBO before draw: %X", pv_fbo_status);
             a->result = D3DERR_INVALIDCALL;
             goto restore;
         }
@@ -853,7 +853,7 @@ void s2r_process_end(void)
         GLenum pv_end_error = glGetError();
         if (pv_begin_error != GL_NO_ERROR || pv_draw_error != GL_NO_ERROR ||
             pv_end_error != GL_NO_ERROR) {
-            NSLog(@"[Sims2][pv] transform-feedback errors begin=0x%04x draw=0x%04x end=0x%04x count=%u",
+            void_log("[pv] transform-feedback errors begin=%X draw=%X end=%X count=%u",
                   pv_begin_error, pv_draw_error, pv_end_error, a->count);
             a->result = D3DERR_INVALIDCALL;
             goto restore;
