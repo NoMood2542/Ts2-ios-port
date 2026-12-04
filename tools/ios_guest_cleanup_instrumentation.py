@@ -36,6 +36,10 @@ def instrument_source(source: str) -> str:
             "s2_cleanup_diag_progress(_s2_cleanup_loops);",
             "s2_cleanup_diag_callback_begin(_s2_cleanup_callback);",
             "s2_cleanup_diag_callback_end(_s2_cleanup_callback);",
+            "s2_cleanup_diag_helper_begin(0xA01B2CB6u);",
+            "s2_cleanup_diag_helper_end(0xA01B2CB6u);",
+            "s2_cleanup_diag_helper_begin(0xA0824624u);",
+            "s2_cleanup_diag_helper_end(0xA0824624u);",
             "s2_cleanup_diag_exit(_s2_cleanup_reason, _s2_cleanup_loops);",
         )
         if not all(item in source for item in required):
