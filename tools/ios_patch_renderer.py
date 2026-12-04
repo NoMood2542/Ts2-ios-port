@@ -860,6 +860,25 @@ void s2r_process_end(void)
         }""",
         "validate FBO and isolate transform-feedback GL errors")
 
+
+    shader = replace_once(shader,
+        """        const float *data = glMapBufferRange(GL_TRANSFORM_FEEDBACK_BUFFER, 0, (GLsizeiptr)bytes, GL_MAP_READ_BIT);
+        if (data) {""",
+        """        const float *data = glMapBufferRange(GL_TRANSFORM_FEEDBACK_BUFFER, 0, (GLsizeiptr)bytes, GL_MAP_READ_BIT);
+        GLenum pv_map_error = glGetError();
+        if (!data || pv_map_error != GL_NO_ERROR)
+            void_log("[pv] transform-feedback map failed data=%p error=%X bytes=%zu", data, pv_map_error, bytes);
+        if (data) {""",
+        "diagnose transform-feedback readback map")
+    shader = replace_once(shader,
+        """            GLboolean valid = glUnmapBuffer(GL_TRANSFORM_FEEDBACK_BUFFER);
+            GLenum error = glGetError();""",
+        """            GLboolean valid = glUnmapBuffer(GL_TRANSFORM_FEEDBACK_BUFFER);
+            GLenum error = glGetError();
+            if (!valid || error != GL_NO_ERROR)
+                void_log("[pv] transform-feedback unmap failed valid=%d error=%X", valid, error);""",
+        "diagnose transform-feedback readback unmap")
+
     shader_path.write_text(shader, encoding="utf-8")
     changes.append("Give iOS ProcessVertices a complete offscreen framebuffer and reuse its VAO/transform-feedback/output-buffer objects")
 
