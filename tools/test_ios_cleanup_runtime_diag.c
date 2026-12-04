@@ -119,7 +119,7 @@ int main(void)
     }
     s2_cleanup_diag_report();
     require_contains("key-overflow=1");
-    require_contains("callbacks=127");
+    require_contains("callbacks=128");
 
     puts("PASS: cleanup diagnostic aggregates, active snapshot, and attribution overflow reporting");
     return 0;
