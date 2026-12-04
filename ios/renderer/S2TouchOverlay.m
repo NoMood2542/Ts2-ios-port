@@ -608,9 +608,19 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
         self.accumulatedScroll+=(self.flingHorizontal?dx:dy)*4.0;
         self.accumulatedScroll=MAX(-8.0*step,MIN(8.0*step,self.accumulatedScroll));
         NSInteger steps=(NSInteger)(self.accumulatedScroll/step);steps=MAX(-8,MIN(8,steps));
-        if(steps&&s2i_touch_scroll((float)(self.pickedPoint.x/self.bounds.size.width),(float)(self.pickedPoint.y/self.bounds.size.height),
-          (float)self.bounds.size.width,(float)self.bounds.size.height,(int)steps,self.originContext,self.originSize,(unsigned)self.originEpoch))
-          self.accumulatedScroll-=steps*step;
+        if(steps){
+            BOOL accepted=NO;
+            if(self.hitKind&32)accepted=s2i_touch_scroll((float)(self.pickedPoint.x/self.bounds.size.width),
+                (float)(self.pickedPoint.y/self.bounds.size.height),(float)self.bounds.size.width,
+                (float)self.bounds.size.height,(int)steps,self.originContext,self.originSize,(unsigned)self.originEpoch);
+            else{
+                s2i_touch_mouse_warp((float)(self.pickedPoint.x/self.bounds.size.width),
+                    (float)(self.pickedPoint.y/self.bounds.size.height),(float)self.bounds.size.width,(float)self.bounds.size.height);
+                for(NSInteger n=0;n<labs(steps);n++)s2i_touch_mouse_wheel(steps>0?120:-120);
+                accepted=YES;
+            }
+            if(accepted)self.accumulatedScroll-=steps*step;
+        }
     }else{
         s2i_touch_mouse_move((float)(p.x/self.bounds.size.width),(float)(p.y/self.bounds.size.height),
           (float)self.bounds.size.width,(float)self.bounds.size.height);
