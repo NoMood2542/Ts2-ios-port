@@ -9,6 +9,38 @@ static const unsigned S2TouchOptions=2u, S2TouchCAS=4u, S2TouchChooser=8u, S2Tou
 static const unsigned S2TouchSwipeHorizontal=256u, S2TouchSwipeVertical=512u;
 static const unsigned S2TouchBlockers=1u|S2TouchOptions|8u|S2TouchLoading|S2TouchLotInfo;
 static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHoldButton=65536u;
+static const unsigned S2TouchSwipeTimeState=1024u;
+
+@interface S2TimeSwipeIndicator : UIView
+@property (nonatomic,assign) NSInteger speed;
+@property (nonatomic,assign) CGFloat progress;
+@end
+@implementation S2TimeSwipeIndicator
+- (void)drawRect:(CGRect)rect {
+    (void)rect;
+    CGFloat width=MIN(280.0,MAX(200.0,self.bounds.size.width-32.0));
+    CGFloat height=82.0,cx=CGRectGetMidX(self.bounds),cy=CGRectGetMidY(self.bounds);
+    CGRect panel=CGRectMake(cx-width*.5,cy-height*.5,width,height);
+    UIBezierPath *background=[UIBezierPath bezierPathWithRoundedRect:panel cornerRadius:11.0];
+    [[UIColor colorWithWhite:0.06 alpha:.94] setFill];[background fill];
+    CGFloat left=panel.origin.x+38.0,right=panel.origin.x+width-38.0,y=panel.origin.y+34.0;
+    CGFloat step=(right-left)/3.0;CGContextRef context=UIGraphicsGetCurrentContext();
+    CGContextSetLineCap(context,kCGLineCapRound);CGContextSetLineWidth(context,2.0);
+    [[UIColor colorWithWhite:.46 alpha:1] setStroke];CGContextMoveToPoint(context,left,y);CGContextAddLineToPoint(context,right,y);CGContextStrokePath(context);
+    CGFloat progress=MAX(0.0,MIN(3.0,self.progress));
+    [[UIColor colorWithRed:.25 green:.78 blue:1 alpha:1] setStroke];CGContextSetLineWidth(context,3.0);
+    CGContextMoveToPoint(context,left,y);CGContextAddLineToPoint(context,left+step*progress,y);CGContextStrokePath(context);
+    NSArray<NSString *> *names=@[@"Ⅱ",@"1×",@"2×",@"3×"];
+    UIFont *font=[UIFont systemFontOfSize:15.0 weight:UIFontWeightSemibold];
+    for(NSInteger i=0;i<4;i++){
+        CGFloat x=left+step*i;BOOL selected=i==self.speed;
+        [[UIColor colorWithRed:(selected?.99:.82) green:(selected?.81:.90) blue:(selected?.42:.96) alpha:1] setFill];
+        UIBezierPath *dot=[UIBezierPath bezierPathWithOvalInRect:CGRectMake(x-(selected?6.0:4.0),y-(selected?6.0:4.0),selected?12.0:8.0,selected?12.0:8.0)];[dot fill];
+        NSDictionary *attrs=@{NSFontAttributeName:font,NSForegroundColorAttributeName:selected?[UIColor colorWithRed:1 green:.82 blue:.42 alpha:1]:UIColor.whiteColor};
+        CGSize size=[names[i] sizeWithAttributes:attrs];[names[i] drawAtPoint:CGPointMake(x-size.width*.5,panel.origin.y+49.0) withAttributes:attrs];
+    }
+}
+@end
 
 @interface S2TouchOverlay () <UITextFieldDelegate>
 @property (nonatomic,strong) UITouch *primary;
@@ -19,8 +51,13 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
 @property (nonatomic,assign) CGPoint velocityOrigin,touchVelocity,flingVelocity;
 @property (nonatomic,assign) CFTimeInterval velocityOriginTime,flingLastTimestamp;
 @property (nonatomic,assign) CGFloat flingRemainder,swipeRemainder;
-@property (nonatomic,assign) BOOL flingHorizontal,flingActive,widgetSwipe,swipeHorizontal,chooserPaged;
-@property (nonatomic,strong) CADisplayLink *flingLink;
+@property (nonatomic,assign) BOOL flingHorizontal,flingActive,widgetSwipe,swipeHorizontal,chooserPaged,timeSpeedVisible;
+@property (nonatomic,assign) NSInteger timeSpeed;
+@property (nonatomic,strong) CADisplayLink *flingLink,*swipeFeedbackLink;
+@property (nonatomic,assign) uint64_t seenSwipeFeedback;
+@property (nonatomic,assign) CFTimeInterval swipeFeedbackStarted;
+@property (nonatomic,strong) S2TimeSwipeIndicator *timeSwipeIndicator;
+@property (nonatomic,strong) UILabel *swipeFeedbackLabel;
 @property (nonatomic,assign) NSInteger hitKind;
 @property (nonatomic,assign) unsigned originContext;
 @property (nonatomic,assign) uint64_t originTool,originSize,originEpoch;
@@ -56,9 +93,78 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
     if(self){
         self.multipleTouchEnabled=YES;self.backgroundColor=UIColor.clearColor;self.opaque=NO;
         self.userInteractionEnabled=YES;self.accessibilityElementsHidden=YES;
-        [self buildObjectControls];
+        [self buildObjectControls];[self buildTouchIndicators];
     }
     return self;
+}
+- (void)buildTouchIndicators {
+    self.timeSwipeIndicator=[[S2TimeSwipeIndicator alloc]initWithFrame:self.bounds];
+    self.timeSwipeIndicator.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+    self.timeSwipeIndicator.backgroundColor=UIColor.clearColor;self.timeSwipeIndicator.userInteractionEnabled=NO;
+    self.timeSwipeIndicator.hidden=YES;[self addSubview:self.timeSwipeIndicator];
+    self.swipeFeedbackLabel=[[UILabel alloc]initWithFrame:CGRectZero];
+    self.swipeFeedbackLabel.translatesAutoresizingMaskIntoConstraints=NO;
+    self.swipeFeedbackLabel.backgroundColor=[UIColor colorWithWhite:.06 alpha:.94];
+    self.swipeFeedbackLabel.textColor=[UIColor colorWithRed:.84 green:.93 blue:.97 alpha:1];
+    self.swipeFeedbackLabel.font=[UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    self.swipeFeedbackLabel.textAlignment=NSTextAlignmentCenter;self.swipeFeedbackLabel.layer.cornerRadius=10;
+    self.swipeFeedbackLabel.layer.masksToBounds=YES;self.swipeFeedbackLabel.hidden=YES;
+    self.swipeFeedbackLabel.userInteractionEnabled=NO;[self addSubview:self.swipeFeedbackLabel];
+    [NSLayoutConstraint activateConstraints:@[
+        [self.swipeFeedbackLabel.centerXAnchor constraintEqualToAnchor:self.centerXAnchor],
+        [self.swipeFeedbackLabel.topAnchor constraintEqualToAnchor:self.safeAreaLayoutGuide.topAnchor constant:12],
+        [self.swipeFeedbackLabel.widthAnchor constraintLessThanOrEqualToAnchor:self.widthAnchor constant:-32],
+        [self.swipeFeedbackLabel.heightAnchor constraintEqualToConstant:40],
+        [self.swipeFeedbackLabel.widthAnchor constraintGreaterThanOrEqualToConstant:150]
+    ]];
+}
+- (NSString *)swipeLabelForReceipt:(uint64_t)receipt {
+    static NSArray<NSArray<NSString *> *> *families;static dispatch_once_t onceToken;
+    dispatch_once(&onceToken,^{families=@[
+        @[@"Paused",@"1× speed",@"2× speed",@"3× speed"],
+        @[@"Needs",@"Relationships",@"Career",@"Simology",@"Rewards",@"Roommates"],
+        @[@"Personality",@"Interests",@"Memories",@"Chemistry",@"Hobbies"],
+        @[@"Personality",@"Interests",@"Behaviors",@"Memories"],
+        @[@"Basics",@"Head",@"Hair",@"Cosmetics",@"Clothing",@"Personality"],
+        @[@"Face preset",@"Brows",@"Eyes",@"Nose",@"Mouth",@"Chin",@"Face shape"],
+        @[@"Brows",@"Glasses",@"Makeup",@"Costume",@"Stubble",@"Facial hair",@"Jewelry"],
+        @[@"Basics",@"Breed",@"Personality",@"Collar",@"Coat",@"Body",@"Personality"]
+    ];});
+    unsigned family=(unsigned)(receipt>>40)&15u,position=(unsigned)(receipt>>32)&15u,count=(unsigned)(receipt>>36)&15u;
+    uint32_t id=(uint32_t)receipt;NSInteger index=-1;
+    if(family==0||family==1){
+        static const uint32_t speedIDs[]={0x27D7258Fu,0x57E01CC1u,0x37E01CC3u,0x47E01CC5u};
+        static const uint32_t hudIDs[]={0x0D8AB291u,0x17DEFBF5u,0x57DEFBF4u,0x47DEFBF2u,0x8B85BA4Eu,0x8B85BADDu};
+        const uint32_t *ids=family==0?speedIDs:hudIDs;NSUInteger n=family==0?4:6;
+        for(NSUInteger i=0;i<n;i++)if(ids[i]==id)index=(NSInteger)i;
+    }else if(family==2)index=(NSInteger)(id>>28)-4;
+    else if(family==3)index=(NSInteger)id-0xB1;
+    else if(family==4)index=(NSInteger)position-1;
+    else index=(NSInteger)position-1;
+    if(family>=families.count||index<0||index>=families[family].count||position==0||position>count)return nil;
+    return [NSString stringWithFormat:@"%@ · %u/%u",families[family][index],position,count];
+}
+- (void)startSwipeFeedbackPolling {
+    if(self.swipeFeedbackLink)return;
+    self.swipeFeedbackStarted=CACurrentMediaTime();
+    self.swipeFeedbackLink=[CADisplayLink displayLinkWithTarget:self selector:@selector(pollSwipeFeedback:)];
+    self.swipeFeedbackLink.preferredFramesPerSecond=30;
+    [self.swipeFeedbackLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+}
+- (void)pollSwipeFeedback:(CADisplayLink *)link {
+    uint64_t receipt=s2i_touch_swipe_feedback();
+    if(receipt&&receipt!=self.seenSwipeFeedback){
+        self.seenSwipeFeedback=receipt;NSString *label=[self swipeLabelForReceipt:receipt];
+        if(label.length){
+            self.swipeFeedbackLabel.text=label;self.swipeFeedbackLabel.hidden=NO;NSString *shown=label;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(1.4*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+                if([self.swipeFeedbackLabel.text isEqualToString:shown])self.swipeFeedbackLabel.hidden=YES;
+            });
+            UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification,label);
+        }
+        [link invalidate];self.swipeFeedbackLink=nil;return;
+    }
+    if(link.timestamp-self.swipeFeedbackStarted>1.0){[link invalidate];self.swipeFeedbackLink=nil;}
 }
 - (UIButton *)controlButton:(NSString *)title accessibility:(NSString *)label action:(SEL)action {
     UIButton *button=[UIButton buttonWithType:UIButtonTypeSystem];
@@ -494,6 +600,8 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
     self.primary=nil;self.secondary=nil;self.validOrigin=NO;self.targetMenu=nil;self.scrollOwner=0;self.velocityOriginTime=0;
     self.moved=self.multi=self.pairGestureActive=self.singleCameraContinuation=self.longPressed=self.heldPress=self.heldButton=self.fillArmed=self.previewActive=self.catalogDrag=self.catalogPressStarted=NO;
     self.widgetSwipe=self.chooserPaged=NO;self.swipeRemainder=0;self.accumulatedScroll=0;
+    self.timeSpeedVisible=NO;self.timeSwipeIndicator.hidden=YES;
+    if(self.swipeFeedbackLink){[self.swipeFeedbackLink invalidate];self.swipeFeedbackLink=nil;}
 }
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     (void)event;if(self.cheatPanel)return;
@@ -514,6 +622,9 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
         if(!ok||kind==0||![self originStillValid]){self.validOrigin=NO;return;}
         self.widgetSwipe=(kind&(S2TouchSwipeHorizontal|S2TouchSwipeVertical))!=0;
         self.swipeHorizontal=(kind&S2TouchSwipeHorizontal)!=0;
+        self.timeSpeed=(NSInteger)((kind>>11)&3u);self.timeSpeedVisible=NO;
+        self.timeSwipeIndicator.speed=self.timeSpeed;self.timeSwipeIndicator.progress=self.timeSpeed;
+        self.timeSwipeIndicator.hidden=YES;self.seenSwipeFeedback=s2i_touch_swipe_feedback();
         self.scrollOwner=s2i_touch_scroll_owner();
         self.catalogDrag=NO;self.catalogPressStarted=NO;
         if((kind&3)==2&&[self buildBuyContext:self.originContext]&&self.originTool==2)[self updatePreviewAtPoint:self.pickedPoint];
@@ -611,11 +722,20 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
         self.swipeRemainder=MAX(-8.0*step,MIN(8.0*step,self.swipeRemainder));
         NSInteger steps=(NSInteger)copysign((NSInteger)(fabs(self.swipeRemainder)/step+0.5),self.swipeRemainder);
         steps=MAX(-8,MIN(8,steps));
-        if(steps&&!self.chooserPaged&&s2i_touch_scroll((float)(self.downPoint.x/self.bounds.size.width),
+        self.timeSpeedVisible=self.swipeHorizontal&&(self.hitKind&S2TouchSwipeTimeState)!=0;
+        self.timeSwipeIndicator.hidden=!self.timeSpeedVisible;
+        if(self.timeSpeedVisible){
+            self.timeSwipeIndicator.speed=self.timeSpeed;
+            self.timeSwipeIndicator.progress=MAX(0.0,MIN(3.0,self.timeSpeed+self.swipeRemainder/64.0));
+            [self.timeSwipeIndicator setNeedsDisplay];
+        }
+        if(steps&&!self.chooserPaged&&[self originStillValid]&&s2i_touch_scroll((float)(self.downPoint.x/self.bounds.size.width),
             (float)(self.downPoint.y/self.bounds.size.height),(float)self.bounds.size.width,
             (float)self.bounds.size.height,(int)steps,self.originContext,self.originSize,(unsigned)self.originEpoch)){
-            self.chooserPaged=(self.originContext&S2TouchChooser)!=0;
+            self.chooserPaged=self.originContext==S2TouchChooser;
             self.swipeRemainder-=steps*step;
+            if(self.timeSpeedVisible){self.timeSpeed=MAX(0,MIN(3,self.timeSpeed+(NSInteger)steps));self.timeSwipeIndicator.speed=self.timeSpeed;}
+            [self startSwipeFeedbackPolling];
         }
         self.lastPoint=p;return;
     }
@@ -739,7 +859,7 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
         BOOL startedFling=NO;
         if(self.moved&&!self.multi&&!hadHeldPress&&!self.widgetSwipe&&(self.hitKind&9)==9&&(self.hitKind&(4|64))==0)
             startedFling=[self startFling];
-        self.primary=nil;if(!self.targetMenu&&!startedFling)self.validOrigin=NO;self.multi=self.pairGestureActive=self.singleCameraContinuation=NO;self.widgetSwipe=NO;self.catalogDrag=self.catalogPressStarted=NO;[self refreshObjectControls];[self scheduleObjectControlRefresh:4];
+        self.primary=nil;if(!self.targetMenu&&!startedFling)self.validOrigin=NO;self.multi=self.pairGestureActive=self.singleCameraContinuation=NO;self.widgetSwipe=NO;self.timeSpeedVisible=NO;self.timeSwipeIndicator.hidden=YES;self.catalogDrag=self.catalogPressStarted=NO;[self refreshObjectControls];[self scheduleObjectControlRefresh:4];
     }
 }
 - (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {(void)touches;(void)event;[self cancelActiveTouches];}
