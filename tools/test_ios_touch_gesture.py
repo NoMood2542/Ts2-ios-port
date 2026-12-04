@@ -146,6 +146,19 @@ def check_apk_touch_port(overlay: str, bridge: str, header: str) -> None:
         "APK tool menu layout epoch validation": "s2i_touch_layout_epoch()==self.toolMenuEpoch",
         "APK HUD pan drag promotion": "self.hitKind=(self.hitKind&~3)|2;",
         "held world capture cancellation key": "if(self.heldWorldCapture){",
+        "APK height control immediate action": "[self changeObjectHeight:self.heightRepeatDirection];",
+        "APK height repeat initial delay 400ms": "[self scheduleHeightRepeat:0.4];",
+        "APK height repeat interval 150ms": "[self scheduleHeightRepeat:0.15];",
+        "APK height repeat validates gesture snapshot": "self.previewContext==self.heightRepeatContext&&self.previewTool==self.heightRepeatTool&&",
+        "APK height repeat requires visible/enabled preview": "button.isHighlighted&&self.previewActive&&[self previewStillValid]",
+        "APK object height setting default on": '[self prefBool:@"object_height_buttons" fallback:YES]',
+        "APK game tools setting default off": '[self prefBool:@"show_game_tools" fallback:NO]',
+        "APK swipe controls setting default on": '[self prefBool:@"ui_swipe_controls" fallback:YES]',
+        "APK target radius controls shown only in options": "self.targetRadiusSlider.hidden=blocked||!inLot;",
+        "APK target radius value persisted": 'forKey:@"world_target_radius"',
+        "APK world target tap uses selected radius": "(int)[self targetRadiusValue]",
+        "APK photo control mode visibility": "BOOL photo=mode==S2TouchLive&&s2i_touch_photo();",
+        "APK height controls hidden when object controls not active": "if(!visible){[self stopHeightRepeat];self.previewActive=NO;",
     }
     missing = [label for label, token in overlay_required.items() if token not in overlay]
     if missing:
