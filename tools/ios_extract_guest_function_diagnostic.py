@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Extract a minimal, private diagnostic for one lifted guest function.
+"""Extract metadata-only diagnostics for one lifted guest function.
 
-The archive contains only a JSON index and the C function bodies that define or
-call the requested symbol. It never includes the original PE inputs, object
-files, executable images, or the complete generated-source bundle.
+The archive contains paths, addresses, function names and hashes only. It never
+copies game-derived C bodies, original PE inputs, object files, or executables.
 """
 from __future__ import annotations
 
@@ -255,14 +254,13 @@ def main() -> int:
                     })
             file_reports.append(file_row)
 
-    fragment_entries = []
-    for index, (key, body) in enumerate(sorted(fragments.items()), start=1):
+    function_body_hashes = []
+    for key, body in sorted(fragments.items()):
         relative, name, _offset = key.split("|", 2)
         digest = hashlib.sha256(body.encode("utf-8")).hexdigest()
-        fragment_entries.append({
+        function_body_hashes.append({
             "source": relative,
             "function": name,
-            "fragment": f"functions/{index:03d}_{name}_{digest[:12]}.cfrag",
             "sha256": digest,
         })
 
@@ -287,7 +285,7 @@ def main() -> int:
         "direct_callers": callers,
         "other_referencing_functions": referencing_functions,
         "references_outside_recognized_functions": unmatched_refs,
-        "function_fragments": fragment_entries,
+        "function_body_hashes": function_body_hashes,
         "limitations": [
             "Function-boundary discovery is a lightweight parser for generated C, not a full C AST.",
             "Occurrences inside preprocessor-disabled branches may be reported.",
@@ -300,8 +298,6 @@ def main() -> int:
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(args.output, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
         archive.writestr("report.json", json.dumps(report, indent=2) + "\n")
-        for entry, (_, body) in zip(fragment_entries, sorted(fragments.items())):
-            archive.writestr(entry["fragment"], body)
 
     print(f"GUEST_DIAGNOSTIC_STATUS={report['status']}")
     print(f"GUEST_TARGET_DEFINITIONS={len(definitions)}")
