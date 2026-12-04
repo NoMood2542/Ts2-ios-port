@@ -33,8 +33,11 @@ def check(source: str) -> None:
         raise AssertionError("touchesMoved must only call native UI hit-test after the catalog-origin gate")
     if "else if((self.hitKind&9)==9)" not in move_body:
         raise AssertionError("scrollable UI drag path does not accept Android's hitKind&9 scrollable targets")
-    if "if(self.hitKind&32)accepted=s2i_touch_scroll(" not in move_body or \\
-       "s2i_touch_mouse_wheel(steps>0?120:-120)" not in move_body:
+    wrong_scroll_split = (
+        "if(self.hitKind&32)accepted=s2i_touch_scroll(" not in move_body
+        or "s2i_touch_mouse_wheel(steps>0?120:-120)" not in move_body
+    )
+    if wrong_scroll_split:
         raise AssertionError("direct scroll must preserve Android's native LotInfo vs mouse-wheel split")
 
     end_body = source[ended:source.index("- (void)touchesCancelled:", ended)]
