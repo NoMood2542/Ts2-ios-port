@@ -147,10 +147,10 @@ int main(void)
     s2_cleanup_diag_callback_end(0xA0ABCDEFu);
     s2_cleanup_diag_exit(2u, 512u);
 
-    /* One callback VA remains in the table; 128 new VAs exceed its 128-slot capacity by one. */
+    /* Two callback VAs remain in the table; 127 new VAs exceed its 128-slot capacity by one. */
     reset_log();
     s2_cleanup_diag_enter(0xBEEF0001u);
-    for (uint32_t i = 0; i < 128u; ++i) {
+    for (uint32_t i = 0; i < 127u; ++i) {
         uint32_t target = 0xB0000000u + i;
         s2_cleanup_diag_callback_begin(target);
         fake_now_ns += 1000ull;
