@@ -672,13 +672,14 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     if(status==1&&serial){self.pendingCommandSerial=serial;[self pollObjectCommand:serial kind:kind attempts:0];}
     else [self refreshObjectControls];
 }
-- (void)rotateObject {
+- (void)changeObjectRotationDirection:(int)direction {
     if(![self previewStillValid]||self.pendingCommandSerial)return;
     CGPoint p=self.previewPoint;
     uint64_t r=s2i_touch_rotate_object((float)(p.x/self.bounds.size.width),(float)(p.y/self.bounds.size.height),
-        (float)self.bounds.size.width,(float)self.bounds.size.height,self.previewTool,self.previewContext,self.previewSize,(unsigned)self.previewEpoch,-1);
+        (float)self.bounds.size.width,(float)self.bounds.size.height,self.previewTool,self.previewContext,self.previewSize,(unsigned)self.previewEpoch,direction<0?-1:1);
     [self sendObjectCommand:r kind:1];
 }
+- (void)rotateObject { [self changeObjectRotationDirection:-1]; }
 - (void)placeObject { [self sendPlacementClick]; }
 - (void)cancelObject {
     if(![self buildBuyContext:s2i_touch_context()]||s2i_touch_tool_token()!=2||self.pendingCommandSerial)return;
@@ -1054,14 +1055,22 @@ static const unsigned S2TouchSwipeTimeState=1024u;
             (self.hitKind&3)==1&&secondPicked&&(secondKind&3)==1;
         BOOL objectTwist=self.previewActive&&(self.hitKind&3)==2&&self.originTool==2&&
             (self.moved||self.longPressed)&&[self previewStillValid];
+        BOOL uiFirst=(self.hitKind&3)==1&&secondWorld;
         BOOL mixed=(self.originContext&(S2TouchCAS|S2TouchTextFocus))==0&&
           (((self.hitKind&3)==1&&secondWorld)||(firstWorld&&secondPicked&&(secondKind&3)==1));
         self.uiPanActive=casUiPan;self.objectTwistActive=objectTwist;
         self.pairGestureActive=!casUiPan&&!objectTwist&&cameraAllowed&&((firstWorld&&secondWorld)||mixed);
+        if(self.pairGestureActive&&uiFirst&&[self isNavigationContext:self.originContext tool:self.originTool]){
+            s2i_touch_mouse_move((float)(b.x/self.bounds.size.width),(float)(b.y/self.bounds.size.height),
+                (float)self.bounds.size.width,(float)self.bounds.size.height);
+        }
         CGFloat dx=b.x-a.x,dy=b.y-a.y;self.pairCenter=CGPointMake((a.x+b.x)*.5,(a.y+b.y)*.5);
         self.pairDistance=MAX(hypot(dx,dy),1.0);self.pairAngle=atan2(dy,dx);
         self.pairScrollRemainder=self.objectTurnRemainder=0;
-        if(self.pairGestureActive&&!self.cameraActive){self.cameraActive=YES;s2i_touch_camera_contact(1);}
+        if(self.pairGestureActive&&!self.cameraActive&&
+           !(self.originContext&(S2TouchCAS|S2TouchTextFocus|S2TouchBlockers))){
+            self.cameraActive=YES;s2i_touch_camera_contact(1);
+        }
     }else if(!self.tertiary){
         UITouch *third=touches.anyObject;
         if([self tryStartFloorSwipeWithTouch:third])return;
@@ -1137,6 +1146,25 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     if(hypot(p.x-self.downPoint.x,p.y-self.downPoint.y)>8.0){
         self.moved=YES;[self cancelLongPress];
         if(!wasMoved)self.flingHorizontal=fabs(p.x-self.downPoint.x)>fabs(p.y-self.downPoint.y);
+        if(!wasMoved&&!self.widgetSwipe&&(self.hitKind&3)==1&&(self.hitKind&4)!=0){
+            s2i_touch_mouse_warp((float)(self.downPoint.x/self.bounds.size.width),(float)(self.downPoint.y/self.bounds.size.height),
+                (float)self.bounds.size.width,(float)self.bounds.size.height);
+            s2i_touch_mouse_button(0,1);self.heldPress=YES;self.sliderCapture=YES;
+        }else if(!wasMoved&&!self.widgetSwipe&&
+            (((self.originContext&S2TouchCAS)!=0)||((self.originTool>=3)&&((self.hitKind&3)==2)))){
+            if(![self originStillValid]){[self cancelActiveTouches];return;}
+            CGPoint start=self.downPoint;
+            unsigned dragStep=(unsigned)self.hitKind>>18;
+            if(dragStep){
+                uint32_t gw=(uint32_t)self.originSize,gh=(uint32_t)(self.originSize>>32);
+                CGFloat scale=MIN(self.bounds.size.width/MAX((CGFloat)gw,1.0),self.bounds.size.height/MAX((CGFloat)gh,1.0));
+                start.x+=dragStep*scale;
+            }
+            s2i_touch_mouse_move((float)(start.x/self.bounds.size.width),(float)(start.y/self.bounds.size.height),
+                (float)self.bounds.size.width,(float)self.bounds.size.height);
+            s2i_touch_mouse_button(0,1);self.heldPress=YES;
+            self.heldWorldCapture=(self.hitKind&3)==2&&(self.originContext&S2TouchCAS)==0;
+        }
     }
     if(!self.moved){self.lastPoint=p;return;}
     BOOL catalogOrigin=(self.hitKind&65)==65&&[self buildBuyContext:self.originContext];
@@ -1214,7 +1242,7 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     }
     self.lastPoint=p;
 }
-- (void)activateWorldTarget:(S2ITouchWorldTarget)target {
+- (void)activateWorldTarget:(S2ITouchWorldTarget)target delayed:(BOOL)delayed {
     if(![self originStillValid]||!s2i_touch_world_confirm(target.x,target.y,target.key)||![self originStillValid])return;
     CGFloat gw=(CGFloat)(uint32_t)self.originSize,gh=(CGFloat)(uint32_t)(self.originSize>>32);
     if(gw<=0||gh<=0)return;
@@ -1222,13 +1250,17 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     CGFloat ox=(self.bounds.size.width-gw*scale)*.5,oy=(self.bounds.size.height-gh*scale)*.5;
     float x=(float)((ox+target.x*scale)/self.bounds.size.width);
     float y=(float)((oy+target.y*scale)/self.bounds.size.height);
-    /* Match Android TouchLayer.pointTarget(): emit real mouse motion so both
-     * WM_MOUSEMOVE and DirectInput deltas reach the game. Warp is cursor-only. */
-    s2i_touch_mouse_move(x,y,(float)self.bounds.size.width,(float)self.bounds.size.height);
-    s2i_touch_mouse_button(0,1);
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.09*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
-        s2i_touch_mouse_button(0,0);
-    });
+    unsigned context=self.originContext,epoch=(unsigned)self.originEpoch;uint64_t size=self.originSize;
+    dispatch_block_t press=^{
+        if(s2i_touch_context()!=context||s2i_touch_game_size()!=size||s2i_touch_layout_epoch()!=epoch)return;
+        s2i_touch_mouse_move(x,y,(float)self.bounds.size.width,(float)self.bounds.size.height);
+        s2i_touch_mouse_button(0,1);
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.09*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+            s2i_touch_mouse_button(0,0);
+        });
+    };
+    if(delayed)dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.05*NSEC_PER_SEC)),dispatch_get_main_queue(),press);
+    else press();
 }
 - (BOOL)tryWorldTargetTap {
     if((self.hitKind&3)!=2 || self.originContext!=S2TouchLive ||
@@ -1240,11 +1272,11 @@ static const unsigned S2TouchSwipeTimeState=1024u;
         (float)self.bounds.size.width,(float)self.bounds.size.height,
         targets,S2I_WORLD_TARGET_LIMIT);
     if(count<=0||![self originStillValid]){free(targets);return YES;}
-    if(count==1){S2ITouchWorldTarget target=targets[0];free(targets);[self activateWorldTarget:target];return YES;}
+    if(count==1){S2ITouchWorldTarget target=targets[0];free(targets);[self activateWorldTarget:target delayed:YES];return YES;}
     S2WorldTargetMenu *menu=[[S2WorldTargetMenu alloc]initWithFrame:self.bounds targets:targets
         count:(NSUInteger)count gameSize:self.originSize selection:^(S2ITouchWorldTarget target){
             self.targetMenu=nil;
-            if([self originStillValid])[self activateWorldTarget:target];
+            if([self originStillValid])[self activateWorldTarget:target delayed:NO];
         }];
     menu.cancelled=^{self.targetMenu=nil;self.validOrigin=NO;};
     free(targets);
@@ -1256,11 +1288,13 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     float x=(float)(point.x/self.bounds.size.width),y=(float)(point.y/self.bounds.size.height);
     CGFloat width=self.bounds.size.width,height=self.bounds.size.height;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.05*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
-        if(s2i_touch_context()!=context||s2i_touch_game_size()!=size||s2i_touch_layout_epoch()!=epoch)return;
-        s2i_touch_mouse_warp(x,y,(float)width,(float)height);s2i_touch_mouse_button(0,1);
+        if((s2i_touch_context()&~S2TouchTextFocus)!=(context&~S2TouchTextFocus)||
+           s2i_touch_game_size()!=size||s2i_touch_layout_epoch()!=epoch)return;
+        s2i_touch_mouse_move(x,y,(float)width,(float)height);s2i_touch_mouse_button(0,1);
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.09*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
             s2i_touch_mouse_button(0,0);
-            if(s2i_touch_context()==context&&s2i_touch_game_size()==size&&s2i_touch_layout_epoch()==epoch)
+            if((s2i_touch_context()&~S2TouchTextFocus)==(context&~S2TouchTextFocus)&&
+               s2i_touch_game_size()==size&&s2i_touch_layout_epoch()==epoch)
                 [self startNativeTextEditAtPoint:point];
         });
     });
@@ -1272,10 +1306,15 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     /* World-target selection owns its delayed mouse-up (Android uses 90 ms).
      * Tell touchesEnded not to release that press synchronously. */
     if([self tryWorldTargetTap])return YES;
-    s2i_touch_mouse_warp((float)(self.pickedPoint.x/self.bounds.size.width),(float)(self.pickedPoint.y/self.bounds.size.height),
-      (float)self.bounds.size.width,(float)self.bounds.size.height);
-    s2i_touch_mouse_button(0,1);s2i_touch_mouse_button(0,0);
-    return NO;
+    CGPoint point=self.pickedPoint;unsigned context=self.originContext,epoch=(unsigned)self.originEpoch;uint64_t size=self.originSize;
+    float x=(float)(point.x/self.bounds.size.width),y=(float)(point.y/self.bounds.size.height);
+    CGFloat width=self.bounds.size.width,height=self.bounds.size.height;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.05*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+        if(s2i_touch_context()!=context||s2i_touch_game_size()!=size||s2i_touch_layout_epoch()!=epoch)return;
+        s2i_touch_mouse_move(x,y,(float)width,(float)height);s2i_touch_mouse_button(0,1);
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.09*NSEC_PER_SEC)),dispatch_get_main_queue(),^{s2i_touch_mouse_button(0,0);});
+    });
+    return YES;
 }
 - (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     (void)event;
