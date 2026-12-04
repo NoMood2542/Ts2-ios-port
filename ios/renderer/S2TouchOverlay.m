@@ -604,8 +604,9 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
         s2i_touch_pan((float)(self.lastPoint.x/self.bounds.size.width),(float)(self.lastPoint.y/self.bounds.size.height),
           (float)(p.x/self.bounds.size.width),(float)(p.y/self.bounds.size.height));
     }else if((self.hitKind&9)==9){
-        self.accumulatedScroll+=(self.flingHorizontal?dx:dy)*4.0;
         CGFloat step=(self.hitKind&32)?256.0:120.0;
+        self.accumulatedScroll+=(self.flingHorizontal?dx:dy)*4.0;
+        self.accumulatedScroll=MAX(-8.0*step,MIN(8.0*step,self.accumulatedScroll));
         NSInteger steps=(NSInteger)(self.accumulatedScroll/step);steps=MAX(-8,MIN(8,steps));
         if(steps&&s2i_touch_scroll((float)(self.pickedPoint.x/self.bounds.size.width),(float)(self.pickedPoint.y/self.bounds.size.height),
           (float)self.bounds.size.width,(float)self.bounds.size.height,(int)steps,self.originContext,self.originSize,(unsigned)self.originEpoch))
