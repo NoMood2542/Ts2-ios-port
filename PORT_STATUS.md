@@ -27,11 +27,19 @@ This section supersedes older status snapshots below; dated entries are retained
 - GitHub Actions push audit run #243 (`47009213637`) is currently in progress. Renderer and MojoShader build stages have passed; glslang and launcher packaging are still pending. This is a public audit workflow, not the private full-engine build.
 - The Codemagic full-engine workflow is configured to trigger on pushes to this branch, but its execution status cannot be independently confirmed from the connected account/browser context in this session.
 
+### Touch parity and full-build preflight update — 4 December 2026
+- On `work/ios-audit-closure`, the iOS touch overlay now implements Android-derived scroll/fling ownership, context-aware widget swipes, time-speed indicator and native receipt feedback, three-finger floor switching, and a persisted launcher toggle for UI swipe controls (default ON).
+- GitHub Actions [run 47372419253](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/47372419253) passed the expanded touch parity regression; [run 47372412245](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/47372412245) passed the iOS SDK syntax compile for the overlay, launcher-only bridge stub, and launcher settings UI.
+- The Codemagic full-engine build script now runs the same touch parity regression before expensive code generation, then syntax-compiles `S2NativeTouchBridge.m` without `S2_IOS_LAUNCHER_ONLY` against the exact pinned upstream host headers. This specifically checks the newly added call to upstream `s2_touch_swipe_feedback()` in the full-engine branch. It also syntax-checks the launcher controller before generation.
+- GitHub Actions [run 47373201736](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/47373201736) passed the expanded parity regression and `bash -n tools/codemagic_full_engine_build.sh`.
+- A separate macOS job is now checking the full-engine native bridge against pinned upstream headers. Its result is still pending at the time of this update. The Codemagic push trigger is configured for `work/ios-audit-closure`, but no completed Codemagic full-engine run or IPA artifact has been verified here.
+- These are source/CI and build-preflight improvements only. No full generated engine link, IPA packaging, or new iPhone gameplay verification is claimed.
+
 ### Remaining blockers — do not claim playable
 1. **Full engine build:** run the private lifter, generated-C audit, ARM64 guest engine compile, static link and final app link. The newly corrected pcrecomp preparation path still needs a Codemagic run proving it passes.
 2. **Guest-memory correctness:** checked accessors fail closed; Win32 SEH recovery and 4 KiB subpage behavior on a real 16 KiB iPhone remain unverified. The macOS reservation probe is not an iPhone test.
 3. **Lifecycle safety:** the app still lacks a verified guest-owner-thread pause/save/resume handshake for backgrounding and interruptions.
-4. **Input parity:** text-entry integration and some Android settings/tool overlays remain incomplete; the current gesture/control source has not been validated in live gameplay.
+4. **Input parity:** Android-derived scroll/fling, widget/time swipes, three-finger floor switching, swipe feedback and the launcher preference now have source-level regression coverage and iOS SDK syntax checks. Text-entry integration, some Android settings/tool overlays, and all new gesture behavior in live gameplay remain incomplete/unverified.
 5. **Device validation:** install the private unsigned IPA on iPhone 12, test first boot/import, renderer/audio, save/load, touch gestures, Build/Buy, cheats, app interruption, memory, frame pacing and thermal behavior.
 
 ### Next action
