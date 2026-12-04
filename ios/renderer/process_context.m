@@ -1,23 +1,13 @@
 #import <Foundation/Foundation.h>
 #import <OpenGLES/EAGL.h>
 #import <OpenGLES/ES3/gl.h>
+#import <CoreFoundation/CoreFoundation.h>
 #include <pthread.h>
 
-/*
- * ProcessVertices uses GLES 3 transform feedback while the main renderer is
- * Vulkan/MoltenVK. EAGL supplies a private offscreen context for this
- * compatibility operation. A complete 1x1 FBO is required even though the
- * draw uses GL_RASTERIZER_DISCARD: an EAGL context without drawable storage
- * can otherwise raise GL_INVALID_FRAMEBUFFER_OPERATION (0x0506).
- *
- * The context, framebuffer, VAO, transform-feedback object and output buffer
- * are persistent. ProcessVertices can run repeatedly while the Neighborhood
- * preview/portrait path prepares character geometry; recreating GL objects
- * for every call adds avoidable driver work.
- */
 static pthread_mutex_t g_process_context_lock = PTHREAD_MUTEX_INITIALIZER;
 static __strong EAGLContext *g_process_context;
-static __thread int g_process_context_owned;
+static __thread int g_process_context_depth;
+static __thread CFTypeRef g_process_previous_context;
 static GLuint g_process_fbo;
 static GLuint g_process_color;
 static GLuint g_process_vao;
@@ -25,6 +15,18 @@ static GLuint g_process_tf;
 static GLuint g_process_buffer;
 static int g_process_objects_ready;
 static int g_process_setup_failed;
+
+static void process_drain_stale_errors(void)
+{
+    unsigned int count = 0;
+    GLenum error;
+    while ((error = glGetError()) != GL_NO_ERROR && count < 32) {
+        NSLog(@"[Sims2][pv] discarded stale EAGL error before ProcessVertices: 0x%04x", error);
+        ++count;
+    }
+    if (count == 32)
+        NSLog(@"[Sims2][pv] stale GL error drain reached safety limit");
+}
 
 static int process_context_setup(void)
 {
@@ -66,47 +68,82 @@ static int process_context_setup(void)
     }
 
     g_process_objects_ready = 1;
-    NSLog(@"[Sims2][pv] EAGL transform-feedback context ready (complete 1x1 FBO; reusable VAO/TF/buffer)");
+    NSLog(@"[Sims2][pv] EAGL transform-feedback context ready (complete 1x1 FBO; persistent objects)");
     return 1;
 }
 
 int void_ios_process_context_begin(void)
 {
-    EAGLContext *current = [EAGLContext currentContext];
-    if (current) {
-        if (current != g_process_context || !process_context_setup()) return 0;
-        g_process_context_owned = 1;
-        return 1;
+    if (g_process_context_depth > 0) {
+        if ([EAGLContext currentContext] != g_process_context) {
+            NSLog(@"[Sims2][pv] nested ProcessVertices lost its private EAGL context");
+            return 0;
+        }
+        ++g_process_context_depth;
+        glBindFramebuffer(GL_FRAMEBUFFER, g_process_fbo);
+        return glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
     }
 
     pthread_mutex_lock(&g_process_context_lock);
-    if (!g_process_context) {
+    EAGLContext *previous = [EAGLContext currentContext];
+    g_process_previous_context = previous ? CFRetain((__bridge CFTypeRef)previous) : NULL;
+
+    if (!g_process_context)
         g_process_context = [[EAGLContext alloc] initWithAPI:kEAGLRenderingAPIOpenGLES3];
-    }
-    if (!g_process_context || ![EAGLContext setCurrentContext:g_process_context] ||
-        !process_context_setup()) {
-        [EAGLContext setCurrentContext:nil];
+
+    if (!g_process_context || ![EAGLContext setCurrentContext:g_process_context]) {
+        NSLog(@"[Sims2][pv] failed to make private EAGL context current");
+        if (g_process_previous_context) {
+            [EAGLContext setCurrentContext:(__bridge EAGLContext *)g_process_previous_context];
+            CFRelease(g_process_previous_context);
+            g_process_previous_context = NULL;
+        }
         pthread_mutex_unlock(&g_process_context_lock);
         return 0;
     }
-    g_process_context_owned = 1;
+
+    process_drain_stale_errors();
+    if (!process_context_setup()) {
+        NSLog(@"[Sims2][pv] private EAGL setup failed; restoring previous context");
+        [EAGLContext setCurrentContext:previous];
+        if (g_process_previous_context) {
+            CFRelease(g_process_previous_context);
+            g_process_previous_context = NULL;
+        }
+        pthread_mutex_unlock(&g_process_context_lock);
+        return 0;
+    }
+
+    g_process_context_depth = 1;
     return 1;
 }
 
-int void_ios_process_objects(GLuint *vao, GLuint *tf, GLuint *buffer)
+int void_ios_process_objects(GLuint *vao, GLuint *tf, GLuint *buffer, GLuint *fbo)
 {
-    if (!g_process_context_owned || !g_process_objects_ready ||
-        !vao || !tf || !buffer) return 0;
+    if (g_process_context_depth <= 0 || !g_process_objects_ready ||
+        !vao || !tf || !buffer || !fbo) return 0;
     *vao = g_process_vao;
     *tf = g_process_tf;
     *buffer = g_process_buffer;
+    *fbo = g_process_fbo;
     return 1;
 }
 
 void void_ios_process_context_end(void)
 {
-    if (!g_process_context_owned) return;
-    g_process_context_owned = 0;
-    [EAGLContext setCurrentContext:nil];
+    if (g_process_context_depth <= 0) {
+        NSLog(@"[Sims2][pv] unmatched ProcessVertices context_end");
+        return;
+    }
+    if (--g_process_context_depth > 0) return;
+
+    EAGLContext *previous = g_process_previous_context
+        ? (__bridge EAGLContext *)g_process_previous_context : nil;
+    if (![EAGLContext setCurrentContext:previous])
+        NSLog(@"[Sims2][pv] failed to restore previous EAGL context");
+    if (g_process_previous_context) {
+        CFRelease(g_process_previous_context);
+        g_process_previous_context = NULL;
+    }
     pthread_mutex_unlock(&g_process_context_lock);
 }
