@@ -15,7 +15,9 @@ import subprocess
 import sys
 import zipfile
 from pathlib import Path
-from ios_guest_cleanup_instrumentation import instrument_source, verify_instrumented
+from ios_guest_cleanup_instrumentation import (
+    instrument_direct_callers, instrument_source, verify_instrumented,
+)
 
 PINNED_UPSTREAM = "3bebe11e1067af564a3e43e3b943a6a8ed82413b"
 EXPECTED = {
@@ -104,6 +106,7 @@ def main() -> int:
 
     records = []
     runtime_diagnostic_sources = []
+    runtime_diagnostic_call_sites = []
     for source in sources:
         if not source.is_file():
             raise SystemExit(f"generated source is missing: {source}")
@@ -136,11 +139,16 @@ def main() -> int:
                 f"type={type(compiled).__name__} value={compiled!r}"
             )
         compiled_text = compiled.read_text(encoding="utf-8", errors="replace")
+        compiled_text, call_site_vas = instrument_direct_callers(compiled_text)
+        if call_site_vas:
+            runtime_diagnostic_call_sites.append({
+                "source": source.relative_to(upstream).as_posix(),
+                "guest_call_site_vas": ["0x" + address for address in call_site_vas],
+            })
         runtime_diagnostic = False
         if source.name == "sims2_A0930000.c" and source.parent.name == "sims2-x86":
             compiled_text = instrument_source(compiled_text)
             verify_instrumented(compiled_text)
-            compiled.write_text(compiled_text, encoding="utf-8", newline="")
             runtime_diagnostic = True
             runtime_diagnostic_sources.append({
                 "source": source.relative_to(upstream).as_posix(),
@@ -167,6 +175,8 @@ def main() -> int:
             violations.append(
                 f"{compiled.relative_to(upstream)}:{line}: {match.group(0).strip()}"
             )
+        if call_site_vas or runtime_diagnostic:
+            compiled.write_text(compiled_text, encoding="utf-8", newline="")
         records.append({
             "source": source.relative_to(upstream).as_posix(),
             "source_sha256": sha256(source),
@@ -187,7 +197,10 @@ def main() -> int:
     print(f"CHECKED_GUEST_MEMORY_AUDIT=PASS sources={len(records)} raw_accesses=0")
     if len(runtime_diagnostic_sources) != 1:
         raise SystemExit(f"expected exactly one runtime-instrumented Sims 2 source, got {len(runtime_diagnostic_sources)}")
-    print("IOS_GUEST_CLEANUP_RUNTIME_DIAGNOSTIC=PASS target=0xA0933FEA")
+    call_site_total = sum(len(row["guest_call_site_vas"]) for row in runtime_diagnostic_call_sites)
+    if call_site_total == 0:
+        raise SystemExit("no direct call sites to sub_A0933FEA were instrumented")
+    print(f"IOS_GUEST_CLEANUP_RUNTIME_DIAGNOSTIC=PASS target=0xA0933FEA call_sites={call_site_total}")
 
     manifest_path = android_builder.OUT / "manifest.json"
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
@@ -198,6 +211,7 @@ def main() -> int:
         "generated_modules": ["sims2", "ijl15"],
         "module_reports": module_reports,
         "runtime_diagnostic_sources": runtime_diagnostic_sources,
+        "runtime_diagnostic_call_sites": runtime_diagnostic_call_sites,
         "sources": records,
     }
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
