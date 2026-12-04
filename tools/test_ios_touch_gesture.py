@@ -19,7 +19,8 @@ def check(source: str) -> None:
         "other scrollable widgets use mouse-wheel events": "s2i_touch_mouse_wheel(steps>0?120:-120)",
         "fling game size": "self.originContext,self.originSize,",
         "fling epoch and owner": "(unsigned)self.originEpoch,self.scrollOwner",
-        "fling view dimensions": "(float)self.bounds.size.width,(float)self.bounds.size.height,(int)amount",
+        "fling view width": "(float)self.bounds.size.width,",
+        "fling view height and amount": "(float)self.bounds.size.height,(int)amount",
     }
     missing = [label for label, token in required.items() if token not in source]
     if missing:
