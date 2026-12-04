@@ -464,7 +464,9 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     [self cancelGestureState];[self showAPKHint:sender.isOn?@"UI swipe controls enabled.":@"UI swipe controls disabled." duration:1.8];
 }
 - (void)heightSettingChanged:(UISwitch *)sender {
-    [NSUserDefaults.standardUserDefaults setBool:sender.isOn forKey:@"object_height_buttons"];[self refreshObjectControls];
+    [NSUserDefaults.standardUserDefaults setBool:sender.isOn forKey:@"object_height_buttons"];
+    if(!sender.isOn)[self stopHeightRepeat];
+    [self refreshObjectControls];
 }
 - (void)gameToolsSettingChanged:(UISwitch *)sender {
     [NSUserDefaults.standardUserDefaults setBool:sender.isOn forKey:@"show_game_tools"];[self refreshAPKControls];
@@ -680,6 +682,7 @@ static const unsigned S2TouchSwipeTimeState=1024u;
         s2i_touch_object_height_capable(s2i_touch_tool_token());
     BOOL heightReady=self.previewActive&&[self previewStillValid]&&heightVisible&&self.pendingCommandSerial==0;
     self.raiseButton.hidden=!heightVisible;self.lowerButton.hidden=!heightVisible;
+    if(!heightVisible)[self stopHeightRepeat];
     self.raiseButton.enabled=heightReady;
     self.lowerButton.enabled=self.raiseButton.enabled;
     self.cancelButton.enabled=self.pendingCommandSerial==0;
