@@ -289,6 +289,7 @@ def main() -> int:
     required = {
         "_void_game_main", "_s2r_ios_renderer_init",
         "_recomp_dispatch_count", "_recomp_dispatch_table",
+        "_g_enter_trace", "_g_enter_idx",
     }
     missing_required = sorted(required - defined)
     if unresolved_generated or missing_required:
