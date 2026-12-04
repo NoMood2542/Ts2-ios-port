@@ -1,0 +1,32 @@
+name: iOS Cleanup Diagnostic Regression
+
+on:
+  push:
+    branches:
+      - work/ios-audit-closure
+    paths:
+      - "tools/ios_cleanup_runtime_diag.c"
+      - "tools/test_ios_cleanup_runtime_diag.c"
+      - ".github/workflows/ios-cleanup-diagnostic.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cleanup-diagnostic:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install Clang
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang
+      - name: Compile with warnings as errors
+        run: |
+          clang -std=gnu11 -O2 -Wall -Wextra -Werror -pthread \
+            tools/test_ios_cleanup_runtime_diag.c \
+            -o /tmp/ios-cleanup-runtime-diag-test
+      - name: Run regression tests
+        run: /tmp/ios-cleanup-runtime-diag-test
