@@ -153,7 +153,7 @@ def main() -> int:
         "xcrun", "--sdk", "iphoneos", "clang",
         "-target", "arm64-apple-ios16.0", "-isysroot", sdk,
         "-ffixed-x18", "-DVOID_IOS_APP=1", "-DVOID_GUEST_SEGMENTED=0",
-        "-DRECOMP_GENERATED_CODE=1", "-DRECOMP_LOCAL_REGS=1",
+        "-DRECOMP_GENERATED_CODE=1", "-DRECOMP_LOCAL_REGS=1", "-DRECOMP_TRACE=1",
         "-std=gnu11", opt_level, "-w", "-fPIC", "-fvisibility=hidden",
         "-fno-strict-aliasing", "-fwrapv", "-ffp-contract=off",
         "-fno-math-errno", "-ffunction-sections", "-fdata-sections",
