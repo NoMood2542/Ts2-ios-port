@@ -79,9 +79,11 @@ int void_ios_process_context_begin(void)
             NSLog(@"[Sims2][pv] nested ProcessVertices lost its private EAGL context");
             return 0;
         }
-        ++g_process_context_depth;
         glBindFramebuffer(GL_FRAMEBUFFER, g_process_fbo);
-        return glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+            return 0;
+        ++g_process_context_depth;
+        return 1;
     }
 
     pthread_mutex_lock(&g_process_context_lock);
