@@ -431,6 +431,7 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
     if(!self.scrollOwner||![self originStillValid]||(self.hitKind&9)!=9||(self.hitKind&(4|64))!=0)return NO;
     CGFloat speed=self.flingHorizontal?self.touchVelocity.x:self.touchVelocity.y;
     if(fabs(speed)<50.0)return NO;
+    speed=copysign(MIN(fabs(speed),4000.0),speed);
     self.flingVelocity=self.flingHorizontal?CGPointMake(speed,0):CGPointMake(0,speed);
     self.flingRemainder=0;self.flingLastTimestamp=CACurrentMediaTime();self.flingActive=YES;
     self.flingLink=[CADisplayLink displayLinkWithTarget:self selector:@selector(flingTick:)];
@@ -443,8 +444,9 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
     CFTimeInterval dt=link.timestamp-self.flingLastTimestamp;self.flingLastTimestamp=link.timestamp;
     dt=MAX(0.0,MIN(.05,dt));
     CGFloat velocity=self.flingHorizontal?self.flingVelocity.x:self.flingVelocity.y;
-    self.flingRemainder+=velocity*dt*4.0;
     CGFloat step=(self.hitKind&32)?256.0:120.0;
+    self.flingRemainder+=velocity*dt*4.0;
+    self.flingRemainder=MAX(-8.0*step,MIN(8.0*step,self.flingRemainder));
     NSInteger amount=(NSInteger)(self.flingRemainder/step);amount=MAX(-2,MIN(2,amount));
     if(amount&&s2i_touch_fling((float)(self.pickedPoint.x/self.bounds.size.width),
        (float)(self.pickedPoint.y/self.bounds.size.height),(float)self.bounds.size.width,
