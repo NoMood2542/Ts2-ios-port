@@ -1036,8 +1036,6 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     self.longPressTask=nil;
     if(!self.validOrigin||![self originStillValid]||self.moved||self.multi||self.longPressed||self.hitKind==0||self.previewActive)return;
     self.longPressed=YES;
-    UIImpactFeedbackGenerator *haptic=[[UIImpactFeedbackGenerator alloc]initWithStyle:UIImpactFeedbackStyleMedium];
-    [haptic prepare];[haptic impactOccurred];
     [self endCameraContact];
     if(self.hitKind&S2TouchMoreButton){[self openCheats];return;}
     if(self.originContext==512u&&self.originTool==3u){
@@ -1311,6 +1309,13 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     if(self.heldPress){s2i_touch_mouse_move((float)(p.x/self.bounds.size.width),(float)(p.y/self.bounds.size.height),(float)self.bounds.size.width,(float)self.bounds.size.height);}
     else if([self buildBuyContext:self.originContext]&&self.originTool==2&&(self.hitKind&3)==2){
         [self updatePreviewAtPoint:p];
+    }
+    else if([self townLotGesture]&&(self.hitKind&3)==2){
+        s2i_touch_mouse_move((float)(p.x/self.bounds.size.width),(float)(p.y/self.bounds.size.height),
+            (float)self.bounds.size.width,(float)self.bounds.size.height);
+    }
+    else if(self.originTool==6&&(self.hitKind&3)==2){
+        self.validOrigin=NO;self.multi=YES;
     }
     else if(self.singleCameraContinuation||((self.hitKind&3)==2&&[self isNavigationContext:self.originContext tool:self.originTool])){
         s2i_touch_pan((float)(self.lastPoint.x/self.bounds.size.width),(float)(self.lastPoint.y/self.bounds.size.height),
