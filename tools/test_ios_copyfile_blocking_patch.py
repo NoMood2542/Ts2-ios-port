@@ -174,7 +174,13 @@ def check_transform() -> None:
     )
     patched, changed = patch_copyfile_source(fixture)
     assert changed, "fixture was not patched"
-    assert NORMAL_CACHE_FLUSH_OLD not in patched
+    # The cache-flush calls must remain, but only inside their unlocked region.
+    assert patched.count(NORMAL_CACHE_FLUSH_OLD) == 1, "cache flush calls should appear exactly once"
+    cache_marker = patched.index("/* Read-cache writeback touches host files")
+    cache_begin = patched.index("void_blocking_begin();", cache_marker)
+    cache_calls = patched.index(NORMAL_CACHE_FLUSH_OLD, cache_begin)
+    cache_end = patched.index("void_blocking_end();", cache_calls)
+    assert cache_marker < cache_begin < cache_calls < cache_end
     assert NORMAL_COPY_OLD not in patched, "old lock-holding copy block remains"
     assert patched.count("void_blocking_begin();") == 2
     assert patched.count("void_blocking_end();") == 2
