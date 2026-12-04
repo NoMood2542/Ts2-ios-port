@@ -100,16 +100,16 @@ python tools/test_ios_touch_gesture.py
 
 echo "== Compile the full-engine UIKit bridge against pinned upstream APIs =="
 SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
-xcrun --sdk iphoneos clang \\
-  -target arm64-apple-ios16.0 -isysroot "$SDK" \\
-  -fobjc-arc -fmodules \\
-  -Iios/renderer -Iupstream/android/host -Iupstream/android/runtime \\
-  -Iupstream/android/launcher/native -Iupstream/reference/dlmalloc \\
+xcrun --sdk iphoneos clang \
+  -target arm64-apple-ios16.0 -isysroot "$SDK" \
+  -fobjc-arc -fmodules \
+  -Iios/renderer -Iupstream/android/host -Iupstream/android/runtime \
+  -Iupstream/android/launcher/native -Iupstream/reference/dlmalloc \
   -fsyntax-only ios/renderer/S2NativeTouchBridge.m
-xcrun --sdk iphoneos clang \\
-  -target arm64-apple-ios16.0 -isysroot "$SDK" \\
-  -fobjc-arc -fmodules \\
-  -Iios/App -Iios/renderer -Iupstream/android/host \\
+xcrun --sdk iphoneos clang \
+  -target arm64-apple-ios16.0 -isysroot "$SDK" \
+  -fobjc-arc -fmodules \
+  -Iios/App -Iios/renderer -Iupstream/android/host \
   -fsyntax-only ios/App/RootViewController.m
 
 echo "PASS: touch parity, full-engine native bridge and launcher syntax gates"
