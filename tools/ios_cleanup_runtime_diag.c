@@ -1,3 +1,8 @@
+#include <stdint.h>
+#include <stdatomic.h>
+#include <stdio.h>
+#include <string.h>
+
 /* Targeted runtime instrumentation for guest cleanup function 0xA0933FEA.
  * Hot-path work is limited to function entry/exit, callback boundaries, and
  * one progress update per 256 linked-list nodes. No per-node logging or I/O. */
