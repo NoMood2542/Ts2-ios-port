@@ -1,6 +1,9 @@
 #include <assert.h>
 #include <stdarg.h>
 #include <stdint.h>
+#include <stdatomic.h>
+#include <pthread.h>
+#include <sched.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -47,6 +50,41 @@ static void require_contains(const char *needle)
         fprintf(stderr, "missing diagnostic output: %s\n%s\n", needle, captured_log);
         assert(0);
     }
+}
+
+
+static _Atomic unsigned concurrent_ready;
+static _Atomic int concurrent_release;
+
+typedef struct {
+    uint32_t object;
+    uint32_t caller;
+    uint32_t call_site;
+} concurrent_worker_args;
+
+static void *concurrent_cleanup_worker(void *opaque)
+{
+    const concurrent_worker_args *args = (const concurrent_worker_args *)opaque;
+    s2_cleanup_diag_set_caller(args->caller, args->call_site);
+    s2_cleanup_diag_enter(args->object);
+    s2_cleanup_diag_progress(1024u);
+    atomic_fetch_add_explicit(&concurrent_ready, 1u, memory_order_release);
+    while (!atomic_load_explicit(&concurrent_release, memory_order_acquire)) {
+        sched_yield();
+    }
+    s2_cleanup_diag_exit(2u, 1024u);
+    return NULL;
+}
+
+static unsigned count_occurrences(const char *haystack, const char *needle)
+{
+    unsigned count = 0;
+    size_t length = strlen(needle);
+    while ((haystack = strstr(haystack, needle)) != NULL) {
+        ++count;
+        haystack += length;
+    }
+    return count;
 }
 
 int main(void)
@@ -120,6 +158,32 @@ int main(void)
     s2_cleanup_diag_report();
     require_contains("key-overflow=1");
     require_contains("callbacks=128");
+
+
+    /* Two simultaneous threads must retain independent active snapshots. */
+    reset_log();
+    atomic_store_explicit(&concurrent_ready, 0u, memory_order_relaxed);
+    atomic_store_explicit(&concurrent_release, 0, memory_order_relaxed);
+    concurrent_worker_args worker_args[2] = {
+        {0x11111111u, 0xAAAA0001u, 0xBBBB0001u},
+        {0x22222222u, 0xAAAA0002u, 0xBBBB0002u},
+    };
+    pthread_t workers[2];
+    assert(pthread_create(&workers[0], NULL, concurrent_cleanup_worker, &worker_args[0]) == 0);
+    assert(pthread_create(&workers[1], NULL, concurrent_cleanup_worker, &worker_args[1]) == 0);
+    while (atomic_load_explicit(&concurrent_ready, memory_order_acquire) != 2u) {
+        sched_yield();
+    }
+    fake_now_ns += 300000000ull;
+    s2_cleanup_diag_report();
+    assert(count_occurrences(captured_log, "[s2-cleanup] ACTIVE 300ms") == 2u);
+    require_contains("object=0x11111111");
+    require_contains("object=0x22222222");
+    require_contains("caller=0xAAAA0001");
+    require_contains("caller=0xAAAA0002");
+    atomic_store_explicit(&concurrent_release, 1, memory_order_release);
+    assert(pthread_join(workers[0], NULL) == 0);
+    assert(pthread_join(workers[1], NULL) == 0);
 
     puts("PASS: cleanup diagnostic aggregates, active snapshot, and attribution overflow reporting");
     return 0;
