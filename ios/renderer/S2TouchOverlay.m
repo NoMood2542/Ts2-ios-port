@@ -67,6 +67,8 @@ static const unsigned S2TouchSwipeTimeState=1024u;
 @property (nonatomic,assign) unsigned originContext;
 @property (nonatomic,assign) uint64_t originTool,originSize,originEpoch;
 @property (nonatomic,assign) BOOL moved,multi,cameraActive,validOrigin,pairGestureActive,singleCameraContinuation,heldButton;
+@property (nonatomic,assign) BOOL uiPanActive,objectTwistActive,sliderCapture,heldWorldCapture;
+@property (nonatomic,assign) CGFloat pairScrollRemainder,objectTurnRemainder;
 @property (nonatomic,strong) S2WorldTargetMenu *targetMenu;
 @property (nonatomic,strong) dispatch_block_t longPressTask;
 @property (nonatomic,assign) BOOL longPressed,heldPress;
@@ -375,9 +377,22 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     ]];
     toggle.accessibilityIdentifier=key;return row;
 }
+- (void)cancelGestureState {
+    [self cancelLongPress];[self stopHeightRepeat];[self endCameraContact];[self stopFling];
+    s2i_touch_mouse_button(0,0);
+    self.primary=nil;self.secondary=nil;self.tertiary=nil;self.validOrigin=NO;
+    self.scrollOwner=0;self.velocityOriginTime=0;self.floorSwipeActive=self.floorSwipeDone=self.chordPossible=NO;
+    self.moved=self.multi=self.pairGestureActive=self.singleCameraContinuation=self.heldPress=self.heldButton=NO;
+    self.uiPanActive=self.objectTwistActive=self.sliderCapture=self.heldWorldCapture=NO;
+    self.widgetSwipe=self.chooserPaged=NO;self.swipeRemainder=self.accumulatedScroll=0;
+    self.pairScrollRemainder=self.objectTurnRemainder=0;
+    self.previewActive=self.fillArmed=self.catalogDrag=self.catalogPressStarted=NO;
+    self.timeSpeedVisible=NO;self.timeSwipeIndicator.hidden=YES;
+    if(self.swipeFeedbackLink){[self.swipeFeedbackLink invalidate];self.swipeFeedbackLink=nil;}
+}
 - (void)uiSwipeSettingChanged:(UISwitch *)sender {
     [NSUserDefaults.standardUserDefaults setBool:sender.isOn forKey:@"ui_swipe_controls"];
-    [self cancelActiveTouches];[self showAPKHint:sender.isOn?@"UI swipe controls enabled.":@"UI swipe controls disabled." duration:1.8];
+    [self cancelGestureState];[self showAPKHint:sender.isOn?@"UI swipe controls enabled.":@"UI swipe controls disabled." duration:1.8];
 }
 - (void)heightSettingChanged:(UISwitch *)sender {
     [NSUserDefaults.standardUserDefaults setBool:sender.isOn forKey:@"object_height_buttons"];[self refreshObjectControls];
@@ -976,14 +991,9 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     [self closeCheats];
     if(self.textEditPanel)[self closeNativeTextEditCancel:YES];
     if(self.settingsPanel)[self closeTouchSettings];
-    if(self.toolMenuPanel)[self closeToolMenu];[self cancelLongPress];[self stopHeightRepeat];[self.targetMenu removeFromSuperview];self.targetMenu=nil;
-    [self endCameraContact];[self stopFling];s2i_touch_mouse_button(0,0);
-    self.primary=nil;self.secondary=nil;self.tertiary=nil;self.validOrigin=NO;self.targetMenu=nil;self.scrollOwner=0;self.velocityOriginTime=0;
-    self.floorSwipeActive=self.floorSwipeDone=self.chordPossible=NO;
-    self.moved=self.multi=self.pairGestureActive=self.singleCameraContinuation=self.longPressed=self.heldPress=self.heldButton=self.fillArmed=self.previewActive=self.catalogDrag=self.catalogPressStarted=NO;
-    self.widgetSwipe=self.chooserPaged=NO;self.swipeRemainder=0;self.accumulatedScroll=0;
-    self.timeSpeedVisible=NO;self.timeSwipeIndicator.hidden=YES;
-    if(self.swipeFeedbackLink){[self.swipeFeedbackLink invalidate];self.swipeFeedbackLink=nil;}
+    if(self.toolMenuPanel)[self closeToolMenu];
+    [self.targetMenu removeFromSuperview];self.targetMenu=nil;
+    [self cancelGestureState];self.longPressed=NO;self.catalogPressStarted=NO;
 }
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     (void)event;if(self.cheatPanel||self.toolMenuPanel||self.settingsPanel||self.textEditPanel)return;
