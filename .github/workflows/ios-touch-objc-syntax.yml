@@ -35,7 +35,10 @@ jobs:
             android/host
             android/runtime
             android/launcher/native
+            android/texconv
             reference/dlmalloc
+            reference/etcpak
+            tools
       - name: Apply the same pinned Android-to-iOS host patches used by the IPA build
         run: python3 tools/ios_patch_upstream.py upstream
       - name: Compile gameplay touch overlay against iOS 16 SDK
