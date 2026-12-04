@@ -1694,12 +1694,12 @@ files_path = root / "android/host/files.c"
 files_source = files_path.read_text(encoding="utf-8")
 files_source, copyfile_changed = patch_copyfile_source(files_source)
 if copyfile_changed:
-    files_path.write_text(files_source, encoding="utf-8", newline="\\n")
+    files_path.write_text(files_source, encoding="utf-8", newline="\n")
     changes.append("Release the guest machine during normal CopyFile host I/O and track in-flight neighborhood copies")
 else:
     changes.append("Normal CopyFile host I/O already releases the guest machine")
 
-path.write_text(source, encoding="utf-8", newline="\\n")
+path.write_text(source, encoding="utf-8", newline="\n")
 report = {
     "scope": "ephemeral Darwin compatibility patch to the pinned upstream checkout; guest-window reservation and 16 KiB mapping behavior still require runtime validation",
     "upstream_files": ["android/host/memory.c", "android/host/host.h", "android/runtime/recomp_types.h", "tools/liftlib.py", "reference/pcrecomp/tools/lift/lift32.py", "reference/pcrecomp/tools/lift/lift32_sse.py", "tools/sse_ext.py", "android/host/pe.c", "android/host/threads.c", "android/host/registry.c", "android/host/iostat.c", "android/host/sims2_fast.c", "android/host/sims2_rgb24.c", "android/host/sims2_shims.c", "android/host/system.c", "android/host/zip_files.c", "android/host/audio.c", "android/host/files.c", "android/host/readcache.c", "android/host/sims2_extender.c"],
