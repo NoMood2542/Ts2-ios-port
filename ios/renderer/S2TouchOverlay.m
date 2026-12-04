@@ -69,8 +69,6 @@ static const unsigned S2TouchSwipeTimeState=1024u;
 @property (nonatomic,assign) BOOL moved,multi,cameraActive,validOrigin,pairGestureActive,singleCameraContinuation,heldButton;
 @property (nonatomic,assign) BOOL uiPanActive,objectTwistActive,sliderCapture,heldWorldCapture;
 @property (nonatomic,assign) CGFloat pairScrollRemainder,objectTurnRemainder;
-@property (nonatomic,assign) BOOL uiPanActive,objectTwistActive,sliderCapture,heldWorldCapture;
-@property (nonatomic,assign) CGFloat pairScrollRemainder,objectTurnRemainder;
 @property (nonatomic,strong) S2WorldTargetMenu *targetMenu;
 @property (nonatomic,strong) dispatch_block_t longPressTask;
 @property (nonatomic,assign) BOOL longPressed,heldPress;
@@ -1147,11 +1145,19 @@ static const unsigned S2TouchSwipeTimeState=1024u;
         self.moved=YES;[self cancelLongPress];
         if(!wasMoved)self.flingHorizontal=fabs(p.x-self.downPoint.x)>fabs(p.y-self.downPoint.y);
         if(!wasMoved&&!self.widgetSwipe&&(self.hitKind&3)==1&&(self.hitKind&4)!=0){
-            s2i_touch_mouse_warp((float)(self.downPoint.x/self.bounds.size.width),(float)(self.downPoint.y/self.bounds.size.height),
+            CGPoint start=self.downPoint;
+            unsigned dragStep=(unsigned)self.hitKind>>18;
+            if(dragStep){
+                uint32_t gw=(uint32_t)self.originSize,gh=(uint32_t)(self.originSize>>32);
+                CGFloat scale=MIN(self.bounds.size.width/MAX((CGFloat)gw,1.0),self.bounds.size.height/MAX((CGFloat)gh,1.0));
+                start.x+=dragStep*scale;
+            }
+            s2i_touch_mouse_move((float)(start.x/self.bounds.size.width),(float)(start.y/self.bounds.size.height),
                 (float)self.bounds.size.width,(float)self.bounds.size.height);
             s2i_touch_mouse_button(0,1);self.heldPress=YES;self.sliderCapture=YES;
         }else if(!wasMoved&&!self.widgetSwipe&&
-            (((self.originContext&S2TouchCAS)!=0)||((self.originTool>=3)&&((self.hitKind&3)==2)))){
+            (((self.originContext&S2TouchCAS)!=0)||((self.originTool>=3&&self.originTool!=6)&&
+              ((self.hitKind&3)==2)&&![self townLotGesture]))){
             if(![self originStillValid]){[self cancelActiveTouches];return;}
             CGPoint start=self.downPoint;
             unsigned dragStep=(unsigned)self.hitKind>>18;
