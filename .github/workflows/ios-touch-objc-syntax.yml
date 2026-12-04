@@ -31,6 +31,8 @@ jobs:
           repository: phys-winner/pc_decomp_ts2
           ref: 3bebe11e1067af564a3e43e3b943a6a8ed82413b
           path: upstream
+      - name: Initialize the pinned pcrecomp submodule required by guest-code patches
+        run: git -C upstream submodule update --init reference/pcrecomp
       - name: Apply the same pinned Android-to-iOS host patches used by the IPA build
         run: python3 tools/ios_patch_upstream.py upstream
       - name: Compile gameplay touch overlay against iOS 16 SDK
