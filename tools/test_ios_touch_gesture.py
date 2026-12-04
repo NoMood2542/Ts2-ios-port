@@ -23,6 +23,11 @@ def check(source: str) -> None:
         "fling epoch and owner": "(unsigned)self.originEpoch,self.scrollOwner",
         "fling view width": "(float)self.bounds.size.width,",
         "fling view height and amount": "(float)self.bounds.size.height,(int)amount",
+        "Android widget swipe flags": "self.widgetSwipe=(kind&(S2TouchSwipeHorizontal|S2TouchSwipeVertical))!=0;",
+        "horizontal and vertical swipe step sizes": "CGFloat step=self.swipeHorizontal?64.0:40.0;",
+        "swipe maps through native scroll": "s2i_touch_scroll((float)(self.downPoint.x/self.bounds.size.width),",
+        "chooser one-page rule": "self.chooserPaged=(self.originContext&S2TouchChooser)!=0;",
+        "widget swipe does not start fling": "!self.widgetSwipe&&(self.hitKind&9)==9",
     }
     missing = [label for label, token in required.items() if token not in source]
     if missing:
@@ -44,6 +49,10 @@ def check(source: str) -> None:
     )
     if wrong_scroll_split:
         raise AssertionError("direct scroll must preserve Android's native LotInfo vs mouse-wheel split")
+    swipe_branch = move_body.index("if(self.widgetSwipe){")
+    held_branch = move_body.index("if(self.heldPress){", swipe_branch)
+    if swipe_branch > held_branch:
+        raise AssertionError("context-aware widget swipes must be handled before generic mouse/camera movement")
 
     end_body = source[ended:source.index("- (void)touchesCancelled:", ended)]
     for token in ("BOOL hadHeldPress=self.heldPress;", "if(self.moved&&!self.multi&&!hadHeldPress",
