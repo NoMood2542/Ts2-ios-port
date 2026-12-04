@@ -27,6 +27,10 @@ This section supersedes older status snapshots below; dated entries are retained
 - GitHub Actions push audit run #243 (`47009213637`) is currently in progress. Renderer and MojoShader build stages have passed; glslang and launcher packaging are still pending. This is a public audit workflow, not the private full-engine build.
 - The Codemagic full-engine workflow is configured to trigger on pushes to this branch, but its execution status cannot be independently confirmed from the connected account/browser context in this session.
 
+### Prior Codemagic artifact observation — 4 December 2026
+- The authenticated Codemagic Builds overview lists an older full-engine workflow build **#38** on `work/ios-audit-closure`, commit `e6ce5c1d4c07c696325954ce93c2d033765b391c`, with artifact entries for `Sims2iOS-unsigned.ipa`, `Sims2iOS.app.zip`, and `ios-guest-function-diagnostic.zip`; the overview reports a 19m 10s duration.
+- Build detail logs and an explicit final PASS/FAIL status were not exposed in the accessible overview text. This is evidence of a prior IPA artifact entry, not proof that the artifact is a full-engine playable package, nor proof that the latest touch changes were included. Build detail link: [Codemagic build #38](https://codemagic.io/app/6b0ecbc7b22100a34838b08b/build/6b1291ee2a25a1c71c7da1cd).
+
 ### Touch parity and full-build preflight update — 4 December 2026
 - On `work/ios-audit-closure`, the iOS touch overlay now implements Android-derived scroll/fling ownership, context-aware widget swipes, time-speed indicator and native receipt feedback, three-finger floor switching, and a persisted launcher toggle for UI swipe controls (default ON).
 - GitHub Actions [run 47372419253](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/47372419253) passed the expanded touch parity regression; [run 47372412245](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/47372412245) passed the iOS SDK syntax compile for the overlay, launcher-only bridge stub, and launcher settings UI.
