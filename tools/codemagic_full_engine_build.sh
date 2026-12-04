@@ -88,7 +88,7 @@ python3 -m py_compile \
   tools/ios_extract_guest_function_diagnostic.py \
   tools/ios_prepare_generated_bundle.py
 test -s tools/ios_cleanup_runtime_diag.c
-clang -std=gnu11 -O2 -Wall -Wextra -Werror \
+clang -std=gnu11 -O2 -Wall -Wextra -Werror -pthread \
   tools/test_ios_cleanup_runtime_diag.c \
   -o build/ios-cleanup-runtime-diag-test
 ./build/ios-cleanup-runtime-diag-test
