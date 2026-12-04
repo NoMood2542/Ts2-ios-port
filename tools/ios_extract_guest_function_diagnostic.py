@@ -158,6 +158,7 @@ def main() -> int:
     fragments: dict[str, str] = {}
     definitions: list[dict[str, object]] = []
     callers: list[dict[str, object]] = []
+    direct_call_sites: dict[str, dict[str, object]] = {}
     referencing_functions: list[dict[str, object]] = []
     unmatched_refs: list[dict[str, object]] = []
     seen_paths: set[str] = set()
@@ -194,10 +195,25 @@ def main() -> int:
                     (span for span in spans if int(span["start"]) <= match.start() < int(span["end"])),
                     None,
                 )
+                line_start = masked.rfind("\n", 0, match.start()) + 1
+                line_end = masked.find("\n", match.start())
+                if line_end < 0:
+                    line_end = len(masked)
+                masked_line = masked[line_start:line_end]
+                original_lines = source.splitlines()
+                original_line = original_lines[line - 1] if line <= len(original_lines) else ""
+                is_direct_call = bool(re.search(
+                    r"\bRECOMP_CALL\s*\(\s*sub_A0933FEA\s*\)",
+                    masked_line,
+                ))
+                guest_call = re.search(r"/\*\s*0x([0-9A-Fa-f]+):", original_line) if is_direct_call else None
+                guest_call_va = guest_call.group(1).upper() if guest_call else None
                 occurrence = {
                     "line": line,
                     "token": match.group(0),
                     "enclosing_function": containing["name"] if containing else None,
+                    "direct_call": is_direct_call,
+                    "guest_call_va": guest_call_va,
                 }
                 file_row["occurrences"].append(occurrence)
                 if containing:
@@ -217,9 +233,18 @@ def main() -> int:
                         if not any(x["path"] == relative and x["role"] == kind and x["function"] == name for x in definitions):
                             definitions.append(item)
                     else:
-                        is_direct_call = bool(re.match(r"sub_A0933FEA\s*\(", masked[match.start():]))
                         destination = callers if is_direct_call else referencing_functions
+                        if is_direct_call and guest_call_va and kind == "source":
+                            row = direct_call_sites.setdefault(guest_call_va, {
+                                "guest_call_va": "0x" + guest_call_va,
+                                "source": relative,
+                                "caller_functions": [],
+                            })
+                            if name not in row["caller_functions"]:
+                                row["caller_functions"].append(name)
                         if not any(x["path"] == relative and x["role"] == kind and x["function"] == name for x in destination):
+                            if is_direct_call:
+                                item["guest_call_va"] = "0x" + guest_call_va if guest_call_va else None
                             destination.append(item)
                 else:
                     unmatched_refs.append({
@@ -254,7 +279,9 @@ def main() -> int:
             else "TARGET_SYMBOL_NOT_FOUND"
         ),
         "target_definition_count": len(definitions),
-        "direct_caller_function_count": len({(x["path"], x["function"]) for x in callers}),
+        "direct_caller_function_count": len({x["function"] for x in callers if x["role"] == "source"}),
+        "direct_call_site_count": len(direct_call_sites),
+        "direct_call_sites": list(direct_call_sites.values()),
         "matched_files": file_reports,
         "definitions": definitions,
         "direct_callers": callers,
