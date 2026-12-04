@@ -221,6 +221,8 @@ workflows:
           include: true
         - pattern: work/ios-function-diagnostic
           include: true
+        - pattern: work/ios-function-runtime-diagnostic
+          include: true
 
     cache:
       cache_paths:
