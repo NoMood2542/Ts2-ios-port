@@ -31,6 +31,7 @@ static _Atomic uint64_t s2_cleanup_calls, s2_cleanup_ns, s2_cleanup_max_ns;
 static _Atomic uint64_t s2_cleanup_iterations, s2_cleanup_callback_calls, s2_cleanup_callback_ns;
 static _Atomic uint64_t s2_cleanup_helper_calls, s2_cleanup_helper_ns;
 static _Atomic uint64_t s2_cleanup_reasons[3], s2_cleanup_frame_overflow;
+static _Atomic uint64_t s2_cleanup_key_overflow;
 static _Atomic int s2_cleanup_active;
 static _Atomic uint32_t s2_cleanup_active_object, s2_cleanup_active_caller, s2_cleanup_active_call_site;
 static _Atomic uint32_t s2_cleanup_active_iterations, s2_cleanup_active_callback, s2_cleanup_active_helper, s2_cleanup_active_depth;
@@ -67,6 +68,8 @@ static void s2_cleanup_key_record(s2_cleanup_diag_key *table, uint32_t va, uint6
             return;
         }
     }
+    /* Preserve evidence that the fixed attribution table could not retain a VA. */
+    atomic_fetch_add_explicit(&s2_cleanup_key_overflow, 1, memory_order_relaxed);
 }
 
 static void s2_cleanup_publish_active(void)
@@ -252,15 +255,17 @@ static void s2_cleanup_diag_report(void)
     uint64_t self_reference = atomic_exchange_explicit(&s2_cleanup_reasons[1], 0, memory_order_relaxed);
     uint64_t released = atomic_exchange_explicit(&s2_cleanup_reasons[2], 0, memory_order_relaxed);
     uint64_t overflow = atomic_exchange_explicit(&s2_cleanup_frame_overflow, 0, memory_order_relaxed);
-    if (calls || callback_calls || helper_calls || overflow) {
-        void_log("[s2-cleanup] 2s calls=%llu total=%.2fms avg=%.3fms max=%.2fms loops=%llu callbacks=%llu callback_total=%.2fms helpers=%llu helper_total=%.2fms exits(ref-retained/self-guard/full-cleanup)=%llu/%llu/%llu nested-overflow=%llu",
+    uint64_t key_overflow = atomic_exchange_explicit(&s2_cleanup_key_overflow, 0, memory_order_relaxed);
+    if (calls || callback_calls || helper_calls || overflow || key_overflow) {
+        void_log("[s2-cleanup] 2s calls=%llu total=%.2fms avg=%.3fms max=%.2fms loops=%llu callbacks=%llu callback_total=%.2fms helpers=%llu helper_total=%.2fms exits(ref-retained/self-guard/full-cleanup)=%llu/%llu/%llu nested-overflow=%llu key-overflow=%llu",
             (unsigned long long)calls, (double)total_ns / 1e6,
             calls ? (double)total_ns / (double)calls / 1e6 : 0.0,
             (double)max_ns / 1e6, (unsigned long long)iterations,
             (unsigned long long)callback_calls, (double)callback_ns / 1e6,
             (unsigned long long)helper_calls, (double)helper_ns / 1e6,
             (unsigned long long)retained, (unsigned long long)self_reference,
-            (unsigned long long)released, (unsigned long long)overflow);
+            (unsigned long long)released, (unsigned long long)overflow,
+            (unsigned long long)key_overflow);
         s2_cleanup_report_keys(s2_cleanup_callers, "callers:");
         s2_cleanup_report_keys(s2_cleanup_callsites, "guest call sites:");
         s2_cleanup_report_keys(s2_cleanup_callbacks, "callback targets:");
