@@ -606,8 +606,9 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
     }
     if(self.widgetSwipe){
         CGFloat delta=self.swipeHorizontal?dx:dy;
-        self.swipeRemainder+=delta;
         CGFloat step=self.swipeHorizontal?64.0:40.0;
+        self.swipeRemainder+=delta;
+        self.swipeRemainder=MAX(-8.0*step,MIN(8.0*step,self.swipeRemainder));
         NSInteger steps=(NSInteger)copysign((NSInteger)(fabs(self.swipeRemainder)/step+0.5),self.swipeRemainder);
         steps=MAX(-8,MIN(8,steps));
         if(steps&&!self.chooserPaged&&s2i_touch_scroll((float)(self.downPoint.x/self.bounds.size.width),
