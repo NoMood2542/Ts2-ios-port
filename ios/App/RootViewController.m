@@ -3,6 +3,7 @@
 #include <limits.h>
 #include <stdlib.h>
 #include <stdint.h>
+#include <pthread.h>
 #import "S2ZipImporter.h"
 #import "S2RuntimeAssets.h"
 #import "S2NeighborhoodBackup.h"
@@ -556,7 +557,18 @@ static NSURL *S2ApplicationSupportDirectory(void)
     setenv("MVK_CONFIG_LOG_LEVEL", "4", 1);
     setenv("MVK_CONFIG_DEBUG", "1", 1);
     s2r_ios_renderer_init(cache.UTF8String);
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    /* The guest owns the interactive frame loop for the entire session.
+       Keep it on a dedicated user-interactive queue rather than a background
+       worker so Darwin does not throttle it behind non-interactive work. */
+    dispatch_queue_attr_t engineAttributes =
+        dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL,
+                                                QOS_CLASS_USER_INTERACTIVE, 0);
+    dispatch_queue_t engineQueue =
+        dispatch_queue_create("com.nomood.sims2.engine", engineAttributes);
+    dispatch_async(engineQueue, ^{
+        pthread_setname_np("sims2-engine");
+        (void)pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+        NSLog(@"[perf] engine thread started at USER_INTERACTIVE QoS");
         NSError *runtimeError = nil;
         NSURL *runtimeURL = [S2RuntimeAssets installAndVerify:&runtimeError];
         if (!runtimeURL) {
