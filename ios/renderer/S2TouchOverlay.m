@@ -90,6 +90,18 @@ static const unsigned S2TouchSwipeTimeState=1024u;
 @property (nonatomic,assign) unsigned cheatSerial,cheatContext,cheatGroup;
 @property (nonatomic,assign) uint64_t cheatSize,cheatEpoch;
 @property (nonatomic,assign) BOOL cheatCatalogRequest;
+@property (nonatomic,strong) UIButton *settingsButton,*toolsButton,*photoShootButton,*photoCancelButton;
+@property (nonatomic,strong) UISlider *targetRadiusSlider;
+@property (nonatomic,strong) UILabel *targetRadiusValueLabel,*apkHintLabel;
+@property (nonatomic,strong) UIView *toolMenuPanel,*settingsPanel,*textEditPanel;
+@property (nonatomic,strong) UITextField *textEditField;
+@property (nonatomic,strong) UILabel *textEditError;
+@property (nonatomic,strong) UIButton *textSaveButton;
+@property (nonatomic,assign) unsigned toolMenuContext,toolMenuEpoch,textCommandSerial;
+@property (nonatomic,assign) uint64_t toolMenuSize;
+@property (nonatomic,strong) dispatch_block_t textPollTask;
+@property (nonatomic,assign) BOOL textCommandPending,textHintShown,floorHintShown,timeHintShown;
+@property (nonatomic,assign) unsigned lastWorldContext;
 @end
 
 @implementation S2TouchOverlay
@@ -98,7 +110,7 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     if(self){
         self.multipleTouchEnabled=YES;self.backgroundColor=UIColor.clearColor;self.opaque=NO;
         self.userInteractionEnabled=YES;self.accessibilityElementsHidden=YES;
-        [self buildObjectControls];[self buildTouchIndicators];
+        [self buildObjectControls];[self buildTouchIndicators];[self buildAPKControls];
     }
     return self;
 }
@@ -160,6 +172,326 @@ static const unsigned S2TouchSwipeTimeState=1024u;
         [self.swipeFeedbackLabel.heightAnchor constraintEqualToConstant:40],
         [self.swipeFeedbackLabel.widthAnchor constraintGreaterThanOrEqualToConstant:150]
     ]];
+}
+- (BOOL)prefBool:(NSString *)key fallback:(BOOL)fallback {
+    id value=[NSUserDefaults.standardUserDefaults objectForKey:key];
+    return value? [value boolValue]:fallback;
+}
+- (NSInteger)targetRadiusValue {
+    NSInteger value=[NSUserDefaults.standardUserDefaults integerForKey:@"world_target_radius"];
+    if(![NSUserDefaults.standardUserDefaults objectForKey:@"world_target_radius"])value=16;
+    return MAX(4,MIN(48,value));
+}
+- (void)buildAPKControls {
+    self.settingsButton=[self controlButton:@"⚙" accessibility:@"Interface settings" action:@selector(showTouchSettings)];
+    self.toolsButton=[self controlButton:@"…" accessibility:@"Game tools" action:@selector(showToolMenu)];
+    self.photoShootButton=[self controlButton:@"PHOTO" accessibility:@"Take photo" action:@selector(takePhoto)];
+    self.photoCancelButton=[self controlButton:@"×" accessibility:@"Exit photo mode" action:@selector(exitPhotoMode)];
+    self.photoShootButton.titleLabel.font=[UIFont systemFontOfSize:13 weight:UIFontWeightBold];
+    self.photoCancelButton.titleLabel.font=[UIFont systemFontOfSize:18 weight:UIFontWeightBold];
+    for(UIView *v in @[self.settingsButton,self.toolsButton,self.photoShootButton,self.photoCancelButton]){
+        v.hidden=YES;[self addSubview:v];
+    }
+    self.targetRadiusSlider=[[UISlider alloc]initWithFrame:CGRectZero];
+    self.targetRadiusSlider.minimumValue=4;self.targetRadiusSlider.maximumValue=48;
+    self.targetRadiusSlider.value=(float)[self targetRadiusValue];
+    [self.targetRadiusSlider addTarget:self action:@selector(targetRadiusChanged:) forControlEvents:UIControlEventValueChanged];
+    self.targetRadiusSlider.hidden=YES;[self addSubview:self.targetRadiusSlider];
+    self.targetRadiusValueLabel=[[UILabel alloc]initWithFrame:CGRectZero];
+    self.targetRadiusValueLabel.textColor=UIColor.whiteColor;
+    self.targetRadiusValueLabel.font=[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
+    self.targetRadiusValueLabel.textAlignment=NSTextAlignmentRight;
+    self.targetRadiusValueLabel.text=[NSString stringWithFormat:@"Target radius %ld",(long)[self targetRadiusValue]];
+    self.targetRadiusValueLabel.hidden=YES;[self addSubview:self.targetRadiusValueLabel];
+    self.apkHintLabel=[[UILabel alloc]initWithFrame:CGRectZero];
+    self.apkHintLabel.textColor=UIColor.whiteColor;self.apkHintLabel.backgroundColor=[UIColor colorWithWhite:0 alpha:.82];
+    self.apkHintLabel.font=[UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
+    self.apkHintLabel.textAlignment=NSTextAlignmentCenter;self.apkHintLabel.numberOfLines=0;
+    self.apkHintLabel.layer.cornerRadius=9;self.apkHintLabel.clipsToBounds=YES;
+    self.apkHintLabel.hidden=YES;[self addSubview:self.apkHintLabel];
+    [self refreshAPKControls];
+}
+- (void)layoutAPKControls {
+    CGFloat left=MAX(12.0,self.safeAreaInsets.left+8.0);
+    CGFloat right=MAX(12.0,self.safeAreaInsets.right+8.0);
+    CGFloat top=MAX(12.0,self.safeAreaInsets.top+8.0);
+    CGFloat bottom=MAX(12.0,self.safeAreaInsets.bottom+8.0);
+    self.settingsButton.frame=CGRectMake(left,top,52,46);
+    self.toolsButton.frame=CGRectMake(self.bounds.size.width-right-52,self.bounds.size.height-bottom-46,52,46);
+    self.photoCancelButton.frame=CGRectMake(self.bounds.size.width-right-48,self.bounds.size.height-bottom-48,44,44);
+    self.photoShootButton.frame=CGRectMake(self.bounds.size.width-right-160,self.bounds.size.height-bottom-48,104,44);
+    self.targetRadiusValueLabel.frame=CGRectMake(left,top+54,190,22);
+    self.targetRadiusSlider.frame=CGRectMake(left,top+76,190,34);
+    self.apkHintLabel.frame=CGRectMake(MAX(left,16),self.bounds.size.height-bottom-96,
+        MAX(180,self.bounds.size.width-left-right-32),58);
+    [self layoutObjectControls];
+}
+- (void)refreshAPKControls {
+    unsigned mode=s2i_touch_context();
+    unsigned world=mode&(S2TouchTown|S2TouchLive|S2TouchBuy|S2TouchBuild);
+    if(world)self.lastWorldContext=world;
+    BOOL blocked=self.cheatPanel||self.toolMenuPanel||self.settingsPanel||self.textEditPanel||self.targetMenu;
+    BOOL options=(mode&S2TouchOptions)!=0 && !(mode&(1u|S2TouchLoading|S2TouchTextFocus));
+    BOOL inLot=options&&(((world?world:self.lastWorldContext)&(S2TouchLive|S2TouchBuy|S2TouchBuild))!=0);
+    self.settingsButton.hidden=blocked||!options;
+    self.targetRadiusSlider.hidden=blocked||!inLot;
+    self.targetRadiusValueLabel.hidden=self.targetRadiusSlider.hidden;
+    NSInteger radius=[self targetRadiusValue];
+    self.targetRadiusSlider.value=(float)radius;
+    self.targetRadiusValueLabel.text=[NSString stringWithFormat:@"World target radius %ld",(long)radius];
+    BOOL tools=(mode==S2TouchBuy||mode==S2TouchBuild)&&[self prefBool:@"show_game_tools" fallback:NO];
+    self.toolsButton.hidden=blocked||!tools;
+    BOOL photo=mode==S2TouchLive&&s2i_touch_photo();
+    self.photoShootButton.hidden=blocked||!photo;
+    self.photoCancelButton.hidden=blocked||!photo;
+    BOOL height=[self prefBool:@"object_height_buttons" fallback:YES];
+    self.raiseButton.hidden=self.raiseButton.hidden||!height;
+    self.lowerButton.hidden=self.lowerButton.hidden||!height;
+    if(!blocked && !self.hidden) {
+        if(inLot&&![self prefBool:@"world_target_radius_hint_shown" fallback:NO]) {
+            [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"world_target_radius_hint_shown"];
+            [self showAPKHint:@"Drag the target radius slider to adjust world selection." duration:4.0];
+        }
+        if((mode&S2TouchLive)&&[self prefBool:@"ui_swipe_controls" fallback:YES]&&
+           ![self prefBool:@"time_swipe_hint_shown" fallback:NO]&&!self.timeHintShown) {
+            self.timeHintShown=YES;
+            [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"time_swipe_hint_shown"];
+            [self showAPKHint:@"Swipe horizontally across the time controls to pause or change speed." duration:4.5];
+        }
+        if((world&(S2TouchLive|S2TouchBuy|S2TouchBuild))&&s2i_touch_floor_button_used()&&
+           ![self prefBool:@"floor_swipe_hint_shown" fallback:NO]&&!self.floorHintShown) {
+            self.floorHintShown=YES;
+            [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"floor_swipe_hint_shown"];
+            [self showAPKHint:@"Swipe up or down with three fingers to change floors." duration:4.5];
+        }
+    }
+}
+- (void)showAPKHint:(NSString *)message duration:(NSTimeInterval)duration {
+    if(!message.length)return;
+    self.apkHintLabel.text=message;self.apkHintLabel.hidden=NO;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(duration*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+        if([self.apkHintLabel.text isEqualToString:message])self.apkHintLabel.hidden=YES;
+    });
+}
+- (void)targetRadiusChanged:(UISlider *)sender {
+    NSInteger radius=MAX(4,MIN(48,(NSInteger)lroundf(sender.value)));
+    [NSUserDefaults.standardUserDefaults setInteger:radius forKey:@"world_target_radius"];
+    self.targetRadiusValueLabel.text=[NSString stringWithFormat:@"World target radius %ld",(long)radius];
+}
+- (void)takePhoto {
+    if(s2i_touch_context()!=S2TouchLive||!s2i_touch_photo())return;
+    s2i_touch_key(0x43u,1);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.09*NSEC_PER_SEC)),dispatch_get_main_queue(),^{s2i_touch_key(0x43u,0);});
+}
+- (void)exitPhotoMode {
+    if(s2i_touch_context()!=S2TouchLive||!s2i_touch_photo())return;
+    s2i_touch_key(0x1Bu,1);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.09*NSEC_PER_SEC)),dispatch_get_main_queue(),^{s2i_touch_key(0x1Bu,0);});
+}
+- (void)showToolMenu {
+    unsigned context=s2i_touch_context();uint64_t size=s2i_touch_game_size();unsigned epoch=s2i_touch_layout_epoch();
+    if(self.toolMenuPanel||![self prefBool:@"show_game_tools" fallback:NO]||
+       (context!=S2TouchBuy&&context!=S2TouchBuild)||!size||self.cheatPanel||self.settingsPanel)return;
+    self.toolMenuContext=context;self.toolMenuSize=size;self.toolMenuEpoch=epoch;
+    UIView *shade=[[UIView alloc]initWithFrame:self.bounds];shade.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+    shade.backgroundColor=[UIColor colorWithWhite:0 alpha:.78];shade.accessibilityViewIsModal=YES;
+    UITapGestureRecognizer *dismiss=[[UITapGestureRecognizer alloc]initWithTarget:self action:@selector(closeToolMenu)];
+    dismiss.cancelsTouchesInView=NO;[shade addGestureRecognizer:dismiss];
+    self.toolMenuPanel=shade;[self addSubview:shade];
+    NSArray<NSString *> *titles=@[@"Hand",@"Eyedropper",@"Design",@"Sledgehammer",@"Day / Night",@"45°",@"Top-down",@"Undo",@"Redo"];
+    CGFloat radius=MIN(self.bounds.size.height*.30,180.0),cx=CGRectGetMidX(self.bounds),cy=CGRectGetMidY(self.bounds);
+    for(NSUInteger i=0;i<titles.count;i++){
+        UIButton *button=[self controlButton:titles[i] accessibility:titles[i] action:@selector(chooseToolMenuAction:)];
+        button.tag=(NSInteger)i;button.titleLabel.font=[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
+        button.frame=CGRectMake(cx-54,cy-30,108,60);
+        button.center=CGPointMake(cx+sin((double)i*2.0*M_PI/(double)titles.count)*radius,
+                                  cy-cos((double)i*2.0*M_PI/(double)titles.count)*radius);
+        [shade addSubview:button];
+    }
+    UIButton *close=[self controlButton:@"×" accessibility:@"Close game tools" action:@selector(closeToolMenu)];
+    close.frame=CGRectMake(cx-28,cy-28,56,56);[shade addSubview:close];
+    [self endCameraContact];[self stopFling];[self refreshAPKControls];
+}
+- (void)chooseToolMenuAction:(UIButton *)sender {
+    int action=(int)sender.tag;unsigned context=self.toolMenuContext,epoch=self.toolMenuEpoch;
+    uint64_t size=self.toolMenuSize;[self closeToolMenu];
+    if(action<0||action>=9||s2i_touch_context()!=context||s2i_touch_game_size()!=size||
+       s2i_touch_layout_epoch()!=epoch)return;
+    if(!s2i_touch_tool_menu(action,context,size,epoch))[self showAPKHint:@"The selected tool is no longer available." duration:2.5];
+}
+- (void)closeToolMenu {
+    if(!self.toolMenuPanel)return;
+    [self.toolMenuPanel removeFromSuperview];self.toolMenuPanel=nil;[self refreshAPKControls];
+}
+- (void)showTouchSettings {
+    if(self.settingsPanel||self.cheatPanel||self.toolMenuPanel)return;
+    UIView *shade=[[UIView alloc]initWithFrame:self.bounds];shade.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+    shade.backgroundColor=[UIColor colorWithWhite:0 alpha:.80];shade.accessibilityViewIsModal=YES;
+    UIView *panel=[[UIView alloc]initWithFrame:CGRectZero];panel.translatesAutoresizingMaskIntoConstraints=NO;
+    panel.backgroundColor=[UIColor colorWithRed:.07 green:.10 blue:.17 alpha:1];panel.layer.cornerRadius=16;
+    [shade addSubview:panel];
+    UILabel *title=[[UILabel alloc]init];title.text=@"Interface settings";title.textColor=UIColor.whiteColor;
+    title.font=[UIFont systemFontOfSize:20 weight:UIFontWeightBold];title.translatesAutoresizingMaskIntoConstraints=NO;
+    [panel addSubview:title];
+    UIStackView *stack=[[UIStackView alloc]init];stack.axis=UILayoutConstraintAxisVertical;stack.spacing=12;
+    stack.translatesAutoresizingMaskIntoConstraints=NO;[panel addSubview:stack];
+    [stack addArrangedSubview:[self settingSwitchRow:@"UI swipe controls" key:@"ui_swipe_controls" fallback:YES selector:@selector(uiSwipeSettingChanged:)]];
+    [stack addArrangedSubview:[self settingSwitchRow:@"Object height buttons" key:@"object_height_buttons" fallback:YES selector:@selector(heightSettingChanged:)]];
+    [stack addArrangedSubview:[self settingSwitchRow:@"Show Build / Buy game tools" key:@"show_game_tools" fallback:NO selector:@selector(gameToolsSettingChanged:)]];
+    UILabel *scaleLabel=[[UILabel alloc]init];scaleLabel.textColor=UIColor.whiteColor;scaleLabel.font=[UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
+    scaleLabel.text=[NSString stringWithFormat:@"UI scale %d%%",s2i_touch_ui_scale()];[stack addArrangedSubview:scaleLabel];
+    UISlider *scale=[[UISlider alloc]init];scale.minimumValue=100;scale.maximumValue=300;scale.value=(float)MAX(100,MIN(300,s2i_touch_ui_scale()));
+    [scale addTarget:self action:@selector(uiScaleChanged:) forControlEvents:UIControlEventValueChanged];
+    [scale addTarget:self action:@selector(uiScaleFinished:) forControlEvents:UIControlEventTouchUpInside|UIControlEventTouchUpOutside|UIControlEventTouchCancel];
+    scale.accessibilityLabel=@"UI scale";[stack addArrangedSubview:scale];
+    UIButton *close=[self controlButton:@"Close" accessibility:@"Close interface settings" action:@selector(closeTouchSettings)];
+    close.titleLabel.font=[UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];close.translatesAutoresizingMaskIntoConstraints=NO;
+    [panel addSubview:close];self.settingsPanel=shade;[self addSubview:shade];
+    [NSLayoutConstraint activateConstraints:@[
+        [panel.centerXAnchor constraintEqualToAnchor:shade.centerXAnchor],[panel.centerYAnchor constraintEqualToAnchor:shade.centerYAnchor],
+        [panel.leadingAnchor constraintGreaterThanOrEqualToAnchor:shade.safeAreaLayoutGuide.leadingAnchor constant:16],
+        [panel.trailingAnchor constraintLessThanOrEqualToAnchor:shade.safeAreaLayoutGuide.trailingAnchor constant:-16],
+        [panel.widthAnchor constraintLessThanOrEqualToConstant:420],[panel.widthAnchor constraintGreaterThanOrEqualToConstant:280],
+        [title.topAnchor constraintEqualToAnchor:panel.topAnchor constant:20],[title.leadingAnchor constraintEqualToAnchor:panel.leadingAnchor constant:18],
+        [stack.topAnchor constraintEqualToAnchor:title.bottomAnchor constant:18],[stack.leadingAnchor constraintEqualToAnchor:panel.leadingAnchor constant:18],
+        [stack.trailingAnchor constraintEqualToAnchor:panel.trailingAnchor constant:-18],
+        [close.topAnchor constraintEqualToAnchor:stack.bottomAnchor constant:18],[close.bottomAnchor constraintEqualToAnchor:panel.bottomAnchor constant:-18],
+        [close.centerXAnchor constraintEqualToAnchor:panel.centerXAnchor],[close.widthAnchor constraintGreaterThanOrEqualToConstant:120],[close.heightAnchor constraintEqualToConstant:42]
+    ]];
+    [self endCameraContact];[self stopFling];
+}
+- (UIView *)settingSwitchRow:(NSString *)title key:(NSString *)key fallback:(BOOL)fallback selector:(SEL)selector {
+    UIView *row=[[UIView alloc]initWithFrame:CGRectMake(0,0,280,36)];row.translatesAutoresizingMaskIntoConstraints=NO;
+    UILabel *label=[[UILabel alloc]init];label.text=title;label.textColor=UIColor.whiteColor;label.font=[UIFont systemFontOfSize:15];
+    label.translatesAutoresizingMaskIntoConstraints=NO;[row addSubview:label];
+    UISwitch *toggle=[[UISwitch alloc]init];toggle.on=[self prefBool:key fallback:fallback];toggle.accessibilityLabel=title;
+    toggle.translatesAutoresizingMaskIntoConstraints=NO;toggle.tag=(NSInteger)[key hash];[toggle addTarget:self action:selector forControlEvents:UIControlEventValueChanged];
+    [row addSubview:toggle];
+    [NSLayoutConstraint activateConstraints:@[
+        [row.heightAnchor constraintEqualToConstant:38],[label.leadingAnchor constraintEqualToAnchor:row.leadingAnchor],
+        [label.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],[toggle.trailingAnchor constraintEqualToAnchor:row.trailingAnchor],
+        [toggle.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],[label.trailingAnchor constraintLessThanOrEqualToAnchor:toggle.leadingAnchor constant:-10]
+    ]];
+    toggle.accessibilityIdentifier=key;return row;
+}
+- (void)uiSwipeSettingChanged:(UISwitch *)sender {
+    [NSUserDefaults.standardUserDefaults setBool:sender.isOn forKey:@"ui_swipe_controls"];
+    [self cancelActiveTouches];[self showAPKHint:sender.isOn?@"UI swipe controls enabled.":@"UI swipe controls disabled." duration:1.8];
+}
+- (void)heightSettingChanged:(UISwitch *)sender {
+    [NSUserDefaults.standardUserDefaults setBool:sender.isOn forKey:@"object_height_buttons"];[self refreshObjectControls];
+}
+- (void)gameToolsSettingChanged:(UISwitch *)sender {
+    [NSUserDefaults.standardUserDefaults setBool:sender.isOn forKey:@"show_game_tools"];[self refreshAPKControls];
+}
+- (void)uiScaleChanged:(UISlider *)sender {
+    unsigned scale=(unsigned)MAX(100,MIN(300,(NSInteger)lroundf(sender.value)));
+    (void)scale;
+    UIView *panel=self.settingsPanel;
+    UILabel *label=nil;
+    for(UIView *v in panel.subviews)for(UIView *child in v.subviews)if([child isKindOfClass:UILabel.class]&&[(UILabel *)child.text containsString:@"UI scale"])label=(UILabel *)child;
+    if(label)label.text=[NSString stringWithFormat:@"UI scale %u%%",scale];
+}
+- (void)uiScaleFinished:(UISlider *)sender {
+    int value=(int)lroundf(sender.value);
+    if(!s2i_touch_set_ui_scale(value))[self showAPKHint:@"UI scale is busy; try again." duration:2.0];
+}
+- (void)closeTouchSettings {
+    [self.settingsPanel removeFromSuperview];self.settingsPanel=nil;[self refreshAPKControls];
+}
+- (void)startNativeTextEditAt:(CGPoint)point {
+    if(self.textEditPanel||self.settingsPanel||self.toolMenuPanel||![self originStillValid])return;
+    unsigned char bytes[513]={0};unsigned length=0;
+    BOOL read=s2i_touch_text_read((float)(point.x/self.bounds.size.width),(float)(point.y/self.bounds.size.height),
+        (float)self.bounds.size.width,(float)self.bounds.size.height,bytes,&length);
+    if(!read||length>512){s2i_touch_text_cancel();return;}
+    NSString *original=[[NSString alloc]initWithBytes:bytes length:length encoding:NSUTF8StringEncoding];
+    if(!original||original.length>128){s2i_touch_text_cancel();[self showAPKHint:@"This field is too long to edit here." duration:2.5];return;}
+    UIView *shade=[[UIView alloc]initWithFrame:self.bounds];shade.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+    shade.backgroundColor=[UIColor colorWithWhite:0 alpha:.82];shade.accessibilityViewIsModal=YES;
+    UIView *panel=[[UIView alloc]initWithFrame:CGRectZero];panel.translatesAutoresizingMaskIntoConstraints=NO;
+    panel.backgroundColor=[UIColor colorWithRed:.08 green:.11 blue:.18 alpha:1];panel.layer.cornerRadius=15;[shade addSubview:panel];
+    UILabel *title=[[UILabel alloc]init];title.text=@"Edit text";title.textColor=UIColor.whiteColor;
+    title.font=[UIFont systemFontOfSize:19 weight:UIFontWeightBold];title.translatesAutoresizingMaskIntoConstraints=NO;[panel addSubview:title];
+    self.textEditField=[[UITextField alloc]init];self.textEditField.text=original;self.textEditField.textColor=UIColor.blackColor;
+    self.textEditField.backgroundColor=UIColor.whiteColor;self.textEditField.borderStyle=UITextBorderStyleRoundedRect;
+    self.textEditField.autocapitalizationType=UITextAutocapitalizationTypeSentences;
+    self.textEditField.autocorrectionType=UITextAutocorrectionTypeDefault;self.textEditField.returnKeyType=UIReturnKeyDone;
+    self.textEditField.delegate=(id<UITextFieldDelegate>)self;self.textEditField.translatesAutoresizingMaskIntoConstraints=NO;
+    [panel addSubview:self.textEditField];
+    self.textEditError=[[UILabel alloc]init];self.textEditError.textColor=[UIColor colorWithRed:1 green:.55 blue:.50 alpha:1];
+    self.textEditError.font=[UIFont systemFontOfSize:12];self.textEditError.numberOfLines=0;self.textEditError.translatesAutoresizingMaskIntoConstraints=NO;
+    [panel addSubview:self.textEditError];
+    UIStackView *buttons=[[UIStackView alloc]init];buttons.axis=UILayoutConstraintAxisHorizontal;buttons.spacing=10;buttons.distribution=UIStackViewDistributionFillEqually;buttons.translatesAutoresizingMaskIntoConstraints=NO;
+    UIButton *cancel=[self controlButton:@"Cancel" accessibility:@"Cancel text editing" action:@selector(cancelNativeTextEdit)];
+    self.textSaveButton=[self controlButton:@"Done" accessibility:@"Save edited text" action:@selector(saveNativeTextEdit)];
+    cancel.titleLabel.font=self.textSaveButton.titleLabel.font=[UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    [buttons addArrangedSubview:cancel];[buttons addArrangedSubview:self.textSaveButton];[panel addSubview:buttons];
+    self.textEditPanel=shade;[self addSubview:shade];
+    [NSLayoutConstraint activateConstraints:@[
+        [panel.centerXAnchor constraintEqualToAnchor:shade.centerXAnchor],[panel.centerYAnchor constraintEqualToAnchor:shade.centerYAnchor],
+        [panel.leadingAnchor constraintGreaterThanOrEqualToAnchor:shade.safeAreaLayoutGuide.leadingAnchor constant:16],
+        [panel.trailingAnchor constraintLessThanOrEqualToAnchor:shade.safeAreaLayoutGuide.trailingAnchor constant:-16],
+        [panel.widthAnchor constraintLessThanOrEqualToConstant:420],[panel.widthAnchor constraintGreaterThanOrEqualToConstant:270],
+        [title.topAnchor constraintEqualToAnchor:panel.topAnchor constant:18],[title.leadingAnchor constraintEqualToAnchor:panel.leadingAnchor constant:16],
+        [title.trailingAnchor constraintEqualToAnchor:panel.trailingAnchor constant:-16],
+        [self.textEditField.topAnchor constraintEqualToAnchor:title.bottomAnchor constant:15],
+        [self.textEditField.leadingAnchor constraintEqualToAnchor:panel.leadingAnchor constant:16],
+        [self.textEditField.trailingAnchor constraintEqualToAnchor:panel.trailingAnchor constant:-16],[self.textEditField.heightAnchor constraintEqualToConstant:42],
+        [self.textEditError.topAnchor constraintEqualToAnchor:self.textEditField.bottomAnchor constant:7],
+        [self.textEditError.leadingAnchor constraintEqualToAnchor:panel.leadingAnchor constant:16],
+        [self.textEditError.trailingAnchor constraintEqualToAnchor:panel.trailingAnchor constant:-16],
+        [buttons.topAnchor constraintEqualToAnchor:self.textEditError.bottomAnchor constant:15],
+        [buttons.leadingAnchor constraintEqualToAnchor:panel.leadingAnchor constant:16],[buttons.trailingAnchor constraintEqualToAnchor:panel.trailingAnchor constant:-16],
+        [buttons.bottomAnchor constraintEqualToAnchor:panel.bottomAnchor constant:-16],[buttons.heightAnchor constraintEqualToConstant:44]
+    ]];
+    self.textCommandSerial=0;self.textCommandPending=NO;
+    [self.textEditField becomeFirstResponder];
+}
+- (BOOL)textFieldShouldReturn:(UITextField *)textField {
+    if(textField==self.textEditField){[self saveNativeTextEdit];return YES;}
+    [self executeCheat];return YES;
+}
+- (void)saveNativeTextEdit {
+    if(!self.textEditPanel||self.textCommandPending)return;
+    NSString *value=self.textEditField.text?:@"";NSData *data=[value dataUsingEncoding:NSUTF8StringEncoding];
+    if(value.length>128||data.length>512||[value rangeOfString:@"\0"].location!=NSNotFound){
+        self.textEditError.text=@"Text must be 128 characters or fewer.";return;
+    }
+    uint64_t receipt=s2i_touch_text_replace(data.bytes,(unsigned)data.length);
+    [self handleNativeTextReceipt:receipt];
+}
+- (void)handleNativeTextReceipt:(uint64_t)receipt {
+    unsigned serial=(unsigned)(receipt>>32),status=(unsigned)receipt&255u;
+    if(self.textCommandSerial&&serial!=self.textCommandSerial)return;
+    if(status==1u&&serial){self.textCommandSerial=serial;self.textCommandPending=YES;self.textSaveButton.enabled=NO;[self pollNativeTextStatus:0];return;}
+    self.textCommandPending=NO;self.textCommandSerial=0;
+    if(status==2u||status==3u){[self closeNativeTextEditCancel:NO];return;}
+    self.textSaveButton.enabled=YES;
+    if(status==4u)self.textEditError.text=@"The field changed before the edit was applied.";
+    else if(status==5u)self.textEditError.text=@"Text edit was cancelled.";
+    else if(status==6u)self.textEditError.text=@"The game is busy. Try again.";
+    else self.textEditError.text=@"The game could not accept this text.";
+}
+- (void)pollNativeTextStatus:(unsigned)attempt {
+    unsigned serial=self.textCommandSerial;if(!serial||!self.textEditPanel)return;
+    if(self.textPollTask)dispatch_block_cancel(self.textPollTask);
+    __weak typeof(self) weakSelf=self;
+    self.textPollTask=dispatch_block_create(0,^{
+        __strong typeof(weakSelf) self=weakSelf;if(!self||!self.textEditPanel||self.textCommandSerial!=serial)return;
+        uint64_t status=s2i_touch_text_status(serial);
+        if((unsigned)(status>>32)==serial&&(status&255u)==1u&&attempt<30){[self pollNativeTextStatus:attempt+1];return;}
+        [self handleNativeTextReceipt:status];
+    });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.1*NSEC_PER_SEC)),dispatch_get_main_queue(),self.textPollTask);
+}
+- (void)cancelNativeTextEdit { [self closeNativeTextEditCancel:YES]; }
+- (void)closeNativeTextEditCancel:(BOOL)cancel {
+    if(self.textPollTask){dispatch_block_cancel(self.textPollTask);self.textPollTask=nil;}
+    if(cancel)s2i_touch_text_cancel();
+    [self.textEditField resignFirstResponder];[self.textEditPanel removeFromSuperview];
+    self.textEditPanel=nil;self.textEditField=nil;self.textEditError=nil;self.textSaveButton=nil;
+    self.textCommandPending=NO;self.textCommandSerial=0;[self refreshAPKControls];
 }
 - (NSString *)swipeLabelForReceipt:(uint64_t)receipt {
     static NSArray<NSArray<NSString *> *> *families;static dispatch_once_t onceToken;
