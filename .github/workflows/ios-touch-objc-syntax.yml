@@ -24,6 +24,17 @@ jobs:
     steps:
       - name: Checkout iOS port
         uses: actions/checkout@v4
+      - name: Checkout pinned Android host headers for full-engine bridge
+        uses: actions/checkout@v4
+        with:
+          repository: phys-winner/pc_decomp_ts2
+          ref: 3bebe11e1067af564a3e43e3b943a6a8ed82413b
+          path: upstream
+          sparse-checkout: |
+            android/host
+            android/runtime
+            android/launcher/native
+            reference/dlmalloc
       - name: Compile gameplay touch overlay against iOS 16 SDK
         run: |
           SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
@@ -39,6 +50,16 @@ jobs:
             -target arm64-apple-ios16.0 \
             -isysroot "$SDK" \
             -I ios/renderer \
+            ios/renderer/S2NativeTouchBridge.m
+          xcrun --sdk iphoneos clang \
+            -fsyntax-only -fobjc-arc -fmodules \
+            -target arm64-apple-ios16.0 \
+            -isysroot "$SDK" \
+            -I ios/renderer \
+            -I upstream/android/host \
+            -I upstream/android/runtime \
+            -I upstream/android/launcher/native \
+            -I upstream/reference/dlmalloc \
             ios/renderer/S2NativeTouchBridge.m
           xcrun --sdk iphoneos clang \
             -fsyntax-only -fobjc-arc -fmodules \
