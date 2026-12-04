@@ -223,6 +223,8 @@ workflows:
           include: true
         - pattern: work/ios-audit-closure
           include: true
+        - pattern: work/ios-apk-touch-port
+          include: true
 
     cache:
       cache_paths:
