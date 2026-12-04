@@ -82,7 +82,12 @@ print("PASS: pinned pcrecomp revision and upstream port patch verified before Da
 PY
 
 echo "== Apply checked guest-memory and Darwin patches before code generation =="
-python3 -m py_compile tools/ios_patch_upstream.py
+python3 -m py_compile \
+  tools/ios_patch_upstream.py \
+  tools/ios_guest_cleanup_instrumentation.py \
+  tools/ios_extract_guest_function_diagnostic.py \
+  tools/ios_prepare_generated_bundle.py
+test -s tools/ios_cleanup_runtime_diag.c
 python tools/ios_patch_upstream.py upstream
 
 # The pinned pcrecomp prepare() guard intentionally rejects unknown dirty files.
