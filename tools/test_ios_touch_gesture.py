@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Static regression checks for Android-equivalent iOS touch scrolling."""
+from pathlib import Path
+import argparse
+import sys
+
+
+def check(source: str) -> None:
+    required = {
+        "coalesced UIKit velocity samples": "coalescedTouchesForTouch:touch",
+        "native scroll owner snapshot": "self.scrollOwner=s2i_touch_scroll_owner();",
+        "native fling submission": "s2i_touch_fling(",
+        "native fling cancellation": "if(cancel)s2i_touch_stop_fling();",
+        "fling owner validation": "if(!self.scrollOwner||![self originStillValid]",
+        "scrollable UI gesture gate": "(self.hitKind&9)==9",
+        "Android scroll step sizes": "(self.hitKind&32)?256.0:120.0",
+        "bounded accumulated scroll": "MAX(-8.0*step,MIN(8.0*step,self.accumulatedScroll))",
+        "scroll command owner": "self.originSize,(unsigned)self.originEpoch,self.scrollOwner",
+    }
+    missing = [label for label, token in required.items() if token not in source]
+    if missing:
+        raise AssertionError("Missing iOS touch-scroll parity elements: " + ", ".join(missing))
+
+    began = source.index("- (void)touchesBegan:")
+    moved = source.index("- (void)touchesMoved:")
+    ended = source.index("- (void)touchesEnded:")
+    move_body = source[moved:ended]
+    catalog_gate = move_body.index("BOOL catalogOrigin=")
+    pick_calls = [i for i in range(len(move_body)) if move_body.startswith("s2i_touch_ui_pick(", i)]
+    if not pick_calls or any(i < catalog_gate for i in pick_calls):
+        raise AssertionError("touchesMoved must only call native UI hit-test after the catalog-origin gate")
+    if "else if((self.hitKind&9)==9)" not in move_body:
+        raise AssertionError("scrollable UI drag path does not accept Android's hitKind&9 scrollable targets")
+
+    end_body = source[ended:source.index("- (void)touchesCancelled:", ended)]
+    for token in ("BOOL hadHeldPress=self.heldPress;", "if(self.moved&&!self.multi&&!hadHeldPress",
+                  "startedFling=[self startFling]", "if(!self.targetMenu&&!startedFling)self.validOrigin=NO;"):
+        if token not in end_body:
+            raise AssertionError("touchesEnded is missing fling lifecycle guard: " + token)
+
+    if began > moved or moved > ended:
+        raise AssertionError("Touch lifecycle methods are out of order")
+    print("PASS: iOS captures Android scroll owner, coalesced velocity, and submits/cancels native fling")
+    print("PASS: iOS scrollable flags, step sizes, bounded accumulator, and held/multi-touch guards match Android")
+    print("PASS: world-navigation moves avoid redundant UI hit-tests; catalog drags retain target hit-tests")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--overlay", type=Path,
+                        default=Path("ios/renderer/S2TouchOverlay.m"))
+    args = parser.parse_args()
+    try:
+        check(args.overlay.read_text(encoding="utf-8"))
+    except (OSError, AssertionError) as exc:
+        print(f"FAIL: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
