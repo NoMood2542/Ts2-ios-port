@@ -15,6 +15,8 @@ extern void s2_cleanup_diag_enter(uint32_t object);
 extern void s2_cleanup_diag_progress(uint32_t iterations);
 extern void s2_cleanup_diag_callback_begin(uint32_t target);
 extern void s2_cleanup_diag_callback_end(uint32_t target);
+extern void s2_cleanup_diag_helper_begin(uint32_t target);
+extern void s2_cleanup_diag_helper_end(uint32_t target);
 extern void s2_cleanup_diag_exit(uint32_t reason, uint32_t iterations);
 
 """
@@ -99,6 +101,18 @@ def instrument_source(source: str) -> str:
     )
     function = _one_replace(
         function,
+        "    RECOMP_CALL(sub_A01B2CB6); /* 0xA0934012: call 0xa01b2cb6 */\n    RECOMP_FLAGS_IN();\n",
+        "    s2_cleanup_diag_helper_begin(0xA01B2CB6u);\n    RECOMP_CALL(sub_A01B2CB6); /* 0xA0934012: call 0xa01b2cb6 */\n    RECOMP_FLAGS_IN();\n    s2_cleanup_diag_helper_end(0xA01B2CB6u);\n",
+        "first direct cleanup helper timing",
+    )
+    function = _one_replace(
+        function,
+        "    RECOMP_CALL(sub_A0824624); /* 0xA093401A: call 0xa0824624 */\n    RECOMP_FLAGS_IN();\n",
+        "    s2_cleanup_diag_helper_begin(0xA0824624u);\n    RECOMP_CALL(sub_A0824624); /* 0xA093401A: call 0xa0824624 */\n    RECOMP_FLAGS_IN();\n    s2_cleanup_diag_helper_end(0xA0824624u);\n",
+        "second direct cleanup helper timing",
+    )
+    function = _one_replace(
+        function,
         "    RECOMP_FLAGS_OUT(); esp += 8; { RECOMP_REGS_OUT(); return; } /* 0xA0934024: ret 4 */\n",
         "    s2_cleanup_diag_exit(_s2_cleanup_reason, _s2_cleanup_loops);\n"
         "    RECOMP_FLAGS_OUT(); esp += 8; { RECOMP_REGS_OUT(); return; } /* 0xA0934024: ret 4 */\n",
@@ -120,6 +134,10 @@ def verify_instrumented(source: str) -> None:
         "s2_cleanup_diag_progress(_s2_cleanup_loops);",
         "s2_cleanup_diag_callback_begin(_s2_cleanup_callback);",
         "s2_cleanup_diag_callback_end(_s2_cleanup_callback);",
+        "s2_cleanup_diag_helper_begin(0xA01B2CB6u);",
+        "s2_cleanup_diag_helper_end(0xA01B2CB6u);",
+        "s2_cleanup_diag_helper_begin(0xA0824624u);",
+        "s2_cleanup_diag_helper_end(0xA0824624u);",
         "s2_cleanup_diag_exit(_s2_cleanup_reason, _s2_cleanup_loops);",
     )
     missing = [item for item in expected if source.count(item) != 1]
