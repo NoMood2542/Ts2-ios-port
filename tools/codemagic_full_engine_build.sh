@@ -136,6 +136,12 @@ echo "== Generate checked Sims 2 guest C source from pinned game runtime =="
 python upstream/tools/lift_sims2.py --jobs 4
 python tools/ios_prepare_generated_bundle.py --upstream upstream --output "build/$PRIVATE_BUNDLE"
 test -s "build/$PRIVATE_BUNDLE"
+echo "== Extract the focused sub_A0933FEA definition/caller diagnostic =="
+python -m py_compile tools/ios_extract_guest_function_diagnostic.py
+python tools/ios_extract_guest_function_diagnostic.py \
+  --upstream upstream \
+  --output build/ios-guest-function-diagnostic.zip
+test -s build/ios-guest-function-diagnostic.zip
 # The lifter stages copies under generated/input as well as original/. Neither
 # loose PE input is needed after the source bundle has been verified.
 rm -f upstream/original/Sims2EP9.exe upstream/original/ijl15.dll \
