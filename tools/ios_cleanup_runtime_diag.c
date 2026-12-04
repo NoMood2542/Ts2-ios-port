@@ -32,8 +32,8 @@ static _Atomic uint64_t s2_cleanup_helper_calls, s2_cleanup_helper_ns;
 static _Atomic uint64_t s2_cleanup_reasons[3], s2_cleanup_frame_overflow;
 static _Atomic int s2_cleanup_active;
 static _Atomic uint32_t s2_cleanup_active_object, s2_cleanup_active_caller;
-static _Atomic uint32_t s2_cleanup_active_iterations, s2_cleanup_active_callback, s2_cleanup_active_depth;
-static _Atomic uint64_t s2_cleanup_active_started_ns, s2_cleanup_active_callback_started_ns;
+static _Atomic uint32_t s2_cleanup_active_iterations, s2_cleanup_active_callback, s2_cleanup_active_helper, s2_cleanup_active_depth;
+static _Atomic uint64_t s2_cleanup_active_started_ns, s2_cleanup_active_callback_started_ns, s2_cleanup_active_helper_started_ns;
 
 static void s2_cleanup_max_update(_Atomic uint64_t *slot, uint64_t value)
 {
@@ -73,6 +73,8 @@ static void s2_cleanup_publish_active(void)
         atomic_store_explicit(&s2_cleanup_active, 0, memory_order_release);
         atomic_store_explicit(&s2_cleanup_active_callback, 0, memory_order_relaxed);
         atomic_store_explicit(&s2_cleanup_active_callback_started_ns, 0, memory_order_relaxed);
+        atomic_store_explicit(&s2_cleanup_active_helper, 0, memory_order_relaxed);
+        atomic_store_explicit(&s2_cleanup_active_helper_started_ns, 0, memory_order_relaxed);
         return;
     }
     const s2_cleanup_diag_frame *f = &s2_cleanup_frames[s2_cleanup_depth - 1];
@@ -82,6 +84,8 @@ static void s2_cleanup_publish_active(void)
     atomic_store_explicit(&s2_cleanup_active_callback, f->pending_callback, memory_order_relaxed);
     atomic_store_explicit(&s2_cleanup_active_started_ns, f->started_ns, memory_order_relaxed);
     atomic_store_explicit(&s2_cleanup_active_callback_started_ns, f->callback_started_ns, memory_order_relaxed);
+    atomic_store_explicit(&s2_cleanup_active_helper, f->pending_helper, memory_order_relaxed);
+    atomic_store_explicit(&s2_cleanup_active_helper_started_ns, f->helper_started_ns, memory_order_relaxed);
     atomic_store_explicit(&s2_cleanup_active_depth, s2_cleanup_depth, memory_order_relaxed);
     atomic_store_explicit(&s2_cleanup_active, 1, memory_order_release);
 }
@@ -150,6 +154,7 @@ void s2_cleanup_diag_helper_begin(uint32_t target)
     s2_cleanup_diag_frame *f = &s2_cleanup_frames[s2_cleanup_depth - 1];
     f->pending_helper = target;
     f->helper_started_ns = void_stat_now();
+    s2_cleanup_publish_active();
 }
 
 void s2_cleanup_diag_helper_end(uint32_t target)
@@ -164,6 +169,7 @@ void s2_cleanup_diag_helper_end(uint32_t target)
     }
     f->pending_helper = 0;
     f->helper_started_ns = 0;
+    s2_cleanup_publish_active();
 }
 
 void s2_cleanup_diag_exit(uint32_t reason, uint32_t iterations)
@@ -260,13 +266,16 @@ static void s2_cleanup_diag_report(void)
         uint32_t callback = atomic_load_explicit(&s2_cleanup_active_callback, memory_order_relaxed);
         uint32_t depth = atomic_load_explicit(&s2_cleanup_active_depth, memory_order_relaxed);
         uint64_t callback_started = atomic_load_explicit(&s2_cleanup_active_callback_started_ns, memory_order_relaxed);
+        uint32_t helper = atomic_load_explicit(&s2_cleanup_active_helper, memory_order_relaxed);
+        uint64_t helper_started = atomic_load_explicit(&s2_cleanup_active_helper_started_ns, memory_order_relaxed);
         uint64_t elapsed = started && now >= started ? now - started : 0;
         if (elapsed >= 250000000ull) {
             uint64_t callback_elapsed = callback_started && now >= callback_started ? now - callback_started : 0;
+            uint64_t helper_elapsed = helper_started && now >= helper_started ? now - helper_started : 0;
             uint32_t current_guest = __atomic_load_n(&g_cur_func, __ATOMIC_RELAXED);
-            void_log("[s2-cleanup] ACTIVE %.0fms object=0x%08X caller=0x%08X loops>=%u callback=0x%08X callback_ms=%.1f g_cur_func_snapshot=0x%08X depth=%u",
+            void_log("[s2-cleanup] ACTIVE %.0fms object=0x%08X caller=0x%08X loops>=%u callback=0x%08X callback_ms=%.1f helper=0x%08X helper_ms=%.1f g_cur_func_snapshot=0x%08X depth=%u",
                 (double)elapsed / 1e6, object, caller, loops, callback,
-                (double)callback_elapsed / 1e6, current_guest, depth);
+                (double)callback_elapsed / 1e6, helper, (double)helper_elapsed / 1e6, current_guest, depth);
         }
     }
 }
