@@ -199,7 +199,7 @@ int s2i_touch_world_targets(float x, float y, int radius, float vw, float vh,
         out[i].anchor_y = src->anchor_y;
         out[i].key = src->key;
         memcpy(out[i].name, src->name, sizeof(out[i].name));
-        out[i].name[sizeof(out[i].name) - 1] = '\\0';
+        out[i].name[sizeof(out[i].name) - 1] = '\0';
     }
     int count = (int)native->count;
     free(native);
