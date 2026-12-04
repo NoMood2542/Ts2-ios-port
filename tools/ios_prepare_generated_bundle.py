@@ -154,7 +154,7 @@ def main() -> int:
                 "source": source.relative_to(upstream).as_posix(),
                 "compiled_source": compiled.relative_to(upstream).as_posix(),
                 "target": "0xA0933FEA",
-                "mode": "function timing, caller capture, linked-list progress, indirect callback timing, direct cleanup helper timing",
+                "mode": "function timing, static caller/call-site attribution, linked-list progress, indirect callback timing, direct cleanup helper timing",
             })
         clean_text = non_code.sub(
             lambda match: "\n" * match.group(0).count("\n"), compiled_text
@@ -198,8 +198,8 @@ def main() -> int:
     if len(runtime_diagnostic_sources) != 1:
         raise SystemExit(f"expected exactly one runtime-instrumented Sims 2 source, got {len(runtime_diagnostic_sources)}")
     call_site_total = sum(len(row["guest_call_site_vas"]) for row in runtime_diagnostic_call_sites)
-    if call_site_total == 0:
-        raise SystemExit("no direct call sites to sub_A0933FEA were instrumented")
+    if call_site_total != 42:
+        raise SystemExit(f"expected 42 pinned direct call sites to sub_A0933FEA, instrumented {call_site_total}")
     print(f"IOS_GUEST_CLEANUP_RUNTIME_DIAGNOSTIC=PASS target=0xA0933FEA call_sites={call_site_total}")
 
     manifest_path = android_builder.OUT / "manifest.json"
