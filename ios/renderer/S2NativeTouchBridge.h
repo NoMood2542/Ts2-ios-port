@@ -31,6 +31,7 @@ int s2i_touch_pan(float from_x, float from_y, float to_x, float to_y);
 int s2i_touch_scroll(float x, float y, float view_width, float view_height,
                      int amount, unsigned context, uint64_t game_size, unsigned epoch);
 uint64_t s2i_touch_scroll_owner(void);
+uint64_t s2i_touch_swipe_feedback(void);
 void s2i_touch_stop_fling(void);
 int s2i_touch_fling(float x, float y, float view_width, float view_height,
                     int amount, unsigned context, uint64_t game_size,
