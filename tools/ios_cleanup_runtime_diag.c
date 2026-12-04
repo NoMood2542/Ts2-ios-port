@@ -105,8 +105,9 @@ static void s2_cleanup_publish_active(void)
             s2_cleanup_active_slot *slot =
                 &s2_cleanup_active_slots[(unsigned)s2_cleanup_active_slot_index];
             atomic_store_explicit(&slot->state, 0, memory_order_release);
-            s2_cleanup_active_slot_index = -1;
         }
+        /* Reset both a released slot and the per-thread "no slot" sentinel. */
+        s2_cleanup_active_slot_index = -1;
         return;
     }
     int index = s2_cleanup_claim_active_slot();
