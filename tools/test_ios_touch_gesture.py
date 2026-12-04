@@ -107,6 +107,87 @@ def check_bridge(bridge_source: str, header_source: str) -> None:
     print("PASS: native swipe-feedback receipt is declared and implemented for launcher and full-engine builds")
 
 
+def check_apk_touch_port(overlay: str, bridge: str, header: str) -> None:
+    """Guard the newly ported APK touch contracts, not just scroll/fling."""
+    overlay_required = {
+        "APK pie-dismiss hit flag": "S2TouchPieDismiss=16384u",
+        "APK pie-item hit flag": "S2TouchPieItem=32768u",
+        "APK HUD-background pan flag": "S2TouchPanBackground=8192u",
+        "APK held-button hit flag": "S2TouchHoldButton=65536u",
+        "APK drag-step coordinate offset": "unsigned dragStep=(unsigned)self.hitKind>>18;",
+        "CAS two-finger pan native path": "s2i_touch_pan_cas(",
+        "object twist gesture state": "self.uiPanActive=casUiPan;self.objectTwistActive=objectTwist;",
+        "object twist quarter-turn threshold": "fabs(self.objectTurnRemainder)>M_PI_4",
+        "object rotation direction native call": "s2i_touch_rotate_object(",
+        "APK long-press duration": "450*NSEC_PER_MSEC",
+        "APK text-field delayed focus": "startNativeTextEditAtPoint:",
+        "APK text read": "s2i_touch_text_read(",
+        "APK text replace": "s2i_touch_text_replace(",
+        "APK text status polling": "s2i_touch_text_status(",
+        "APK text cancellation": "s2i_touch_text_cancel()",
+        "APK click press cadence": "0.05*NSEC_PER_SEC",
+        "APK click release cadence": "0.09*NSEC_PER_SEC",
+        "APK target radius default": "value=16;",
+        "APK target radius bounds": "MAX(4,MIN(48,value))",
+        "APK vertical target radius slider": "CGAffineTransformMakeRotation(-M_PI_2)",
+        "APK target radius ring": "CGContextStrokeEllipseInRect(ctx,CGRectMake(center.x-radius",
+        "APK target radius persisted hint": 'forKey:@"world_target_radius_hint_shown"',
+        "APK UI swipe preference": 'forKey:@"ui_swipe_controls"',
+        "APK object-height preference": 'forKey:@"object_height_buttons"',
+        "APK game-tools preference": 'forKey:@"show_game_tools"',
+        "APK time hint persistence": 'forKey:@"time_swipe_hint_shown"',
+        "APK floor hint persistence": 'forKey:@"floor_swipe_hint_shown"',
+        "APK photo mode gate": "s2i_touch_photo()",
+        "APK photo capture key": "0x43u",
+        "APK photo exit key": "0x1Bu",
+        "APK nine-item radial order": '@[@"Hand",@"Eyedropper",@"Design",@"Sledgehammer",@"Day / Night",@"45°",@"Top-down",@"Undo",@"Redo"]',
+        "APK tool menu long-press": "toolLongPress.minimumPressDuration=.45;",
+        "APK tool menu periodic validation": "0.25*NSEC_PER_SEC",
+        "APK tool menu layout epoch validation": "s2i_touch_layout_epoch()==self.toolMenuEpoch",
+        "APK HUD pan drag promotion": "self.hitKind=(self.hitKind&~3)|2;",
+        "held world capture cancellation key": "if(self.heldWorldCapture){",
+    }
+    missing = [label for label, token in overlay_required.items() if token not in overlay]
+    if missing:
+        raise AssertionError("Missing APK touch/UI parity elements: " + ", ".join(missing))
+
+    bridge_required = {
+        "rewards native adapter": "int s2i_touch_rewards(void) { return s2_touch_rewards(); }",
+        "photo native adapter": "int s2i_touch_photo(void) { return s2_touch_photo(); }",
+        "floor-control native adapter": "int s2i_touch_floor_button_used(void) { return s2_touch_floor_button_used(); }",
+        "UI scale native adapter": "int s2i_touch_ui_scale(void) { return s2_ui_scale(); }",
+        "UI scale command adapter": "s2_touch_ui_command(S2_UI_SCALE, (uint32_t)percent)",
+        "CAS pan command adapter": "s2_touch_ui_command(S2_UI_CAS_PAN, value)",
+        "native tool-menu action adapter": "return s2_touch_tool_menu(action, context, game_size, epoch);",
+        "native text read adapter": "return s2_touch_text_read(gx, gy, value, length);",
+        "native text replace adapter": "return s2_touch_text_replace(value, length);",
+        "native text status adapter": "return s2_touch_text_status(serial);",
+        "native text cancel adapter": "s2_touch_cancel_text();",
+    }
+    missing = [label for label, token in bridge_required.items() if token not in bridge]
+    if missing:
+        raise AssertionError("Missing Android native touch adapters: " + ", ".join(missing))
+
+    header_required = (
+        "int s2i_touch_rewards(void);",
+        "int s2i_touch_photo(void);",
+        "int s2i_touch_floor_button_used(void);",
+        "int s2i_touch_set_ui_scale(int percent);",
+        "int s2i_touch_pan_cas(float normalized_dy);",
+        "int s2i_touch_tool_menu(int action, unsigned context, uint64_t game_size, unsigned epoch);",
+        "int s2i_touch_text_read(",
+        "uint64_t s2i_touch_text_replace(",
+        "uint64_t s2i_touch_text_status(unsigned serial);",
+        "void s2i_touch_text_cancel(void);",
+    )
+    missing = [token for token in header_required if token not in header]
+    if missing:
+        raise AssertionError("Missing APK native touch declarations: " + ", ".join(missing))
+    print("PASS: Android APK pie, drag, CAS, object-twist and pointer-capture semantics are represented")
+    print("PASS: Android APK settings, radius UI, photo controls, radial tools and text editor are bridged")
+    print("PASS: full-engine native APIs and launcher stubs expose matching iOS touch contracts")
+
+
 def check_launcher(source: str) -> None:
     required = {
         "launcher toggle title": 'swipeSettingLabel.text = @"UI swipe controls";',
@@ -137,6 +218,9 @@ def main() -> int:
         check_bridge(args.bridge.read_text(encoding="utf-8"),
                      args.bridge_header.read_text(encoding="utf-8"))
         check_launcher(args.launcher.read_text(encoding="utf-8"))
+        check_apk_touch_port(args.overlay.read_text(encoding="utf-8"),
+                             args.bridge.read_text(encoding="utf-8"),
+                             args.bridge_header.read_text(encoding="utf-8"))
     except (OSError, AssertionError) as exc:
         print(f"FAIL: {exc}", file=sys.stderr)
         return 1
