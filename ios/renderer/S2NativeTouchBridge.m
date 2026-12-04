@@ -22,6 +22,7 @@ int s2i_touch_pan(float a,float b,float c,float d) { (void)a;(void)b;(void)c;(vo
 int s2i_touch_scroll(float x,float y,float w,float h,int a,unsigned c,uint64_t s,unsigned e)
 { (void)x;(void)y;(void)w;(void)h;(void)a;(void)c;(void)s;(void)e;return 0; }
 uint64_t s2i_touch_scroll_owner(void) { return 0; }
+uint64_t s2i_touch_swipe_feedback(void) { return 0; }
 void s2i_touch_stop_fling(void) {}
 int s2i_touch_fling(float x,float y,float w,float h,int a,unsigned c,uint64_t s,unsigned e,uint64_t o)
 { (void)x;(void)y;(void)w;(void)h;(void)a;(void)c;(void)s;(void)e;(void)o;return 0; }
@@ -149,6 +150,7 @@ int s2i_touch_scroll(float x, float y, float vw, float vh, int amount,
     return s2_touch_scroll(gx, gy, amount, context, size, epoch);
 }
 uint64_t s2i_touch_scroll_owner(void) { return s2_touch_scroll_owner(); }
+uint64_t s2i_touch_swipe_feedback(void) { return s2_touch_swipe_feedback(); }
 void s2i_touch_stop_fling(void) { s2_touch_cancel_fling(); }
 int s2i_touch_fling(float x, float y, float vw, float vh, int amount,
                     unsigned context, uint64_t size, unsigned epoch, uint64_t owner)
