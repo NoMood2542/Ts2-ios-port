@@ -135,11 +135,25 @@ static NSURL *S2ApplicationSupportDirectory(void)
     self.launchButton.enabled = NO;
     [self.launchButton addTarget:self action:@selector(startGame) forControlEvents:UIControlEventTouchUpInside];
 
+    UILabel *swipeSettingLabel = [[UILabel alloc] init];
+    swipeSettingLabel.text = @"UI swipe controls";
+    swipeSettingLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
+    swipeSettingLabel.textColor = UIColor.whiteColor;
+    UISwitch *swipeSettingSwitch = [[UISwitch alloc] init];
+    id savedSwipeSetting = [NSUserDefaults.standardUserDefaults objectForKey:@"ui_swipe_controls"];
+    swipeSettingSwitch.on = savedSwipeSetting ? [savedSwipeSetting boolValue] : YES;
+    swipeSettingSwitch.accessibilityLabel = @"Enable UI swipe controls";
+    [swipeSettingSwitch addTarget:self action:@selector(uiSwipeControlsChanged:) forControlEvents:UIControlEventValueChanged];
+    UIStackView *swipeSettingRow = [[UIStackView alloc] initWithArrangedSubviews:@[swipeSettingLabel, swipeSettingSwitch]];
+    swipeSettingRow.axis = UILayoutConstraintAxisHorizontal;
+    swipeSettingRow.alignment = UIStackViewAlignmentCenter;
+    swipeSettingRow.distribution = UIStackViewDistributionEqualSpacing;
+
     self.importSpinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
     self.importSpinner.color = UIColor.whiteColor;
     self.importSpinner.hidesWhenStopped = YES;
 
-    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[title, self.statusLabel, self.importSpinner, self.importButton, self.launchButton]];
+    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[title, self.statusLabel, self.importSpinner, self.importButton, self.launchButton, swipeSettingRow]];
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     stack.axis = UILayoutConstraintAxisVertical;
     stack.spacing = 14.0;
@@ -184,6 +198,13 @@ static NSURL *S2ApplicationSupportDirectory(void)
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(gameExited:) name:S2GameExitedNotification object:nil];
 
     [self loadPreviouslyImportedGame];
+}
+
+- (void)uiSwipeControlsChanged:(UISwitch *)sender
+{
+    [NSUserDefaults.standardUserDefaults setBool:sender.isOn forKey:@"ui_swipe_controls"];
+    UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification,
+        sender.isOn ? @"UI swipe controls enabled." : @"UI swipe controls disabled.");
 }
 
 - (void)dealloc
