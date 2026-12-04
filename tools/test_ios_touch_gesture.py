@@ -15,6 +15,8 @@ def check(source: str) -> None:
         "scrollable UI gesture gate": "(self.hitKind&9)==9",
         "Android scroll step sizes": "(self.hitKind&32)?256.0:120.0",
         "bounded accumulated scroll": "MAX(-8.0*step,MIN(8.0*step,self.accumulatedScroll))",
+        "LotInfo uses native catalog scroll": "if(self.hitKind&32)accepted=s2i_touch_scroll(",
+        "other scrollable widgets use mouse-wheel events": "s2i_touch_mouse_wheel(steps>0?120:-120)",
         "scroll command owner": "self.originSize,(unsigned)self.originEpoch,self.scrollOwner",
     }
     missing = [label for label, token in required.items() if token not in source]
@@ -31,6 +33,9 @@ def check(source: str) -> None:
         raise AssertionError("touchesMoved must only call native UI hit-test after the catalog-origin gate")
     if "else if((self.hitKind&9)==9)" not in move_body:
         raise AssertionError("scrollable UI drag path does not accept Android's hitKind&9 scrollable targets")
+    if "if(self.hitKind&32)accepted=s2i_touch_scroll(" not in move_body or \\
+       "s2i_touch_mouse_wheel(steps>0?120:-120)" not in move_body:
+        raise AssertionError("direct scroll must preserve Android's native LotInfo vs mouse-wheel split")
 
     end_body = source[ended:source.index("- (void)touchesCancelled:", ended)]
     for token in ("BOOL hadHeldPress=self.heldPress;", "if(self.moved&&!self.multi&&!hadHeldPress",
