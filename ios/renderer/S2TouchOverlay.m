@@ -102,7 +102,7 @@ static const unsigned S2TouchSwipeTimeState=1024u;
 @property (nonatomic,strong) UIButton *textSaveButton;
 @property (nonatomic,assign) unsigned toolMenuContext,toolMenuEpoch,textCommandSerial;
 @property (nonatomic,assign) uint64_t toolMenuSize;
-@property (nonatomic,strong) dispatch_block_t textPollTask;
+@property (nonatomic,strong) dispatch_block_t textPollTask,toolMenuPollTask;
 @property (nonatomic,assign) BOOL textCommandPending,textHintShown,floorHintShown,timeHintShown;
 @property (nonatomic,assign) unsigned lastWorldContext;
 @end
@@ -188,6 +188,9 @@ static const unsigned S2TouchSwipeTimeState=1024u;
 - (void)buildAPKControls {
     self.settingsButton=[self controlButton:@"⚙" accessibility:@"Interface settings" action:@selector(showTouchSettings)];
     self.toolsButton=[self controlButton:@"…" accessibility:@"Game tools" action:@selector(showToolMenu)];
+    UILongPressGestureRecognizer *toolLongPress=[[UILongPressGestureRecognizer alloc]initWithTarget:self action:@selector(toolButtonLongPressed:)];
+    toolLongPress.minimumPressDuration=.45;toolLongPress.cancelsTouchesInView=NO;
+    [self.toolsButton addGestureRecognizer:toolLongPress];
     self.photoShootButton=[self controlButton:@"PHOTO" accessibility:@"Take photo" action:@selector(takePhoto)];
     self.photoCancelButton=[self controlButton:@"×" accessibility:@"Exit photo mode" action:@selector(exitPhotoMode)];
     self.photoShootButton.titleLabel.font=[UIFont systemFontOfSize:13 weight:UIFontWeightBold];
@@ -317,41 +320,65 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     s2i_touch_key(0x1Bu,1);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.09*NSEC_PER_SEC)),dispatch_get_main_queue(),^{s2i_touch_key(0x1Bu,0);});
 }
+- (BOOL)toolMenuStillValid {
+    return self.toolMenuPanel&&[self prefBool:@"show_game_tools" fallback:NO]&&
+        (self.toolMenuContext==S2TouchBuy||self.toolMenuContext==S2TouchBuild)&&
+        s2i_touch_context()==self.toolMenuContext&&s2i_touch_game_size()==self.toolMenuSize&&
+        s2i_touch_layout_epoch()==self.toolMenuEpoch;
+}
+- (void)toolButtonLongPressed:(UILongPressGestureRecognizer *)recognizer {
+    if(recognizer.state==UIGestureRecognizerStateBegan)[self showToolMenu];
+}
+- (void)scheduleToolMenuValidation {
+    if(!self.toolMenuPanel)return;
+    if(self.toolMenuPollTask){dispatch_block_cancel(self.toolMenuPollTask);self.toolMenuPollTask=nil;}
+    __weak typeof(self) weakSelf=self;
+    self.toolMenuPollTask=dispatch_block_create(0,^{
+        __strong typeof(weakSelf) self=weakSelf;
+        if(!self||!self.toolMenuPanel)return;
+        self.toolMenuPollTask=nil;
+        if(![self toolMenuStillValid]){[self closeToolMenu];return;}
+        [self scheduleToolMenuValidation];
+    });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.25*NSEC_PER_SEC)),dispatch_get_main_queue(),self.toolMenuPollTask);
+}
 - (void)showToolMenu {
     unsigned context=s2i_touch_context();uint64_t size=s2i_touch_game_size();unsigned epoch=s2i_touch_layout_epoch();
     if(self.toolMenuPanel||![self prefBool:@"show_game_tools" fallback:NO]||
-       (context!=S2TouchBuy&&context!=S2TouchBuild)||!size||self.cheatPanel||self.settingsPanel)return;
+       (context!=S2TouchBuy&&context!=S2TouchBuild)||!size||self.cheatPanel||self.settingsPanel||self.textEditPanel)return;
     self.toolMenuContext=context;self.toolMenuSize=size;self.toolMenuEpoch=epoch;
+    [self cancelGestureState];
     UIView *shade=[[UIView alloc]initWithFrame:self.bounds];shade.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
-    shade.backgroundColor=[UIColor colorWithWhite:0 alpha:.78];shade.accessibilityViewIsModal=YES;
+    shade.backgroundColor=[UIColor colorWithRed:7.0/255.0 green:23.0/255.0 blue:46.0/255.0 alpha:.60];shade.accessibilityViewIsModal=YES;
     UIButton *backdrop=[UIButton buttonWithType:UIButtonTypeCustom];
     backdrop.frame=shade.bounds;backdrop.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
     [backdrop addTarget:self action:@selector(closeToolMenu) forControlEvents:UIControlEventTouchUpInside];
     [shade addSubview:backdrop];
     self.toolMenuPanel=shade;[self addSubview:shade];
     NSArray<NSString *> *titles=@[@"Hand",@"Eyedropper",@"Design",@"Sledgehammer",@"Day / Night",@"45°",@"Top-down",@"Undo",@"Redo"];
-    CGFloat radius=MIN(self.bounds.size.height*.30,180.0),cx=CGRectGetMidX(self.bounds),cy=CGRectGetMidY(self.bounds);
+    CGFloat radius=MIN(self.bounds.size.height*.36,180.0),cx=CGRectGetMidX(self.bounds),cy=CGRectGetMidY(self.bounds);
     for(NSUInteger i=0;i<titles.count;i++){
         UIButton *button=[self controlButton:titles[i] accessibility:titles[i] action:@selector(chooseToolMenuAction:)];
-        button.tag=(NSInteger)i;button.titleLabel.font=[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
-        button.frame=CGRectMake(cx-54,cy-30,108,60);
+        button.tag=(NSInteger)i;button.titleLabel.font=[UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+        button.frame=CGRectMake(cx-50,cy-36,100,72);
         button.center=CGPointMake(cx+sin((double)i*2.0*M_PI/(double)titles.count)*radius,
                                   cy-cos((double)i*2.0*M_PI/(double)titles.count)*radius);
         [shade addSubview:button];
     }
     UIButton *close=[self controlButton:@"×" accessibility:@"Close game tools" action:@selector(closeToolMenu)];
     close.frame=CGRectMake(cx-28,cy-28,56,56);[shade addSubview:close];
-    [self endCameraContact];[self stopFling];[self refreshAPKControls];
+    [self endCameraContact];[self stopFling];[self refreshAPKControls];[self scheduleToolMenuValidation];
 }
 - (void)chooseToolMenuAction:(UIButton *)sender {
-    int action=(int)sender.tag;unsigned context=self.toolMenuContext,epoch=self.toolMenuEpoch;
+    int action=(int)sender.tag;BOOL valid=[self toolMenuStillValid];
+    unsigned context=self.toolMenuContext,epoch=self.toolMenuEpoch;
     uint64_t size=self.toolMenuSize;[self closeToolMenu];
-    if(action<0||action>=9||s2i_touch_context()!=context||s2i_touch_game_size()!=size||
-       s2i_touch_layout_epoch()!=epoch)return;
+    if(action<0||action>=9||!valid)return;
     if(!s2i_touch_tool_menu(action,context,size,epoch))[self showAPKHint:@"The selected tool is no longer available." duration:2.5];
 }
 - (void)closeToolMenu {
     if(!self.toolMenuPanel)return;
+    if(self.toolMenuPollTask){dispatch_block_cancel(self.toolMenuPollTask);self.toolMenuPollTask=nil;}
     [self.toolMenuPanel removeFromSuperview];self.toolMenuPanel=nil;[self refreshAPKControls];
 }
 - (void)showTouchSettings {
