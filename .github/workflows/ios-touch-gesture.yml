@@ -8,6 +8,7 @@ on:
       - "ios/renderer/S2TouchOverlay.m"
       - "ios/renderer/S2NativeTouchBridge.h"
       - "tools/test_ios_touch_gesture.py"
+      - "tools/codemagic_full_engine_build.sh"
       - ".github/workflows/ios-touch-gesture.yml"
   workflow_dispatch:
 
@@ -22,3 +23,5 @@ jobs:
         uses: actions/checkout@v4
       - name: Verify Android-equivalent touch scroll lifecycle
         run: python tools/test_ios_touch_gesture.py
+      - name: Validate full-engine build script syntax
+        run: bash -n tools/codemagic_full_engine_build.sh
