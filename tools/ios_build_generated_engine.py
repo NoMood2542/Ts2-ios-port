@@ -153,7 +153,7 @@ def main() -> int:
         "xcrun", "--sdk", "iphoneos", "clang",
         "-target", "arm64-apple-ios16.0", "-isysroot", sdk,
         "-ffixed-x18", "-DVOID_IOS_APP=1", "-DVOID_GUEST_SEGMENTED=0",
-        "-DRECOMP_GENERATED_CODE=1", "-DRECOMP_LOCAL_REGS=1", "-DRECOMP_TRACE=1",
+        "-DRECOMP_GENERATED_CODE=1", "-DRECOMP_LOCAL_REGS=1",
         "-std=gnu11", opt_level, "-w", "-fPIC", "-fvisibility=hidden",
         "-fno-strict-aliasing", "-fwrapv", "-ffp-contract=off",
         "-fno-math-errno", "-ffunction-sections", "-fdata-sections",
@@ -289,8 +289,7 @@ def main() -> int:
     required = {
         "_void_game_main", "_s2r_ios_renderer_init",
         "_recomp_dispatch_count", "_recomp_dispatch_table",
-        "_g_enter_trace", "_g_enter_idx",
-        "_s2_cleanup_diag_enter", "_s2_cleanup_diag_progress",
+        "_s2_cleanup_diag_set_caller", "_s2_cleanup_diag_enter", "_s2_cleanup_diag_progress",
         "_s2_cleanup_diag_callback_begin", "_s2_cleanup_diag_callback_end",
         "_s2_cleanup_diag_helper_begin", "_s2_cleanup_diag_helper_end",
         "_s2_cleanup_diag_exit",
