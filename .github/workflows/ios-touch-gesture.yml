@@ -1,0 +1,24 @@
+name: iOS Touch Gesture Parity
+
+on:
+  push:
+    branches:
+      - work/ios-audit-closure
+    paths:
+      - "ios/renderer/S2TouchOverlay.m"
+      - "ios/renderer/S2NativeTouchBridge.h"
+      - "tools/test_ios_touch_gesture.py"
+      - ".github/workflows/ios-touch-gesture.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  touch-gesture:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout iOS port
+        uses: actions/checkout@v4
+      - name: Verify Android-equivalent touch scroll lifecycle
+        run: python tools/test_ios_touch_gesture.py
