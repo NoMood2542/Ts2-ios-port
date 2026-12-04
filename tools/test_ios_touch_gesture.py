@@ -12,6 +12,8 @@ def check(source: str) -> None:
         "native fling submission": "s2i_touch_fling(",
         "native fling cancellation": "if(cancel)s2i_touch_stop_fling();",
         "fling owner validation": "if(!self.scrollOwner||![self originStillValid]",
+        "Android-equivalent maximum fling speed": "copysign(MIN(fabs(speed),4000.0),speed)",
+        "bounded rejected-command fling remainder": "MAX(-8.0*step,MIN(8.0*step,self.flingRemainder))",
         "scrollable UI gesture gate": "(self.hitKind&9)==9",
         "Android scroll step sizes": "(self.hitKind&32)?256.0:120.0",
         "bounded accumulated scroll": "MAX(-8.0*step,MIN(8.0*step,self.accumulatedScroll))",
