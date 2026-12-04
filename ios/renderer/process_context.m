@@ -107,7 +107,10 @@ int void_ios_process_context_begin(void)
     process_drain_stale_errors();
     if (!process_context_setup()) {
         NSLog(@"[Sims2][pv] private EAGL setup failed; restoring previous context");
-        [EAGLContext setCurrentContext:previous];
+        if (![EAGLContext setCurrentContext:previous]) {
+            NSLog(@"[Sims2][pv] failed to restore prior context after setup failure; clearing current context");
+            [EAGLContext setCurrentContext:nil];
+        }
         if (g_process_previous_context) {
             CFRelease(g_process_previous_context);
             g_process_previous_context = NULL;
@@ -141,8 +144,10 @@ void void_ios_process_context_end(void)
 
     EAGLContext *previous = g_process_previous_context
         ? (__bridge EAGLContext *)g_process_previous_context : nil;
-    if (![EAGLContext setCurrentContext:previous])
-        NSLog(@"[Sims2][pv] failed to restore previous EAGL context");
+    if (![EAGLContext setCurrentContext:previous]) {
+        NSLog(@"[Sims2][pv] failed to restore previous EAGL context; clearing current context");
+        [EAGLContext setCurrentContext:nil];
+    }
     if (g_process_previous_context) {
         CFRelease(g_process_previous_context);
         g_process_previous_context = NULL;
