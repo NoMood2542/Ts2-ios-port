@@ -146,7 +146,7 @@ def main() -> int:
                 "source": source.relative_to(upstream).as_posix(),
                 "compiled_source": compiled.relative_to(upstream).as_posix(),
                 "target": "0xA0933FEA",
-                "mode": "function timing, caller capture, linked-list progress, indirect callback timing",
+                "mode": "function timing, caller capture, linked-list progress, indirect callback timing, direct cleanup helper timing",
             })
         clean_text = non_code.sub(
             lambda match: "\n" * match.group(0).count("\n"), compiled_text
