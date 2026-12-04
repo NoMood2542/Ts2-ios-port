@@ -570,14 +570,22 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
     if(!self.primary||![touches containsObject:self.primary])return;
     [self recordVelocityForTouch:self.primary event:event];
     CGPoint p=[self.primary locationInView:self];CGFloat dx=p.x-self.lastPoint.x,dy=p.y-self.lastPoint.y;
-    if(hypot(p.x-self.downPoint.x,p.y-self.downPoint.y)>8.0){self.moved=YES;[self cancelLongPress];}
+    BOOL wasMoved=self.moved;
+    if(hypot(p.x-self.downPoint.x,p.y-self.downPoint.y)>8.0){
+        self.moved=YES;[self cancelLongPress];
+        if(!wasMoved)self.flingHorizontal=fabs(p.x-self.downPoint.x)>fabs(p.y-self.downPoint.y);
+    }
     if(!self.moved){self.lastPoint=p;return;}
-    int nextKind=0;float nx=0,ny=0;
-    BOOL nextPicked=s2i_touch_ui_pick((float)(p.x/self.bounds.size.width),(float)(p.y/self.bounds.size.height),
-        (float)(48.0/MAX(self.bounds.size.width,1.0)),(float)self.bounds.size.width,(float)self.bounds.size.height,
-        &nextKind,&nx,&ny);
-    if((self.hitKind&65)==65&&[self buildBuyContext:self.originContext]&&
-       (self.catalogDrag||p.y<self.downPoint.y-8.0||(nextPicked&&(nextKind&3)==2))) {
+    BOOL catalogOrigin=(self.hitKind&65)==65&&[self buildBuyContext:self.originContext];
+    int nextKind=0;float nx=0,ny=0;BOOL nextPicked=NO;
+    if(catalogOrigin&&(self.catalogDrag||p.y>=self.downPoint.y-8.0))
+        nextPicked=s2i_touch_ui_pick((float)(p.x/self.bounds.size.width),(float)(p.y/self.bounds.size.height),
+            (float)(48.0/MAX(self.bounds.size.width,1.0)),(float)self.bounds.size.width,(float)self.bounds.size.height,
+            &nextKind,&nx,&ny);
+    if(catalogOrigin&&(self.catalogDrag||p.y<self.downPoint.y-8.0||(nextPicked&&(nextKind&3)==2))) {
+        if(!nextPicked)nextPicked=s2i_touch_ui_pick((float)(p.x/self.bounds.size.width),(float)(p.y/self.bounds.size.height),
+            (float)(48.0/MAX(self.bounds.size.width,1.0)),(float)self.bounds.size.width,(float)self.bounds.size.height,
+            &nextKind,&nx,&ny);
         if(!self.catalogDrag){[self startCatalogClickAt:self.downPoint];self.catalogDrag=YES;}
         uint64_t currentTool=s2i_touch_tool_token();
         if(nextPicked&&(nextKind&3)==2&&[self buildBuyContext:s2i_touch_context()]&&currentTool==2){
@@ -595,11 +603,13 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
     else if(self.singleCameraContinuation||((self.hitKind&3)==2&&[self isNavigationContext:self.originContext tool:self.originTool])){
         s2i_touch_pan((float)(self.lastPoint.x/self.bounds.size.width),(float)(self.lastPoint.y/self.bounds.size.height),
           (float)(p.x/self.bounds.size.width),(float)(p.y/self.bounds.size.height));
-    }else if((self.hitKind&3)==1&&(self.hitKind&(S2TouchLotInfo|64))){
-        self.accumulatedScroll+=fabs(dx)>fabs(dy)?dx:dy;NSInteger steps=(NSInteger)(self.accumulatedScroll/36.0);
+    }else if((self.hitKind&9)==9){
+        self.accumulatedScroll+=(self.flingHorizontal?dx:dy)*4.0;
+        CGFloat step=(self.hitKind&32)?256.0:120.0;
+        NSInteger steps=(NSInteger)(self.accumulatedScroll/step);steps=MAX(-8,MIN(8,steps));
         if(steps&&s2i_touch_scroll((float)(self.pickedPoint.x/self.bounds.size.width),(float)(self.pickedPoint.y/self.bounds.size.height),
           (float)self.bounds.size.width,(float)self.bounds.size.height,(int)steps,self.originContext,self.originSize,(unsigned)self.originEpoch))
-          self.accumulatedScroll-=steps*36.0;
+          self.accumulatedScroll-=steps*step;
     }else{
         s2i_touch_mouse_move((float)(p.x/self.bounds.size.width),(float)(p.y/self.bounds.size.height),
           (float)self.bounds.size.width,(float)self.bounds.size.height);
@@ -688,12 +698,12 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
             self.longPressed=YES;
         }
         BOOL worldTargetTap=[self finishTap];[self endCameraContact];
-        if(self.heldPress&&self.heldButton&&!self.moved)
+        BOOL hadHeldPress=self.heldPress;
+        if(hadHeldPress&&self.heldButton&&!self.moved)
             s2i_touch_mouse_warp((float)(self.downPoint.x/self.bounds.size.width),(float)(self.downPoint.y/self.bounds.size.height),(float)self.bounds.size.width,(float)self.bounds.size.height);
         if(!worldTargetTap)s2i_touch_mouse_button(0,0);self.heldPress=self.heldButton=NO;
-        self.flingHorizontal=fabs(self.lastPoint.x-self.downPoint.x)>fabs(self.lastPoint.y-self.downPoint.y);
         BOOL startedFling=NO;
-        if(self.moved&&!self.multi&&!self.heldButton&&(self.hitKind&9)==9&&(self.hitKind&(4|64))==0)
+        if(self.moved&&!self.multi&&!hadHeldPress&&(self.hitKind&9)==9&&(self.hitKind&(4|64))==0)
             startedFling=[self startFling];
         self.primary=nil;if(!self.targetMenu&&!startedFling)self.validOrigin=NO;self.multi=self.pairGestureActive=self.singleCameraContinuation=NO;self.catalogDrag=self.catalogPressStarted=NO;[self refreshObjectControls];[self scheduleObjectControlRefresh:4];
     }
