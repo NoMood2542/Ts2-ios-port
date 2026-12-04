@@ -98,7 +98,7 @@ static void void_readcache_changed(const char *path) {
     (void)path;
     ++cache_changed;
 }
-#define VLOG(...) ((void)0)
+#define VLOG(...) do { (void)from; (void)to; } while (0)
 
 static uint32_t copy_normal_file(const char *a, const char *b) {
     uint32_t r = 0;
