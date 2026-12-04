@@ -41,7 +41,8 @@ require("void_ios_process_objects(&vao, &tf, &buffer, &fbo)" in body,
 require("glBindFramebuffer(GL_FRAMEBUFFER, fbo);" in body,
         "FBO is not explicitly rebound immediately before transform feedback")
 require("pv_fbo_status" in body and "pv_begin_error" in body and
-        "pv_draw_error" in body and "pv_end_error" in body and\n        "pv_map_error" in body and "transform-feedback unmap failed" in body,
+        "pv_draw_error" in body and "pv_end_error" in body and
+        "pv_map_error" in body and "transform-feedback unmap failed" in body,
         "FBO/transform-feedback stage diagnostics are incomplete")
 for token in ("glGenVertexArrays", "glGenTransformFeedbacks", "glGenBuffers",
               "glDeleteBuffers(1, &buffer)", "glDeleteTransformFeedbacks(1, &tf)",
