@@ -290,6 +290,10 @@ def main() -> int:
         "_void_game_main", "_s2r_ios_renderer_init",
         "_recomp_dispatch_count", "_recomp_dispatch_table",
         "_g_enter_trace", "_g_enter_idx",
+        "_s2_cleanup_diag_enter", "_s2_cleanup_diag_progress",
+        "_s2_cleanup_diag_callback_begin", "_s2_cleanup_diag_callback_end",
+        "_s2_cleanup_diag_helper_begin", "_s2_cleanup_diag_helper_end",
+        "_s2_cleanup_diag_exit",
     }
     missing_required = sorted(required - defined)
     if unresolved_generated or missing_required:
