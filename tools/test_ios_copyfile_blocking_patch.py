@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regression tests for the iOS normal-file CopyFile lock-release patch."""
+"""Regression tests for iOS CopyFile guest-lock release."""
 from __future__ import annotations
 
 import argparse
@@ -8,7 +8,13 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from ios_copyfile_blocking import (\n    NORMAL_CACHE_FLUSH_BLOCK, NORMAL_CACHE_FLUSH_OLD, NORMAL_COPY_BLOCK,\n    NORMAL_COPY_OLD, patch_copyfile_source,\n)
+from ios_copyfile_blocking import (
+    NORMAL_CACHE_FLUSH_BLOCK,
+    NORMAL_CACHE_FLUSH_OLD,
+    NORMAL_COPY_BLOCK,
+    NORMAL_COPY_OLD,
+    patch_copyfile_source,
+)
 
 
 HARNESS = r"""
@@ -26,6 +32,7 @@ HARNESS = r"""
 static int guest_owned = 1;
 static int in_copy_io;
 static int blocking_begins, blocking_ends;
+static int cache_flush_calls;
 static int neighborhood_inflight;
 static int neighborhood_saved = 1;
 static int cache_created, cache_changed;
@@ -72,7 +79,12 @@ static int checked_close(int fd) {
 #define write checked_write
 #define close checked_close
 
-static void void_readcache_flush_path(const char *path) {\n    assert(!guest_owned && in_copy_io);\n    (void)path;\n    ++cache_flush_calls;\n}\nstatic int neighborhood_path(const char *path) {
+static void void_readcache_flush_path(const char *path) {
+    assert(!guest_owned && in_copy_io);
+    (void)path;
+    ++cache_flush_calls;
+}
+static int neighborhood_path(const char *path) {
     return strstr(path, "Neighborhood") != NULL;
 }
 static int path_below(const char *path, const char *root) {
@@ -103,7 +115,7 @@ static void void_readcache_changed(const char *path) {
 static uint32_t copy_normal_file(const char *a, const char *b) {
     uint32_t r = 0;
     const char *from = a, *to = b;
-""" + NORMAL_COPY_BLOCK + r"""
+""" + NORMAL_CACHE_FLUSH_BLOCK + NORMAL_COPY_BLOCK + r"""
 done:
     assert(guest_owned && !in_copy_io);
     return r;
@@ -123,7 +135,8 @@ int main(void) {
     assert(!fclose(file));
 
     assert(copy_normal_file(input, output) == 1);
-    assert(guest_owned && blocking_begins == 2 && blocking_ends == 2 && cache_flush_calls == 2);
+    assert(guest_owned && blocking_begins == 2 && blocking_ends == 2);
+    assert(cache_flush_calls == 2);
     assert(neighborhood_inflight == 0 && neighborhood_saved == 0);
     assert(cache_created == 1 && cache_changed == 1);
 
@@ -137,7 +150,8 @@ int main(void) {
     last_error = 0;
     int created_before = cache_created, changed_before = cache_changed;
     assert(copy_normal_file(missing, output) == 0);
-    assert(guest_owned && blocking_begins == 4 && blocking_ends == 4 && cache_flush_calls == 4);
+    assert(guest_owned && blocking_begins == 4 && blocking_ends == 4);
+    assert(cache_flush_calls == 4);
     assert(neighborhood_inflight == 0);
     assert(last_error == ENOENT);
     assert(cache_created == created_before && cache_changed == changed_before);
@@ -145,21 +159,27 @@ int main(void) {
     assert(!unlink(input));
     assert(!unlink(output));
     assert(!rmdir(root));
-    puts("PASS: normal CopyFile host I/O runs outside guest lock; lock reacquired before cache/error updates");
+    puts("PASS: CopyFile cache flush and normal host I/O run outside guest lock; guest state updates after reacquire");
     return 0;
 }
 """
 
 
 def check_transform() -> None:
-    fixture = "static void fixture(void) {\n" + NORMAL_COPY_OLD + "done:;\n}\n"
+    fixture = (
+        "static void fixture(void) {\n"
+        + NORMAL_CACHE_FLUSH_OLD
+        + NORMAL_COPY_OLD
+        + "done:;\n}\n"
+    )
     patched, changed = patch_copyfile_source(fixture)
     assert changed, "fixture was not patched"
+    assert NORMAL_CACHE_FLUSH_OLD not in patched
     assert NORMAL_COPY_OLD not in patched, "old lock-holding copy block remains"
-    assert patched.count("void_blocking_begin();") == 1
-    assert patched.count("void_blocking_end();") == 1
-    assert patched.index("void_blocking_begin();") < patched.index("in = open(a, O_RDONLY);")
-    assert patched.index("void_blocking_end();") < patched.index("dircache_created(b, 0);")
+    assert patched.count("void_blocking_begin();") == 2
+    assert patched.count("void_blocking_end();") == 2
+    assert patched.index("void_readcache_flush_path(a);") < patched.index("in = open(a, O_RDONLY);")
+    assert patched.rindex("void_blocking_end();") < patched.index("dircache_created(b, 0);")
     assert "if (saving) ++neighborhood_inflight;" in patched
     again, changed_again = patch_copyfile_source(patched)
     assert not changed_again and again == patched, "patch is not idempotent"
@@ -168,10 +188,11 @@ def check_transform() -> None:
 def check_pinned_upstream(path: Path) -> None:
     source = path.read_text(encoding="utf-8")
     patched, changed = patch_copyfile_source(source)
-    assert changed, "pinned upstream source did not receive the normal CopyFile patch"
+    assert changed, "pinned upstream source did not receive the CopyFile patch"
     assert patched.count("void_blocking_begin();") == source.count("void_blocking_begin();") + 2
-    assert "normal host-file I/O" in patched and "Read-cache writeback touches host files" in patched
-    print(f"PASS: pinned upstream files.c patch anchor ({path})")
+    assert "normal host-file I/O" in patched
+    assert "Read-cache writeback touches host files" in patched
+    print(f"PASS: pinned upstream files.c patch anchors ({path})")
 
 
 def check_c_harness() -> None:
