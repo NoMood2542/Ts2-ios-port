@@ -4,15 +4,10 @@
 #include <stdio.h>
 #include <string.h>
 
-#define RECOMP_TRACE 1
-#define RECOMP_ENTER_SIZE 1024
-
 static uint64_t fake_now_ns;
 static char captured_log[8192];
 static size_t captured_log_used;
 
-uint32_t g_enter_trace[RECOMP_ENTER_SIZE];
-uint32_t g_enter_idx;
 uint32_t g_cur_func;
 
 uint64_t void_stat_now(void)
@@ -57,8 +52,6 @@ static void require_contains(const char *needle)
 int main(void)
 {
     fake_now_ns = 1000000000ull;
-    g_enter_idx = 2;
-    g_enter_trace[0] = 0xA095B50Cu;
     g_cur_func = 0xA0933FEAu;
 
     s2_cleanup_diag_set_caller(0xA095B50Cu, 0xA05EB15Cu);
@@ -93,8 +86,6 @@ int main(void)
     require_contains("0xA0824624=1/");
 
     reset_log();
-    g_enter_idx = 3;
-    g_enter_trace[1] = 0xA062A427u;
     s2_cleanup_diag_set_caller(0xA062A427u, 0xA062A4D3u);
     s2_cleanup_diag_enter(0x87654321u);
     s2_cleanup_diag_progress(512u);
