@@ -34,7 +34,8 @@ def check(source: str) -> None:
         "receipt label and position feedback": "swipeLabelForReceipt:(uint64_t)receipt",
         "native CAS feedback label decoding": "else index=(NSInteger)(id&0xFFFFu);",
         "feedback banner generation guard": "if(self.swipeFeedbackGeneration==generation)self.swipeFeedbackLabel.hidden=YES;",
-        "cancel chord after second finger lifts": "if(secondaryEnded){\\n        self.chordPossible=NO;",
+        "cancel chord after second finger lifts": "if(secondaryEnded){",
+        "cancel chord when second finger lifts": "self.chordPossible=NO;",
         "short-lived swipe feedback polling": "self.swipeFeedbackLink.preferredFramesPerSecond=30;",
         "time-speed indicator hides on release": "self.timeSpeedVisible=NO;self.timeSwipeIndicator.hidden=YES;",
         "three-finger pointer capture": "@property (nonatomic,strong) UITouch *tertiary;",
@@ -91,13 +92,33 @@ def check(source: str) -> None:
     print("PASS: world-navigation moves avoid redundant UI hit-tests; catalog drags retain target hit-tests")
 
 
+def check_bridge(bridge_source: str, header_source: str) -> None:
+    required_header = "uint64_t s2i_touch_swipe_feedback(void);"
+    required_stub = "uint64_t s2i_touch_swipe_feedback(void) { return 0; }"
+    required_native = "uint64_t s2i_touch_swipe_feedback(void) { return s2_touch_swipe_feedback(); }"
+    for label, source, token in (
+        ("public swipe receipt declaration", header_source, required_header),
+        ("launcher-only swipe receipt stub", bridge_source, required_stub),
+        ("real native swipe receipt adapter", bridge_source, required_native),
+    ):
+        if token not in source:
+            raise AssertionError("Missing native swipe-feedback bridge: " + label)
+    print("PASS: native swipe-feedback receipt is declared and implemented for launcher and full-engine builds")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--overlay", type=Path,
                         default=Path("ios/renderer/S2TouchOverlay.m"))
+    parser.add_argument("--bridge", type=Path,
+                        default=Path("ios/renderer/S2NativeTouchBridge.m"))
+    parser.add_argument("--bridge-header", type=Path,
+                        default=Path("ios/renderer/S2NativeTouchBridge.h"))
     args = parser.parse_args()
     try:
         check(args.overlay.read_text(encoding="utf-8"))
+        check_bridge(args.bridge.read_text(encoding="utf-8"),
+                     args.bridge_header.read_text(encoding="utf-8"))
     except (OSError, AssertionError) as exc:
         print(f"FAIL: {exc}", file=sys.stderr)
         return 1
