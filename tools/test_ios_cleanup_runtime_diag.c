@@ -61,6 +61,7 @@ int main(void)
     g_enter_trace[0] = 0xA095B50Cu;
     g_cur_func = 0xA0933FEAu;
 
+    s2_cleanup_diag_set_caller(0xA095B50Cu, 0xA05EB15Cu);
     s2_cleanup_diag_enter(0x12345678u);
     s2_cleanup_diag_progress(256u);
 
@@ -86,6 +87,7 @@ int main(void)
     require_contains("helpers=2");
     require_contains("exits(ref-retained/self-guard/full-cleanup)=0/0/1");
     require_contains("0xA095B50C=1/");
+    require_contains("0xA05EB15C=1/");
     require_contains("0xA0102030=1/");
     require_contains("0xA01B2CB6=1/");
     require_contains("0xA0824624=1/");
@@ -93,6 +95,7 @@ int main(void)
     reset_log();
     g_enter_idx = 3;
     g_enter_trace[1] = 0xA062A427u;
+    s2_cleanup_diag_set_caller(0xA062A427u, 0xA062A4D3u);
     s2_cleanup_diag_enter(0x87654321u);
     s2_cleanup_diag_progress(512u);
     s2_cleanup_diag_callback_begin(0xA0ABCDEFu);
@@ -104,6 +107,7 @@ int main(void)
     require_contains("[s2-cleanup] ACTIVE 300ms");
     require_contains("object=0x87654321");
     require_contains("caller=0xA062A427");
+    require_contains("call_site=0xA062A4D3");
     require_contains("loops>=512");
     require_contains("callback=0xA0ABCDEF");
     require_contains("callback_ms=300.0");
