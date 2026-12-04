@@ -369,7 +369,7 @@ if not diag_source_path.is_file():
     raise SystemExit("iostat.c: focused cleanup diagnostic C source is missing")
 diag_source = diag_source_path.read_text(encoding="utf-8")
 for symbol in (
-    "s2_cleanup_diag_enter", "s2_cleanup_diag_progress",
+    "s2_cleanup_diag_set_caller", "s2_cleanup_diag_enter", "s2_cleanup_diag_progress",
     "s2_cleanup_diag_callback_begin", "s2_cleanup_diag_callback_end",
     "s2_cleanup_diag_helper_begin", "s2_cleanup_diag_helper_end",
     "s2_cleanup_diag_exit", "s2_cleanup_diag_report",
