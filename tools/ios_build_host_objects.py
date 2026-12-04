@@ -89,6 +89,7 @@ def main():
                 text=True, capture_output=True)
             symbols = {line.split()[-1] for line in nm.stdout.splitlines() if line.split()}
             required_diag = {
+                "cleanup_diag_set_caller": "_s2_cleanup_diag_set_caller",
                 "cleanup_diag_enter": "_s2_cleanup_diag_enter",
                 "cleanup_diag_progress": "_s2_cleanup_diag_progress",
                 "cleanup_diag_callback_begin": "_s2_cleanup_diag_callback_begin",
