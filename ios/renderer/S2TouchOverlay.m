@@ -69,6 +69,8 @@ static const unsigned S2TouchSwipeTimeState=1024u;
 @property (nonatomic,assign) BOOL moved,multi,cameraActive,validOrigin,pairGestureActive,singleCameraContinuation,heldButton;
 @property (nonatomic,assign) BOOL uiPanActive,objectTwistActive,sliderCapture,heldWorldCapture;
 @property (nonatomic,assign) CGFloat pairScrollRemainder,objectTurnRemainder;
+@property (nonatomic,assign) BOOL uiPanActive,objectTwistActive,sliderCapture,heldWorldCapture;
+@property (nonatomic,assign) CGFloat pairScrollRemainder,objectTurnRemainder;
 @property (nonatomic,strong) S2WorldTargetMenu *targetMenu;
 @property (nonatomic,strong) dispatch_block_t longPressTask;
 @property (nonatomic,assign) BOOL longPressed,heldPress;
@@ -1003,7 +1005,9 @@ static const unsigned S2TouchSwipeTimeState=1024u;
         UITouch *t=touches.anyObject;if(!t)return;self.primary=t;
         CGPoint p=[t locationInView:self];self.downPoint=self.lastPoint=p;
         self.chordStartTimestamp=t.timestamp;self.chordPossible=YES;self.floorSwipeActive=self.floorSwipeDone=NO;
-        self.moved=self.multi=self.longPressed=self.heldPress=NO;self.accumulatedScroll=0;[self cancelLongPress];
+        self.moved=self.multi=self.longPressed=self.heldPress=NO;self.accumulatedScroll=0;
+        self.uiPanActive=self.objectTwistActive=self.sliderCapture=self.heldWorldCapture=NO;
+        self.pairScrollRemainder=self.objectTurnRemainder=0;[self cancelLongPress];
         self.originContext=s2i_touch_context();self.originTool=s2i_touch_tool_token();
         self.originSize=s2i_touch_game_size();self.originEpoch=s2i_touch_layout_epoch();
         self.validOrigin=self.originSize!=0;
@@ -1021,7 +1025,8 @@ static const unsigned S2TouchSwipeTimeState=1024u;
         self.scrollOwner=s2i_touch_scroll_owner();
         self.catalogDrag=NO;self.catalogPressStarted=NO;
         if((kind&3)==2&&[self buildBuyContext:self.originContext]&&self.originTool==2)[self updatePreviewAtPoint:self.pickedPoint];
-        if((kind&3)==2&&[self isNavigationContext:self.originContext tool:self.originTool]){
+        if((kind&3)==2&&[self isNavigationContext:self.originContext tool:self.originTool]&&
+           !(self.originContext&(S2TouchBlockers|S2TouchCAS|S2TouchTextFocus))){
             self.cameraActive=YES;s2i_touch_camera_contact(1);
         }else{
             s2i_touch_mouse_warp((float)(self.pickedPoint.x/self.bounds.size.width),(float)(self.pickedPoint.y/self.bounds.size.height),
@@ -1045,11 +1050,17 @@ static const unsigned S2TouchSwipeTimeState=1024u;
           (!(self.originContext&S2TouchTextFocus)||(self.originContext&S2TouchCAS));
         BOOL cameraAllowed=contextAllowsCamera&&([self isNavigationContext:self.originContext tool:self.originTool]||
           (((self.originContext&(S2TouchBuy|S2TouchBuild))!=0)&&self.originTool>=2));
+        BOOL casUiPan=(self.originContext&S2TouchCAS)!=0&&
+            (self.hitKind&3)==1&&secondPicked&&(secondKind&3)==1;
+        BOOL objectTwist=self.previewActive&&(self.hitKind&3)==2&&self.originTool==2&&
+            (self.moved||self.longPressed)&&[self previewStillValid];
         BOOL mixed=(self.originContext&(S2TouchCAS|S2TouchTextFocus))==0&&
           (((self.hitKind&3)==1&&secondWorld)||(firstWorld&&secondPicked&&(secondKind&3)==1));
-        self.pairGestureActive=cameraAllowed&&((firstWorld&&secondWorld)||mixed);
+        self.uiPanActive=casUiPan;self.objectTwistActive=objectTwist;
+        self.pairGestureActive=!casUiPan&&!objectTwist&&cameraAllowed&&((firstWorld&&secondWorld)||mixed);
         CGFloat dx=b.x-a.x,dy=b.y-a.y;self.pairCenter=CGPointMake((a.x+b.x)*.5,(a.y+b.y)*.5);
         self.pairDistance=MAX(hypot(dx,dy),1.0);self.pairAngle=atan2(dy,dx);
+        self.pairScrollRemainder=self.objectTurnRemainder=0;
         if(self.pairGestureActive&&!self.cameraActive){self.cameraActive=YES;s2i_touch_camera_contact(1);}
     }else if(!self.tertiary){
         UITouch *third=touches.anyObject;
@@ -1084,20 +1095,39 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     }
     [self updateChordEligibility];
     if(self.secondary){
-        if(!self.pairGestureActive)return;
         CGPoint a=[self.primary locationInView:self],b=[self.secondary locationInView:self];
         CGFloat dx=b.x-a.x,dy=b.y-a.y,dist=MAX(hypot(dx,dy),1.0),angle=atan2(dy,dx);
         CGFloat turn=angle-self.pairAngle;if(turn>M_PI)turn-=2*M_PI;if(turn< -M_PI)turn+=2*M_PI;
-        CGFloat zoom=log(dist/self.pairDistance);CGPoint center=CGPointMake((a.x+b.x)*.5,(a.y+b.y)*.5);
-        CGFloat pitch=0;
-        if(!(self.originContext&(S2TouchCAS|S2TouchTextFocus))){
-            CGFloat vy=(center.y-self.pairCenter.y)/MAX(self.bounds.size.height,1.0)*M_PI;
-            CGFloat vx=(center.x-self.pairCenter.x)/MAX(self.bounds.size.width,1.0)*M_PI;
-            if(fabs(vy)>fabs(vx))pitch=MAX(-M_PI_2,MIN(M_PI_2,vy));
-            s2i_touch_camera(0,0,(float)turn,(float)MAX(-1.0,MIN(1.0,zoom)),(float)pitch);
-        }else if((self.originContext&S2TouchCAS)&&fabs(zoom)>.08){
-            s2i_touch_mouse_wheel(zoom>0?120:-120);
-        }
+        CGFloat zoom=self.pairDistance>0?(CGFloat)log(dist/self.pairDistance):0;
+        CGPoint center=CGPointMake((a.x+b.x)*.5,(a.y+b.y)*.5);
+        if(self.objectTwistActive){
+            self.objectTurnRemainder+=turn;
+            if(fabs(self.objectTurnRemainder)>M_PI_4&&[self previewStillValid]&&self.pendingCommandSerial==0){
+                [self changeObjectRotationDirection:self.objectTurnRemainder>0?1:-1];
+                self.objectTurnRemainder=0;
+            }
+        }else if(self.uiPanActive){
+            CGFloat normalized=(center.y-self.pairCenter.y)/MAX(self.bounds.size.height,1.0);
+            if(fabs(normalized)>0.0001)s2i_touch_pan_cas((float)MAX(-1.0,MIN(1.0,normalized)));
+        }else if(self.pairGestureActive){
+            if((self.originContext&S2TouchCAS)!=0){
+                CGFloat step=(CGFloat)log(1.15);
+                self.pairScrollRemainder+=zoom*3.0;
+                self.pairScrollRemainder=MAX(-8.0*step,MIN(8.0*step,self.pairScrollRemainder));
+                while(fabs(self.pairScrollRemainder)>=step){
+                    s2i_touch_mouse_wheel(self.pairScrollRemainder>0?120:-120);
+                    self.pairScrollRemainder+=self.pairScrollRemainder>0?-step:step;
+                }
+            }else if((self.originContext&(S2TouchCAS|S2TouchTextFocus))==0){
+                CGFloat pitch=0.0;
+                CGFloat spread=(dist*sin(angle)-self.pairDistance*sin(self.pairAngle))*.5;
+                CGFloat vertical=center.y-self.pairCenter.y;
+                CGFloat vx=center.x-self.pairCenter.x;
+                if((vertical-spread)*(vertical+spread)>0&&fabs(vertical)>fabs(vx))
+                    pitch=MAX(-M_PI_2,MIN(M_PI_2,vertical/MAX(self.bounds.size.height,1.0)*M_PI));
+                s2i_touch_camera(0,0,(float)turn,(float)MAX(-1.0,MIN(1.0,zoom)),(float)pitch);
+            }
+        }else return;
         self.pairCenter=center;self.pairDistance=dist;self.pairAngle=angle;return;
     }
     if(!self.primary||![touches containsObject:self.primary])return;
