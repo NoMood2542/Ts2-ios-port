@@ -40,6 +40,19 @@ int s2i_touch_ui_pick(float x, float y, float diameter,
                       float view_width, float view_height,
                       int *kind, float *picked_x, float *picked_y);
 /* Build/Buy object lifecycle. All coordinates are normalized to the Metal view. */
+/* Exact APK GameActivity native state and UI commands. */
+int s2i_touch_rewards(void);
+int s2i_touch_photo(void);
+int s2i_touch_floor_button_used(void);
+int s2i_touch_ui_scale(void);
+int s2i_touch_set_ui_scale(int percent);
+int s2i_touch_pan_cas(float normalized_dy);
+int s2i_touch_tool_menu(int action, unsigned context, uint64_t game_size, unsigned epoch);
+int s2i_touch_text_read(float x, float y, float view_width, float view_height,
+                        uint8_t value[513], unsigned *length);
+uint64_t s2i_touch_text_replace(const uint8_t *value, unsigned length);
+uint64_t s2i_touch_text_status(unsigned serial);
+void s2i_touch_text_cancel(void);
 int s2i_touch_object_preview(uint64_t tool);
 int s2i_touch_object_cost(void);
 int s2i_touch_fill_kind(void);
