@@ -26,7 +26,22 @@ def check(source: str) -> None:
         "Android widget swipe flags": "self.widgetSwipe=(kind&(S2TouchSwipeHorizontal|S2TouchSwipeVertical))!=0;",
         "horizontal and vertical swipe step sizes": "CGFloat step=self.swipeHorizontal?64.0:40.0;",
         "swipe maps through native scroll": "s2i_touch_scroll((float)(self.downPoint.x/self.bounds.size.width),",
-        "chooser one-page rule": "self.chooserPaged=(self.originContext&S2TouchChooser)!=0;",
+        "chooser one-page rule": "self.chooserPaged=self.originContext==S2TouchChooser;",
+        "time-speed state from native hit flags": "self.timeSpeed=(NSInteger)((kind>>11)&3u);",
+        "time-speed indicator visibility": "self.timeSpeedVisible=self.swipeHorizontal&&(self.hitKind&S2TouchSwipeTimeState)!=0;",
+        "time-speed levels update on accepted swipe": "self.timeSpeed=MAX(0,MIN(3,self.timeSpeed+(NSInteger)steps));",
+        "native swipe receipt polling": "uint64_t receipt=s2i_touch_swipe_feedback();",
+        "receipt label and position feedback": "swipeLabelForReceipt:(uint64_t)receipt",
+        "short-lived swipe feedback polling": "self.swipeFeedbackLink.preferredFramesPerSecond=30;",
+        "time-speed indicator hides on release": "self.timeSpeedVisible=NO;self.timeSwipeIndicator.hidden=YES;",
+        "three-finger pointer capture": "@property (nonatomic,strong) UITouch *tertiary;",
+        "three-finger chord time window": "third.timestamp-self.chordStartTimestamp>.25",
+        "three-finger world-only hit tests": "s2i_touch_hit_kind(x,y,(float)self.bounds.size.width,(float)self.bounds.size.height)&3)!=2",
+        "three-finger floor-swipe activation": "self.floorSwipeActive=YES;self.floorSwipeDone=NO;",
+        "Android floor-swipe travel threshold": "fabs(dy)<48.0||fabs(dx)>fabs(dy)*.5",
+        "floor direction selects page key": "direction<0?0x21u:0x22u",
+        "floor swipe emits one key only": "self.floorSwipeDone=YES;",
+        "floor swipe consumes pointer release": "if(self.floorSwipeActive&&([touches containsObject:self.primary]",
         "widget swipe does not start fling": "!self.widgetSwipe&&(self.hitKind&9)==9",
         "bounded widget swipe remainder": "MAX(-8.0*step,MIN(8.0*step,self.swipeRemainder))",
         "multi-touch cancels widget swipe": "self.widgetSwipe=NO;self.swipeRemainder=0;self.secondary=t;self.multi=YES;",
@@ -55,6 +70,10 @@ def check(source: str) -> None:
     held_branch = move_body.index("if(self.heldPress){", swipe_branch)
     if swipe_branch > held_branch:
         raise AssertionError("context-aware widget swipes must be handled before generic mouse/camera movement")
+    if "if(self.floorSwipeActive){" not in move_body or "if(self.secondary){" not in move_body:
+        raise AssertionError("three-finger floor swipe must run before pair/camera processing")
+    if move_body.index("if(self.floorSwipeActive){") > move_body.index("if(self.secondary){"):
+        raise AssertionError("floor swipe handling must preempt normal two-finger camera processing")
 
     end_body = source[ended:source.index("- (void)touchesCancelled:", ended)]
     for token in ("BOOL hadHeldPress=self.heldPress;", "if(self.moved&&!self.multi&&!hadHeldPress",
