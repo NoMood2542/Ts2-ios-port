@@ -59,6 +59,7 @@ static const unsigned S2TouchSwipeTimeState=1024u;
 @property (nonatomic,assign) NSInteger timeSpeed;
 @property (nonatomic,strong) CADisplayLink *flingLink,*swipeFeedbackLink;
 @property (nonatomic,assign) uint64_t seenSwipeFeedback;
+@property (nonatomic,assign) unsigned swipeFeedbackGeneration;
 @property (nonatomic,assign) CFTimeInterval swipeFeedbackStarted;
 @property (nonatomic,strong) S2TimeSwipeIndicator *timeSwipeIndicator;
 @property (nonatomic,strong) UILabel *swipeFeedbackLabel;
@@ -182,7 +183,7 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     }else if(family==2)index=(NSInteger)(id>>28)-4;
     else if(family==3)index=(NSInteger)id-0xB1;
     else if(family==4)index=(NSInteger)position-1;
-    else index=(NSInteger)position-1;
+    else index=(NSInteger)(id&0xFFFFu);
     if(family>=families.count||index<0||index>=families[family].count||position==0||position>count)return nil;
     return [NSString stringWithFormat:@"%@ · %u/%u",families[family][index],position,count];
 }
@@ -198,9 +199,10 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     if(receipt&&receipt!=self.seenSwipeFeedback){
         self.seenSwipeFeedback=receipt;NSString *label=[self swipeLabelForReceipt:receipt];
         if(label.length){
-            self.swipeFeedbackLabel.text=label;self.swipeFeedbackLabel.hidden=NO;NSString *shown=label;
+            self.swipeFeedbackLabel.text=label;self.swipeFeedbackLabel.hidden=NO;
+            unsigned generation=++self.swipeFeedbackGeneration;
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(1.4*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
-                if([self.swipeFeedbackLabel.text isEqualToString:shown])self.swipeFeedbackLabel.hidden=YES;
+                if(self.swipeFeedbackGeneration==generation)self.swipeFeedbackLabel.hidden=YES;
             });
             UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification,label);
         }
@@ -892,10 +894,12 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     BOOL primaryEnded=self.primary&&[touches containsObject:self.primary];
     BOOL secondaryEnded=self.secondary&&[touches containsObject:self.secondary];
     if(primaryEnded&&secondaryEnded){
+        self.chordPossible=NO;
         [self cancelLongPress];if(self.catalogDrag&&[self buildBuyContext:s2i_touch_context()]&&s2i_touch_tool_token()==2){self.originContext=s2i_touch_context();self.originTool=s2i_touch_tool_token();self.originSize=s2i_touch_game_size();self.originEpoch=s2i_touch_layout_epoch();self.validOrigin=self.originSize!=0;[self updatePreviewAtPoint:[self.primary locationInView:self]];}BOOL worldTargetTap=[self finishTap];[self endCameraContact];if(self.heldPress&&self.heldButton&&!self.moved)s2i_touch_mouse_warp((float)(self.downPoint.x/self.bounds.size.width),(float)(self.downPoint.y/self.bounds.size.height),(float)self.bounds.size.width,(float)self.bounds.size.height);if(!worldTargetTap)s2i_touch_mouse_button(0,0);self.heldPress=self.heldButton=NO;
         self.primary=nil;self.secondary=nil;self.validOrigin=NO;self.multi=self.pairGestureActive=self.singleCameraContinuation=NO;self.widgetSwipe=NO;return;
     }
     if(primaryEnded&&self.secondary&&!secondaryEnded){
+        self.chordPossible=NO;
         self.singleCameraContinuation=self.pairGestureActive;self.pairGestureActive=NO;
         self.primary=self.secondary;self.secondary=nil;
         self.downPoint=self.lastPoint=[self.primary locationInView:self];
@@ -903,6 +907,7 @@ static const unsigned S2TouchSwipeTimeState=1024u;
         return;
     }
     if(secondaryEnded){
+        self.chordPossible=NO;
         self.singleCameraContinuation=self.pairGestureActive;self.pairGestureActive=NO;
         self.secondary=nil;
         if(self.primary){self.lastPoint=[self.primary locationInView:self];return;}
@@ -928,7 +933,7 @@ static const unsigned S2TouchSwipeTimeState=1024u;
         BOOL startedFling=NO;
         if(self.moved&&!self.multi&&!hadHeldPress&&!self.widgetSwipe&&(self.hitKind&9)==9&&(self.hitKind&(4|64))==0)
             startedFling=[self startFling];
-        self.primary=nil;if(!self.targetMenu&&!startedFling)self.validOrigin=NO;self.multi=self.pairGestureActive=self.singleCameraContinuation=NO;self.widgetSwipe=NO;self.timeSpeedVisible=NO;self.timeSwipeIndicator.hidden=YES;self.catalogDrag=self.catalogPressStarted=NO;[self refreshObjectControls];[self scheduleObjectControlRefresh:4];
+        self.primary=nil;if(!self.targetMenu&&!startedFling)self.validOrigin=NO;self.multi=self.pairGestureActive=self.singleCameraContinuation=NO;self.widgetSwipe=NO;self.chordPossible=NO;self.timeSpeedVisible=NO;self.timeSwipeIndicator.hidden=YES;self.catalogDrag=self.catalogPressStarted=NO;[self refreshObjectControls];[self scheduleObjectControlRefresh:4];
     }
 }
 - (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {(void)touches;(void)event;[self cancelActiveTouches];}
