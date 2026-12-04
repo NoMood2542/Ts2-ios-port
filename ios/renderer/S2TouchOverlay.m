@@ -447,8 +447,9 @@ static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHold
     CGFloat step=(self.hitKind&32)?256.0:120.0;
     NSInteger amount=(NSInteger)(self.flingRemainder/step);amount=MAX(-2,MIN(2,amount));
     if(amount&&s2i_touch_fling((float)(self.pickedPoint.x/self.bounds.size.width),
-       (float)(self.pickedPoint.y/self.bounds.size.height),(int)amount,self.originContext,
-       self.originSize,(unsigned)self.originEpoch,self.scrollOwner))self.flingRemainder-=amount*step;
+       (float)(self.pickedPoint.y/self.bounds.size.height),(float)self.bounds.size.width,
+       (float)self.bounds.size.height,(int)amount,self.originContext,self.originSize,
+       (unsigned)self.originEpoch,self.scrollOwner))self.flingRemainder-=amount*step;
     velocity*=exp(-5.0*dt);
     self.flingVelocity=self.flingHorizontal?CGPointMake(velocity,0):CGPointMake(0,velocity);
     if(fabs(velocity)<50.0){[self stopFling];self.validOrigin=NO;}
