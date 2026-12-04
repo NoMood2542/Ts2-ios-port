@@ -8,7 +8,8 @@ static const unsigned S2TouchOptions=2u, S2TouchCAS=4u, S2TouchChooser=8u, S2Tou
  S2TouchLotInfo=32u, S2TouchTown=64u, S2TouchLive=128u, S2TouchBuy=256u, S2TouchBuild=512u, S2TouchTextFocus=1024u;
 static const unsigned S2TouchSwipeHorizontal=256u, S2TouchSwipeVertical=512u;
 static const unsigned S2TouchBlockers=1u|S2TouchOptions|8u|S2TouchLoading|S2TouchLotInfo;
-static const unsigned S2TouchMoreButton=128u, S2TouchPieItem=32768u, S2TouchHoldButton=65536u;
+static const unsigned S2TouchMoreButton=128u, S2TouchPieDismiss=16384u, S2TouchPieItem=32768u, S2TouchHoldButton=65536u;
+static const unsigned S2TouchPanBackground=8192u;
 static const unsigned S2TouchSwipeTimeState=1024u;
 
 @interface S2TimeSwipeIndicator : UIView
@@ -1027,6 +1028,7 @@ static const unsigned S2TouchSwipeTimeState=1024u;
           (float)d,(float)self.bounds.size.width,(float)self.bounds.size.height,&kind,&px,&py);
         self.hitKind=ok?kind:0;self.pickedPoint=CGPointMake(px*self.bounds.size.width,py*self.bounds.size.height);
         if(!ok||kind==0||![self originStillValid]){self.validOrigin=NO;return;}
+        if((kind&S2TouchPieDismiss)!=0)return;
         self.widgetSwipe=[self uiSwipeControlsEnabled]&&(kind&(S2TouchSwipeHorizontal|S2TouchSwipeVertical))!=0;
         self.swipeHorizontal=(kind&S2TouchSwipeHorizontal)!=0;
         self.timeSpeed=(NSInteger)((kind>>11)&3u);self.timeSpeedVisible=NO;
@@ -1035,10 +1037,12 @@ static const unsigned S2TouchSwipeTimeState=1024u;
         self.scrollOwner=s2i_touch_scroll_owner();
         self.catalogDrag=NO;self.catalogPressStarted=NO;
         if((kind&3)==2&&[self buildBuyContext:self.originContext]&&self.originTool==2)[self updatePreviewAtPoint:self.pickedPoint];
+        BOOL panBackground=(kind&S2TouchPanBackground)!=0&&
+            [self isNavigationContext:self.originContext tool:self.originTool]&&!(self.originContext&S2TouchCAS);
         if((kind&3)==2&&[self isNavigationContext:self.originContext tool:self.originTool]&&
            !(self.originContext&(S2TouchBlockers|S2TouchCAS|S2TouchTextFocus))){
             self.cameraActive=YES;s2i_touch_camera_contact(1);
-        }else{
+        }else if(!panBackground){
             s2i_touch_mouse_warp((float)(self.pickedPoint.x/self.bounds.size.width),(float)(self.pickedPoint.y/self.bounds.size.height),
               (float)self.bounds.size.width,(float)self.bounds.size.height);
         }
@@ -1161,6 +1165,11 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     if(hypot(p.x-self.downPoint.x,p.y-self.downPoint.y)>8.0){
         self.moved=YES;[self cancelLongPress];
         if(!wasMoved)self.flingHorizontal=fabs(p.x-self.downPoint.x)>fabs(p.y-self.downPoint.y);
+        if(!wasMoved&&(self.hitKind&S2TouchPanBackground)!=0&&
+           [self isNavigationContext:self.originContext tool:self.originTool]&&!(self.originContext&S2TouchCAS)){
+            self.hitKind=(self.hitKind&~3)|2;
+            self.cameraActive=YES;s2i_touch_camera_contact(1);
+        }
         if(!wasMoved&&!self.widgetSwipe&&(self.hitKind&3)==1&&(self.hitKind&4)!=0){
             CGPoint start=self.downPoint;
             unsigned dragStep=(unsigned)self.hitKind>>18;
