@@ -5,6 +5,36 @@ copying. The ordinary file path did not, and it also flushed the read cache
 to disk while still owning the guest machine.
 """
 
+COPY_WRAPPER_OLD = """static uint32_t copy_file_uncounted(const char *from, const char *to, int fail_if_exists);
+static uint32_t copy_file(const char *from, const char *to, int fail_if_exists)
+{
+    files_flush_all();
+    VSTAT_BEGIN(start);
+    uint32_t r = copy_file_uncounted(from, to, fail_if_exists);
+    VSTAT_END(start, VS_COPY, 0);
+    return r;
+}"""
+
+COPY_WRAPPER_DIAG = """static uint32_t copy_file_uncounted(const char *from, const char *to, int fail_if_exists);
+static uint32_t copy_file(const char *from, const char *to, int fail_if_exists)
+{
+    VSTAT_BEGIN(start);
+    uint64_t flush_started = void_stat_now();
+    files_flush_all();
+    uint64_t flush_ns = void_stat_now() - flush_started;
+    uint64_t body_started = void_stat_now();
+    uint32_t r = copy_file_uncounted(from, to, fail_if_exists);
+    uint64_t body_ns = void_stat_now() - body_started;
+    VSTAT_END(start, VS_COPY, 0);
+    /* Slow CopyFile calls need to identify whether the pre-copy dirty-handle
+     * flush or the subsequent CopyFile path dominates. This is observational
+     * only; file_t state and file offsets remain protected by the machine. */
+    if (flush_ns >= 5000000ull || body_ns >= 20000000ull)
+        void_log("[copyfile-diag] stage=wrapper flush_all=%.2fms copy_body=%.2fms result=%u",
+            (double)flush_ns / 1e6, (double)body_ns / 1e6, r);
+    return r;
+}"""
+
 NORMAL_CACHE_FLUSH_OLD = """    void_readcache_flush_path(a);
     void_readcache_flush_path(b);
 """
@@ -95,21 +125,26 @@ def patch_copyfile_source(source: str) -> tuple[str, bool]:
     """Patch exactly one pinned normal-copy path; reject partial application."""
     cache_marker = "/* Read-cache writeback touches host files"
     copy_marker = "/* iOS: release the guest machine for normal host-file I/O"
+    diag_marker = "[copyfile-diag] stage=wrapper"
     has_cache_patch = cache_marker in source
     has_copy_patch = copy_marker in source
-    if has_cache_patch and has_copy_patch:
+    has_diag_patch = diag_marker in source
+    if has_cache_patch and has_copy_patch and has_diag_patch:
         return source, False
-    if has_cache_patch or has_copy_patch:
-        raise ValueError("files.c: partial CopyFile lock-release patch detected")
+    if has_cache_patch or has_copy_patch or has_diag_patch:
+        raise ValueError("files.c: partial CopyFile patch detected")
 
     cache_count = source.count(NORMAL_CACHE_FLUSH_OLD)
     copy_count = source.count(NORMAL_COPY_OLD)
-    if cache_count != 1 or copy_count != 1:
+    wrapper_count = source.count(COPY_WRAPPER_OLD)
+    if cache_count != 1 or copy_count != 1 or wrapper_count != 1:
         raise ValueError(
-            "files.c: expected one pinned normal CopyFile cache-flush block "
-            f"and one file-copy block; found cache={cache_count}, copy={copy_count}"
+            "files.c: expected one pinned normal CopyFile cache-flush block, "
+            f"one file-copy block, and one wrapper; found cache={cache_count}, "
+            f"copy={copy_count}, wrapper={wrapper_count}"
         )
 
     source = source.replace(NORMAL_CACHE_FLUSH_OLD, NORMAL_CACHE_FLUSH_BLOCK, 1)
     source = source.replace(NORMAL_COPY_OLD, NORMAL_COPY_BLOCK, 1)
+    source = source.replace(COPY_WRAPPER_OLD, COPY_WRAPPER_DIAG, 1)
     return source, True
