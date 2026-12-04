@@ -28,6 +28,18 @@ int s2i_touch_fling(float x,float y,float w,float h,int a,unsigned c,uint64_t s,
 { (void)x;(void)y;(void)w;(void)h;(void)a;(void)c;(void)s;(void)e;(void)o;return 0; }
 int s2i_touch_ui_pick(float x,float y,float d,float w,float h,int *k,float *px,float *py)
 { (void)x;(void)y;(void)d;(void)w;(void)h;(void)k;(void)px;(void)py;return 0; }
+int s2i_touch_rewards(void) { return 0; }
+int s2i_touch_photo(void) { return 0; }
+int s2i_touch_floor_button_used(void) { return 0; }
+int s2i_touch_ui_scale(void) { return 100; }
+int s2i_touch_set_ui_scale(int p) { (void)p;return 0; }
+int s2i_touch_pan_cas(float d) { (void)d;return 0; }
+int s2i_touch_tool_menu(int a,unsigned c,uint64_t s,unsigned e) { (void)a;(void)c;(void)s;(void)e;return 0; }
+int s2i_touch_text_read(float x,float y,float w,float h,uint8_t v[513],unsigned *n)
+{ (void)x;(void)y;(void)w;(void)h;(void)v;if(n)*n=0;return 0; }
+uint64_t s2i_touch_text_replace(const uint8_t *v,unsigned n) { (void)v;(void)n;return 0; }
+uint64_t s2i_touch_text_status(unsigned s) { (void)s;return 0; }
+void s2i_touch_text_cancel(void) {}
 int s2i_touch_object_preview(uint64_t t) { (void)t;return 0; }
 int s2i_touch_object_cost(void) { return -1; }
 int s2i_touch_fill_kind(void) { return 0; }
@@ -201,6 +213,44 @@ int s2i_touch_world_confirm(int x, int y, uint64_t key)
     if (w <= 0 || h <= 0 || x < 0 || x >= w || y < 0 || y >= h) return 0;
     return s2_touch_world_confirm(x, y, key);
 }
+
+int s2i_touch_rewards(void) { return s2_touch_rewards(); }
+int s2i_touch_photo(void) { return s2_touch_photo(); }
+int s2i_touch_floor_button_used(void) { return s2_touch_floor_button_used(); }
+int s2i_touch_ui_scale(void) { return s2_ui_scale(); }
+int s2i_touch_set_ui_scale(int percent)
+{
+    if (percent < 100 || percent > 300) return 0;
+    return s2_touch_ui_command(S2_UI_SCALE, (uint32_t)percent);
+}
+int s2i_touch_pan_cas(float normalized_dy)
+{
+    uint32_t value;
+    if (!isfinite(normalized_dy) || normalized_dy < -1.0f || normalized_dy > 1.0f) return 0;
+    memcpy(&value, &normalized_dy, sizeof(value));
+    return s2_touch_ui_command(S2_UI_CAS_PAN, value);
+}
+int s2i_touch_tool_menu(int action, unsigned context, uint64_t game_size, unsigned epoch)
+{
+    if (action < 0 || action >= 9 || epoch > UINT32_MAX ||
+        context != s2_touch_context() || game_size != s2i_touch_game_size() ||
+        epoch != s2_touch_layout_epoch()) return 0;
+    return s2_touch_tool_menu(action, context, game_size, epoch);
+}
+int s2i_touch_text_read(float x, float y, float vw, float vh, uint8_t value[513], unsigned *length)
+{
+    int gx, gy;
+    if (!value || !length || !s2i_point(x, y, vw, vh, &gx, &gy)) return 0;
+    *length = 0;
+    return s2_touch_text_read(gx, gy, value, length);
+}
+uint64_t s2i_touch_text_replace(const uint8_t *value, unsigned length)
+{
+    if ((!value && length) || length > 512) return (uint64_t)S2_SLIDER_REJECTED;
+    return s2_touch_text_replace(value, length);
+}
+uint64_t s2i_touch_text_status(unsigned serial) { return s2_touch_text_status(serial); }
+void s2i_touch_text_cancel(void) { s2_touch_cancel_text(); }
 
 int s2i_touch_object_preview(uint64_t tool)
 {
