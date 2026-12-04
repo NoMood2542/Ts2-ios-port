@@ -1,0 +1,32 @@
+name: iOS Touch Objective-C Syntax
+
+on:
+  push:
+    branches:
+      - work/ios-audit-closure
+    paths:
+      - "ios/renderer/S2TouchOverlay.m"
+      - "ios/renderer/S2TouchOverlay.h"
+      - "ios/renderer/S2NativeTouchBridge.h"
+      - "ios/renderer/S2WorldTargetMenu.h"
+      - ".github/workflows/ios-touch-objc-syntax.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  objc-syntax:
+    runs-on: macos-15
+    steps:
+      - name: Checkout iOS port
+        uses: actions/checkout@v4
+      - name: Compile gameplay touch overlay against iOS 16 SDK
+        run: |
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          xcrun --sdk iphoneos clang \
+            -fsyntax-only -fobjc-arc -fmodules \
+            -target arm64-apple-ios16.0 \
+            -isysroot "$SDK" \
+            -I ios/renderer \
+            ios/renderer/S2TouchOverlay.m
