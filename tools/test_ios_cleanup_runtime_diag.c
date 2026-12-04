@@ -109,6 +109,18 @@ int main(void)
     s2_cleanup_diag_callback_end(0xA0ABCDEFu);
     s2_cleanup_diag_exit(2u, 512u);
 
-    puts("PASS: cleanup diagnostic aggregate, caller, callback/helper timing, and active-stall report");
+    /* Two callback VAs were retained above; 127 new VAs exceed the 128-slot table by one. */
+    reset_log();
+    for (uint32_t i = 0; i < 127u; ++i) {
+        uint32_t target = 0xB0000000u + i;
+        s2_cleanup_diag_callback_begin(target);
+        fake_now_ns += 1000ull;
+        s2_cleanup_diag_callback_end(target);
+    }
+    s2_cleanup_diag_report();
+    require_contains("key-overflow=1");
+    require_contains("callbacks=127");
+
+    puts("PASS: cleanup diagnostic aggregates, active snapshot, and attribution overflow reporting");
     return 0;
 }
