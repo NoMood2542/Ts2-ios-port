@@ -38,7 +38,7 @@ require(start >= 0 and end > start, "could not isolate upstream run_process_gl")
 body = shader[start:end]
 require("void_ios_process_objects(&vao, &tf, &buffer, &fbo)" in body,
         "ProcessVertices does not use persistent iOS GL objects and FBO")
-require("glBindFramebuffer(GL_FRAMEBUFFER, fbo);" in body,
+require("NSLog(" not in body,\n        "Objective-C logging leaked into generated C source")\nrequire("glBindFramebuffer(GL_FRAMEBUFFER, fbo);" in body,
         "FBO is not explicitly rebound immediately before transform feedback")
 require("pv_fbo_status" in body and "pv_begin_error" in body and
         "pv_draw_error" in body and "pv_end_error" in body and
