@@ -1,0 +1,39 @@
+name: iOS CopyFile Lock Release Regression
+
+on:
+  push:
+    branches:
+      - work/ios-audit-closure
+    paths:
+      - "tools/ios_copyfile_blocking.py"
+      - "tools/test_ios_copyfile_blocking_patch.py"
+      - "tools/ios_patch_upstream.py"
+      - ".github/workflows/ios-copyfile-blocking.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  copyfile-blocking:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout iOS port
+        uses: actions/checkout@v4
+      - name: Install Clang
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang
+      - name: Fetch exact upstream revision
+        run: |
+          git init /tmp/pc_decomp_ts2
+          git -C /tmp/pc_decomp_ts2 remote add origin https://github.com/phys-winner/pc_decomp_ts2.git
+          git -C /tmp/pc_decomp_ts2 fetch --depth 1 origin 3bebe11e1067af564a3e43e3b943a6a8ed82413b
+          git -C /tmp/pc_decomp_ts2 checkout --detach FETCH_HEAD
+          test "$(git -C /tmp/pc_decomp_ts2 rev-parse HEAD)" = "3bebe11e1067af564a3e43e3b943a6a8ed82413b"
+      - name: Verify exact patch anchor and idempotency
+        run: |
+          python tools/test_ios_copyfile_blocking_patch.py \
+            --upstream-files-c /tmp/pc_decomp_ts2/android/host/files.c
+      - name: Compile and run lock-release regression
+        run: python tools/test_ios_copyfile_blocking_patch.py
