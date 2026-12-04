@@ -23,7 +23,8 @@ def check(source: str) -> None:
         "fling epoch and owner": "(unsigned)self.originEpoch,self.scrollOwner",
         "fling view width": "(float)self.bounds.size.width,",
         "fling view height and amount": "(float)self.bounds.size.height,(int)amount",
-        "Android widget swipe flags": "self.widgetSwipe=(kind&(S2TouchSwipeHorizontal|S2TouchSwipeVertical))!=0;",
+        "Android widget swipe flags": "self.widgetSwipe=[self uiSwipeControlsEnabled]&&(kind&(S2TouchSwipeHorizontal|S2TouchSwipeVertical))!=0;",
+        "swipe setting defaults to enabled": "return saved ? [saved boolValue] : YES;",
         "horizontal and vertical swipe step sizes": "CGFloat step=self.swipeHorizontal?64.0:40.0;",
         "swipe maps through native scroll": "s2i_touch_scroll((float)(self.downPoint.x/self.bounds.size.width),",
         "chooser one-page rule": "self.chooserPaged=self.originContext==S2TouchChooser;",
@@ -106,6 +107,20 @@ def check_bridge(bridge_source: str, header_source: str) -> None:
     print("PASS: native swipe-feedback receipt is declared and implemented for launcher and full-engine builds")
 
 
+def check_launcher(source: str) -> None:
+    required = {
+        "launcher toggle title": 'swipeSettingLabel.text = @"UI swipe controls";',
+        "persisted setting read": 'objectForKey:@"ui_swipe_controls"',
+        "default-on Android parity": "savedSwipeSetting ? [savedSwipeSetting boolValue] : YES",
+        "UISwitch change handler": "uiSwipeControlsChanged:",
+        "persisted setting write": 'setBool:sender.isOn forKey:@"ui_swipe_controls"',
+    }
+    missing = [label for label, token in required.items() if token not in source]
+    if missing:
+        raise AssertionError("Missing launcher swipe preference control: " + ", ".join(missing))
+    print("PASS: launcher exposes a persisted UI swipe toggle enabled by default")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--overlay", type=Path,
@@ -114,11 +129,14 @@ def main() -> int:
                         default=Path("ios/renderer/S2NativeTouchBridge.m"))
     parser.add_argument("--bridge-header", type=Path,
                         default=Path("ios/renderer/S2NativeTouchBridge.h"))
+    parser.add_argument("--launcher", type=Path,
+                        default=Path("ios/App/RootViewController.m"))
     args = parser.parse_args()
     try:
         check(args.overlay.read_text(encoding="utf-8"))
         check_bridge(args.bridge.read_text(encoding="utf-8"),
                      args.bridge_header.read_text(encoding="utf-8"))
+        check_launcher(args.launcher.read_text(encoding="utf-8"))
     except (OSError, AssertionError) as exc:
         print(f"FAIL: {exc}", file=sys.stderr)
         return 1
