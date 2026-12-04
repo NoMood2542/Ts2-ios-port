@@ -274,8 +274,10 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     self.photoShootButton.hidden=blocked||!photo;
     self.photoCancelButton.hidden=blocked||!photo;
     if(!blocked && !self.hidden) {
-        if(inLot&&![self prefBool:@"world_target_radius_hint_shown" fallback:NO])
+        if(inLot&&![self prefBool:@"world_target_radius_hint_shown" fallback:NO]) {
             self.targetRadiusHintLabel.hidden=NO;
+            [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"world_target_radius_hint_shown"];
+        }
         if((mode&S2TouchLive)&&[self prefBool:@"ui_swipe_controls" fallback:YES]&&
            ![self prefBool:@"time_swipe_hint_shown" fallback:NO]&&!self.timeHintShown) {
             self.timeHintShown=YES;
