@@ -1,8 +1,20 @@
-"""Guarded iOS patch for normal-file CopyFile host I/O.
+"""Guarded iOS patches for CopyFile host I/O.
 
 The pinned upstream ZIP-copy path already releases the guest machine while
-copying. The ordinary file-to-file path did not, so a slow app-container I/O
-could block the guest audio producer and every other guest thread.
+copying. The ordinary file path did not, and it also flushed the read cache
+to disk while still owning the guest machine.
+"""
+
+NORMAL_CACHE_FLUSH_OLD = """    void_readcache_flush_path(a);
+    void_readcache_flush_path(b);
+"""
+
+NORMAL_CACHE_FLUSH_BLOCK = """    /* Read-cache writeback touches host files and its own rc_lock only; it
+     * does not access guest state, so do not stall the audio producer here. */
+    void_blocking_begin();
+    void_readcache_flush_path(a);
+    void_readcache_flush_path(b);
+    void_blocking_end();
 """
 
 NORMAL_COPY_OLD = """    int in = open(a, O_RDONLY);
@@ -80,14 +92,24 @@ NORMAL_COPY_BLOCK = """    /* iOS: release the guest machine for normal host-fil
 """
 
 def patch_copyfile_source(source: str) -> tuple[str, bool]:
-    """Patch exactly one pinned normal-copy block; return (source, changed)."""
-    marker = "/* iOS: release the guest machine for normal host-file I/O"
-    if marker in source:
+    """Patch exactly one pinned normal-copy path; reject partial application."""
+    cache_marker = "/* Read-cache writeback touches host files"
+    copy_marker = "/* iOS: release the guest machine for normal host-file I/O"
+    has_cache_patch = cache_marker in source
+    has_copy_patch = copy_marker in source
+    if has_cache_patch and has_copy_patch:
         return source, False
-    count = source.count(NORMAL_COPY_OLD)
-    if count != 1:
+    if has_cache_patch or has_copy_patch:
+        raise ValueError("files.c: partial CopyFile lock-release patch detected")
+
+    cache_count = source.count(NORMAL_CACHE_FLUSH_OLD)
+    copy_count = source.count(NORMAL_COPY_OLD)
+    if cache_count != 1 or copy_count != 1:
         raise ValueError(
-            "files.c: expected exactly one pinned normal CopyFile I/O block; "
-            f"found {count}"
+            "files.c: expected one pinned normal CopyFile cache-flush block "
+            f"and one file-copy block; found cache={cache_count}, copy={copy_count}"
         )
-    return source.replace(NORMAL_COPY_OLD, NORMAL_COPY_BLOCK, 1), True
+
+    source = source.replace(NORMAL_CACHE_FLUSH_OLD, NORMAL_CACHE_FLUSH_BLOCK, 1)
+    source = source.replace(NORMAL_COPY_OLD, NORMAL_COPY_BLOCK, 1)
+    return source, True
