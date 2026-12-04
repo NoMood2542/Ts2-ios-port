@@ -232,7 +232,7 @@ int s2i_touch_pan_cas(float normalized_dy)
 }
 int s2i_touch_tool_menu(int action, unsigned context, uint64_t game_size, unsigned epoch)
 {
-    if (action < 0 || action >= 9 || epoch > UINT32_MAX ||
+    if (action < 0 || action >= 9 ||
         context != s2_touch_context() || game_size != s2i_touch_game_size() ||
         epoch != s2_touch_layout_epoch()) return 0;
     return s2_touch_tool_menu(action, context, game_size, epoch);
