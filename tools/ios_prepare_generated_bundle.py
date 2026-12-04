@@ -140,6 +140,9 @@ def main() -> int:
             )
         compiled_text = compiled.read_text(encoding="utf-8", errors="replace")
         compiled_text, call_site_vas = instrument_direct_callers(compiled_text)
+        verified_call_text, verified_call_sites = instrument_direct_callers(compiled_text)
+        if verified_call_text != compiled_text or verified_call_sites != call_site_vas:
+            raise SystemExit("direct cleanup caller instrumentation is not idempotent")
         if call_site_vas:
             runtime_diagnostic_call_sites.append({
                 "source": source.relative_to(upstream).as_posix(),
