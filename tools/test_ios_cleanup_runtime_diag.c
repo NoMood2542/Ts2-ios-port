@@ -149,12 +149,14 @@ int main(void)
 
     /* One callback VA remains in the table; 128 new VAs exceed its 128-slot capacity by one. */
     reset_log();
+    s2_cleanup_diag_enter(0xBEEF0001u);
     for (uint32_t i = 0; i < 128u; ++i) {
         uint32_t target = 0xB0000000u + i;
         s2_cleanup_diag_callback_begin(target);
         fake_now_ns += 1000ull;
         s2_cleanup_diag_callback_end(target);
     }
+    s2_cleanup_diag_exit(2u, 128u);
     s2_cleanup_diag_report();
     require_contains("key-overflow=1");
     require_contains("callbacks=128");
