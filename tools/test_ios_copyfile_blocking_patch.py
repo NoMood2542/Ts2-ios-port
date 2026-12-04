@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from ios_copyfile_blocking import NORMAL_COPY_BLOCK, NORMAL_COPY_OLD, patch_copyfile_source
+from ios_copyfile_blocking import (\n    NORMAL_CACHE_FLUSH_BLOCK, NORMAL_CACHE_FLUSH_OLD, NORMAL_COPY_BLOCK,\n    NORMAL_COPY_OLD, patch_copyfile_source,\n)
 
 
 HARNESS = r"""
@@ -72,7 +72,7 @@ static int checked_close(int fd) {
 #define write checked_write
 #define close checked_close
 
-static int neighborhood_path(const char *path) {
+static void void_readcache_flush_path(const char *path) {\n    assert(!guest_owned && in_copy_io);\n    (void)path;\n    ++cache_flush_calls;\n}\nstatic int neighborhood_path(const char *path) {
     return strstr(path, "Neighborhood") != NULL;
 }
 static int path_below(const char *path, const char *root) {
@@ -123,7 +123,7 @@ int main(void) {
     assert(!fclose(file));
 
     assert(copy_normal_file(input, output) == 1);
-    assert(guest_owned && blocking_begins == 1 && blocking_ends == 1);
+    assert(guest_owned && blocking_begins == 2 && blocking_ends == 2 && cache_flush_calls == 2);
     assert(neighborhood_inflight == 0 && neighborhood_saved == 0);
     assert(cache_created == 1 && cache_changed == 1);
 
@@ -137,7 +137,7 @@ int main(void) {
     last_error = 0;
     int created_before = cache_created, changed_before = cache_changed;
     assert(copy_normal_file(missing, output) == 0);
-    assert(guest_owned && blocking_begins == 2 && blocking_ends == 2);
+    assert(guest_owned && blocking_begins == 4 && blocking_ends == 4 && cache_flush_calls == 4);
     assert(neighborhood_inflight == 0);
     assert(last_error == ENOENT);
     assert(cache_created == created_before && cache_changed == changed_before);
@@ -169,8 +169,8 @@ def check_pinned_upstream(path: Path) -> None:
     source = path.read_text(encoding="utf-8")
     patched, changed = patch_copyfile_source(source)
     assert changed, "pinned upstream source did not receive the normal CopyFile patch"
-    assert patched.count("void_blocking_begin();") == source.count("void_blocking_begin();") + 1
-    assert "normal host-file I/O" in patched
+    assert patched.count("void_blocking_begin();") == source.count("void_blocking_begin();") + 2
+    assert "normal host-file I/O" in patched and "Read-cache writeback touches host files" in patched
     print(f"PASS: pinned upstream files.c patch anchor ({path})")
 
 
