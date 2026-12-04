@@ -92,7 +92,7 @@ static const unsigned S2TouchSwipeTimeState=1024u;
 @property (nonatomic,assign) BOOL cheatCatalogRequest;
 @property (nonatomic,strong) UIButton *settingsButton,*toolsButton,*photoShootButton,*photoCancelButton;
 @property (nonatomic,strong) UISlider *targetRadiusSlider;
-@property (nonatomic,strong) UILabel *targetRadiusValueLabel,*apkHintLabel;
+@property (nonatomic,strong) UILabel *targetRadiusValueLabel,*apkHintLabel,*uiScaleValueLabel;
 @property (nonatomic,strong) UIView *toolMenuPanel,*settingsPanel,*textEditPanel;
 @property (nonatomic,strong) UITextField *textEditField;
 @property (nonatomic,strong) UILabel *textEditError;
@@ -231,7 +231,7 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     unsigned world=mode&(S2TouchTown|S2TouchLive|S2TouchBuy|S2TouchBuild);
     if(world)self.lastWorldContext=world;
     BOOL blocked=self.cheatPanel||self.toolMenuPanel||self.settingsPanel||self.textEditPanel||self.targetMenu;
-    BOOL options=(mode&S2TouchOptions)!=0 && !(mode&(1u|S2TouchLoading|S2TouchTextFocus));
+    BOOL options=(mode&(S2TouchOptions|1u|S2TouchChooser|S2TouchLoading|S2TouchLotInfo|S2TouchTextFocus))==S2TouchOptions;
     BOOL inLot=options&&(((world?world:self.lastWorldContext)&(S2TouchLive|S2TouchBuy|S2TouchBuild))!=0);
     self.settingsButton.hidden=blocked||!options;
     self.targetRadiusSlider.hidden=blocked||!inLot;
@@ -244,9 +244,6 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     BOOL photo=mode==S2TouchLive&&s2i_touch_photo();
     self.photoShootButton.hidden=blocked||!photo;
     self.photoCancelButton.hidden=blocked||!photo;
-    BOOL height=[self prefBool:@"object_height_buttons" fallback:YES];
-    self.raiseButton.hidden=self.raiseButton.hidden||!height;
-    self.lowerButton.hidden=self.lowerButton.hidden||!height;
     if(!blocked && !self.hidden) {
         if(inLot&&![self prefBool:@"world_target_radius_hint_shown" fallback:NO]) {
             [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"world_target_radius_hint_shown"];
@@ -295,8 +292,10 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     self.toolMenuContext=context;self.toolMenuSize=size;self.toolMenuEpoch=epoch;
     UIView *shade=[[UIView alloc]initWithFrame:self.bounds];shade.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
     shade.backgroundColor=[UIColor colorWithWhite:0 alpha:.78];shade.accessibilityViewIsModal=YES;
-    UITapGestureRecognizer *dismiss=[[UITapGestureRecognizer alloc]initWithTarget:self action:@selector(closeToolMenu)];
-    dismiss.cancelsTouchesInView=NO;[shade addGestureRecognizer:dismiss];
+    UIButton *backdrop=[UIButton buttonWithType:UIButtonTypeCustom];
+    backdrop.frame=shade.bounds;backdrop.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+    [backdrop addTarget:self action:@selector(closeToolMenu) forControlEvents:UIControlEventTouchUpInside];
+    [shade addSubview:backdrop];
     self.toolMenuPanel=shade;[self addSubview:shade];
     NSArray<NSString *> *titles=@[@"Hand",@"Eyedropper",@"Design",@"Sledgehammer",@"Day / Night",@"45°",@"Top-down",@"Undo",@"Redo"];
     CGFloat radius=MIN(self.bounds.size.height*.30,180.0),cx=CGRectGetMidX(self.bounds),cy=CGRectGetMidY(self.bounds);
@@ -338,8 +337,10 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     [stack addArrangedSubview:[self settingSwitchRow:@"UI swipe controls" key:@"ui_swipe_controls" fallback:YES selector:@selector(uiSwipeSettingChanged:)]];
     [stack addArrangedSubview:[self settingSwitchRow:@"Object height buttons" key:@"object_height_buttons" fallback:YES selector:@selector(heightSettingChanged:)]];
     [stack addArrangedSubview:[self settingSwitchRow:@"Show Build / Buy game tools" key:@"show_game_tools" fallback:NO selector:@selector(gameToolsSettingChanged:)]];
-    UILabel *scaleLabel=[[UILabel alloc]init];scaleLabel.textColor=UIColor.whiteColor;scaleLabel.font=[UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
-    scaleLabel.text=[NSString stringWithFormat:@"UI scale %d%%",s2i_touch_ui_scale()];[stack addArrangedSubview:scaleLabel];
+    self.uiScaleValueLabel=[[UILabel alloc]init];self.uiScaleValueLabel.textColor=UIColor.whiteColor;
+    self.uiScaleValueLabel.font=[UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
+    self.uiScaleValueLabel.text=[NSString stringWithFormat:@"UI scale %d%%",s2i_touch_ui_scale()];
+    [stack addArrangedSubview:self.uiScaleValueLabel];
     UISlider *scale=[[UISlider alloc]init];scale.minimumValue=100;scale.maximumValue=300;scale.value=(float)MAX(100,MIN(300,s2i_touch_ui_scale()));
     [scale addTarget:self action:@selector(uiScaleChanged:) forControlEvents:UIControlEventValueChanged];
     [scale addTarget:self action:@selector(uiScaleFinished:) forControlEvents:UIControlEventTouchUpInside|UIControlEventTouchUpOutside|UIControlEventTouchCancel];
@@ -387,20 +388,17 @@ static const unsigned S2TouchSwipeTimeState=1024u;
 - (void)uiScaleChanged:(UISlider *)sender {
     unsigned scale=(unsigned)MAX(100,MIN(300,(NSInteger)lroundf(sender.value)));
     (void)scale;
-    UIView *panel=self.settingsPanel;
-    UILabel *label=nil;
-    for(UIView *v in panel.subviews)for(UIView *child in v.subviews)if([child isKindOfClass:UILabel.class]&&[(UILabel *)child.text containsString:@"UI scale"])label=(UILabel *)child;
-    if(label)label.text=[NSString stringWithFormat:@"UI scale %u%%",scale];
+    self.uiScaleValueLabel.text=[NSString stringWithFormat:@"UI scale %u%%",scale];
 }
 - (void)uiScaleFinished:(UISlider *)sender {
     int value=(int)lroundf(sender.value);
     if(!s2i_touch_set_ui_scale(value))[self showAPKHint:@"UI scale is busy; try again." duration:2.0];
 }
 - (void)closeTouchSettings {
-    [self.settingsPanel removeFromSuperview];self.settingsPanel=nil;[self refreshAPKControls];
+    [self.settingsPanel removeFromSuperview];self.settingsPanel=nil;self.uiScaleValueLabel=nil;[self refreshAPKControls];
 }
-- (void)startNativeTextEditAt:(CGPoint)point {
-    if(self.textEditPanel||self.settingsPanel||self.toolMenuPanel||![self originStillValid])return;
+- (void)startNativeTextEditAtPoint:(CGPoint)point {
+    if(self.textEditPanel||self.settingsPanel||self.toolMenuPanel)return;
     unsigned char bytes[513]={0};unsigned length=0;
     BOOL read=s2i_touch_text_read((float)(point.x/self.bounds.size.width),(float)(point.y/self.bounds.size.height),
         (float)self.bounds.size.width,(float)self.bounds.size.height,bytes,&length);
@@ -448,14 +446,10 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     self.textCommandSerial=0;self.textCommandPending=NO;
     [self.textEditField becomeFirstResponder];
 }
-- (BOOL)textFieldShouldReturn:(UITextField *)textField {
-    if(textField==self.textEditField){[self saveNativeTextEdit];return YES;}
-    [self executeCheat];return YES;
-}
 - (void)saveNativeTextEdit {
     if(!self.textEditPanel||self.textCommandPending)return;
     NSString *value=self.textEditField.text?:@"";NSData *data=[value dataUsingEncoding:NSUTF8StringEncoding];
-    if(value.length>128||data.length>512||[value rangeOfString:@"\0"].location!=NSNotFound){
+    if(value.length>128||data.length>512||[value rangeOfString:[NSString stringWithFormat:@"%C",(unichar)0]].location!=NSNotFound){
         self.textEditError.text=@"Text must be 128 characters or fewer.";return;
     }
     uint64_t receipt=s2i_touch_text_replace(data.bytes,(unsigned)data.length);
@@ -598,7 +592,8 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     self.objectCostLabel.text=cost>=0?[NSString stringWithFormat:@"§ %d",cost]:@"";
     self.rotateButton.enabled=self.previewActive&&[self previewStillValid]&&self.pendingCommandSerial==0;
     self.placeButton.enabled=self.rotateButton.enabled;
-    BOOL heightVisible=s2i_touch_object_height_capable(s2i_touch_tool_token());
+    BOOL heightVisible=[self prefBool:@"object_height_buttons" fallback:YES]&&
+        s2i_touch_object_height_capable(s2i_touch_tool_token());
     BOOL heightReady=self.previewActive&&[self previewStillValid]&&heightVisible&&self.pendingCommandSerial==0;
     self.raiseButton.hidden=!heightVisible;self.lowerButton.hidden=!heightVisible;
     self.raiseButton.enabled=heightReady;
@@ -843,7 +838,10 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     [self cheatAddButton:@"Execute" action:@selector(executeCheat)];
     [self.cheatEntry becomeFirstResponder];[self.cheatScroll setContentOffset:CGPointZero animated:NO];
 }
-- (BOOL)textFieldShouldReturn:(UITextField *)textField { (void)textField;[self executeCheat];return YES; }
+- (BOOL)textFieldShouldReturn:(UITextField *)textField {
+    if(textField==self.textEditField){[self saveNativeTextEdit];return YES;}
+    [self executeCheat];return YES;
+}
 - (void)executeCheat {
     if(![self cheatMenuStillValid]||self.cheatSerial)return;
     NSString *command=[self.cheatEntry.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
@@ -975,7 +973,10 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     }
 }
 - (void)cancelActiveTouches {
-    [self closeCheats];[self cancelLongPress];[self stopHeightRepeat];[self.targetMenu removeFromSuperview];self.targetMenu=nil;
+    [self closeCheats];
+    if(self.textEditPanel)[self closeNativeTextEditCancel:YES];
+    if(self.settingsPanel)[self closeTouchSettings];
+    if(self.toolMenuPanel)[self closeToolMenu];[self cancelLongPress];[self stopHeightRepeat];[self.targetMenu removeFromSuperview];self.targetMenu=nil;
     [self endCameraContact];[self stopFling];s2i_touch_mouse_button(0,0);
     self.primary=nil;self.secondary=nil;self.tertiary=nil;self.validOrigin=NO;self.targetMenu=nil;self.scrollOwner=0;self.velocityOriginTime=0;
     self.floorSwipeActive=self.floorSwipeDone=self.chordPossible=NO;
@@ -985,7 +986,7 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     if(self.swipeFeedbackLink){[self.swipeFeedbackLink invalidate];self.swipeFeedbackLink=nil;}
 }
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
-    (void)event;if(self.cheatPanel)return;
+    (void)event;if(self.cheatPanel||self.toolMenuPanel||self.settingsPanel||self.textEditPanel)return;
     if(!self.primary){
         [self stopFling];self.scrollOwner=0;self.velocityOriginTime=0;self.touchVelocity=CGPointZero;
         self.widgetSwipe=self.chooserPaged=NO;self.swipeRemainder=0;
@@ -1195,7 +1196,7 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     S2ITouchWorldTarget *targets=calloc(S2I_WORLD_TARGET_LIMIT,sizeof(*targets));
     if(!targets)return YES;
     int count=s2i_touch_world_targets((float)(self.downPoint.x/self.bounds.size.width),
-        (float)(self.downPoint.y/self.bounds.size.height),S2I_WORLD_TARGET_DEFAULT_RADIUS,
+        (float)(self.downPoint.y/self.bounds.size.height),(int)[self targetRadiusValue],
         (float)self.bounds.size.width,(float)self.bounds.size.height,
         targets,S2I_WORLD_TARGET_LIMIT);
     if(count<=0||![self originStillValid]){free(targets);return YES;}
@@ -1210,9 +1211,24 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     if(menu){self.targetMenu=menu;[self addSubview:menu];}
     return YES;
 }
+- (void)tapNativeTextFieldAtPoint:(CGPoint)point {
+    unsigned context=self.originContext,epoch=self.originEpoch;uint64_t size=self.originSize;
+    float x=(float)(point.x/self.bounds.size.width),y=(float)(point.y/self.bounds.size.height);
+    CGFloat width=self.bounds.size.width,height=self.bounds.size.height;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.05*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+        if(s2i_touch_context()!=context||s2i_touch_game_size()!=size||s2i_touch_layout_epoch()!=epoch)return;
+        s2i_touch_mouse_warp(x,y,(float)width,(float)height);s2i_touch_mouse_button(0,1);
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.09*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+            s2i_touch_mouse_button(0,0);
+            if(s2i_touch_context()==context&&s2i_touch_game_size()==size&&s2i_touch_layout_epoch()==epoch)
+                [self startNativeTextEditAtPoint:point];
+        });
+    });
+}
 - (BOOL)finishTap {
     if(!self.validOrigin||![self originStillValid]||self.moved||self.multi||self.longPressed||self.hitKind==0)return NO;
     [self endCameraContact];
+    if((self.hitKind&16u)!=0){[self tapNativeTextFieldAtPoint:self.pickedPoint];return YES;}
     /* World-target selection owns its delayed mouse-up (Android uses 90 ms).
      * Tell touchesEnded not to release that press synchronously. */
     if([self tryWorldTargetTap])return YES;
@@ -1273,5 +1289,13 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     }
 }
 - (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {(void)touches;(void)event;[self cancelActiveTouches];}
-- (void)layoutSubviews {[super layoutSubviews];[self layoutObjectControls];if(self.cheatPanel)self.cheatPanel.frame=self.bounds;[self refreshObjectControls];if(self.primary&&![self originStillValid]&&!self.catalogDrag)[self cancelActiveTouches];}
+- (void)layoutSubviews {
+    [super layoutSubviews];[self layoutAPKControls];
+    if(self.cheatPanel)self.cheatPanel.frame=self.bounds;
+    if(self.toolMenuPanel)self.toolMenuPanel.frame=self.bounds;
+    if(self.settingsPanel)self.settingsPanel.frame=self.bounds;
+    if(self.textEditPanel)self.textEditPanel.frame=self.bounds;
+    [self refreshObjectControls];[self refreshAPKControls];
+    if(self.primary&&![self originStillValid]&&!self.catalogDrag)[self cancelActiveTouches];
+}
 @end
