@@ -8,6 +8,7 @@
  * one progress update per 256 linked-list nodes. No per-node logging or I/O. */
 #define S2_CLEANUP_DIAG_SLOTS 128u
 #define S2_CLEANUP_DIAG_FRAMES 8u
+#define S2_CLEANUP_ACTIVE_SLOTS 16u
 
 typedef struct {
     uint64_t started_ns, callback_started_ns, callback_ns, helper_started_ns;
@@ -32,11 +33,17 @@ static _Atomic uint64_t s2_cleanup_iterations, s2_cleanup_callback_calls, s2_cle
 static _Atomic uint64_t s2_cleanup_helper_calls, s2_cleanup_helper_ns;
 static _Atomic uint64_t s2_cleanup_reasons[3], s2_cleanup_frame_overflow;
 static _Atomic uint64_t s2_cleanup_key_overflow;
-static _Atomic int s2_cleanup_active;
-static _Atomic uint32_t s2_cleanup_active_object, s2_cleanup_active_caller, s2_cleanup_active_call_site;
-static _Atomic uint32_t s2_cleanup_active_iterations, s2_cleanup_active_callback, s2_cleanup_active_helper, s2_cleanup_active_depth;
+typedef struct {
+    _Atomic int state; /* 0=free, 2=claimed/writing, 1=published */
+    _Atomic uint32_t object, caller, call_site, iterations;
+    _Atomic uint32_t callback, helper, depth;
+    _Atomic uint64_t started_ns, callback_started_ns, helper_started_ns;
+} s2_cleanup_active_slot;
+
+static s2_cleanup_active_slot s2_cleanup_active_slots[S2_CLEANUP_ACTIVE_SLOTS];
+static _Thread_local int s2_cleanup_active_slot_index = -1;
 static _Thread_local uint32_t s2_cleanup_pending_caller, s2_cleanup_pending_call_site;
-static _Atomic uint64_t s2_cleanup_active_started_ns, s2_cleanup_active_callback_started_ns, s2_cleanup_active_helper_started_ns;
+static _Atomic uint64_t s2_cleanup_active_slot_overflow;
 
 static void s2_cleanup_max_update(_Atomic uint64_t *slot, uint64_t value)
 {
@@ -72,28 +79,48 @@ static void s2_cleanup_key_record(s2_cleanup_diag_key *table, uint32_t va, uint6
     atomic_fetch_add_explicit(&s2_cleanup_key_overflow, 1, memory_order_relaxed);
 }
 
+static int s2_cleanup_claim_active_slot(void)
+{
+    if (s2_cleanup_active_slot_index >= 0) return s2_cleanup_active_slot_index;
+    for (unsigned i = 0; i < S2_CLEANUP_ACTIVE_SLOTS; ++i) {
+        int expected = 0;
+        if (atomic_compare_exchange_strong_explicit(
+                &s2_cleanup_active_slots[i].state, &expected, 2,
+                memory_order_acq_rel, memory_order_relaxed)) {
+            s2_cleanup_active_slot_index = (int)i;
+            return (int)i;
+        }
+    }
+    atomic_fetch_add_explicit(&s2_cleanup_active_slot_overflow, 1, memory_order_relaxed);
+    return -1;
+}
+
 static void s2_cleanup_publish_active(void)
 {
     if (!s2_cleanup_depth) {
-        atomic_store_explicit(&s2_cleanup_active, 0, memory_order_release);
-        atomic_store_explicit(&s2_cleanup_active_callback, 0, memory_order_relaxed);
-        atomic_store_explicit(&s2_cleanup_active_callback_started_ns, 0, memory_order_relaxed);
-        atomic_store_explicit(&s2_cleanup_active_helper, 0, memory_order_relaxed);
-        atomic_store_explicit(&s2_cleanup_active_helper_started_ns, 0, memory_order_relaxed);
+        if (s2_cleanup_active_slot_index >= 0) {
+            s2_cleanup_active_slot *slot =
+                &s2_cleanup_active_slots[(unsigned)s2_cleanup_active_slot_index];
+            atomic_store_explicit(&slot->state, 0, memory_order_release);
+            s2_cleanup_active_slot_index = -1;
+        }
         return;
     }
+    int index = s2_cleanup_claim_active_slot();
+    if (index < 0) return;
+    s2_cleanup_active_slot *slot = &s2_cleanup_active_slots[(unsigned)index];
     const s2_cleanup_diag_frame *f = &s2_cleanup_frames[s2_cleanup_depth - 1];
-    atomic_store_explicit(&s2_cleanup_active_object, f->object, memory_order_relaxed);
-    atomic_store_explicit(&s2_cleanup_active_caller, f->caller, memory_order_relaxed);
-    atomic_store_explicit(&s2_cleanup_active_call_site, f->call_site, memory_order_relaxed);
-    atomic_store_explicit(&s2_cleanup_active_iterations, f->iterations, memory_order_relaxed);
-    atomic_store_explicit(&s2_cleanup_active_callback, f->pending_callback, memory_order_relaxed);
-    atomic_store_explicit(&s2_cleanup_active_started_ns, f->started_ns, memory_order_relaxed);
-    atomic_store_explicit(&s2_cleanup_active_callback_started_ns, f->callback_started_ns, memory_order_relaxed);
-    atomic_store_explicit(&s2_cleanup_active_helper, f->pending_helper, memory_order_relaxed);
-    atomic_store_explicit(&s2_cleanup_active_helper_started_ns, f->helper_started_ns, memory_order_relaxed);
-    atomic_store_explicit(&s2_cleanup_active_depth, s2_cleanup_depth, memory_order_relaxed);
-    atomic_store_explicit(&s2_cleanup_active, 1, memory_order_release);
+    atomic_store_explicit(&slot->object, f->object, memory_order_relaxed);
+    atomic_store_explicit(&slot->caller, f->caller, memory_order_relaxed);
+    atomic_store_explicit(&slot->call_site, f->call_site, memory_order_relaxed);
+    atomic_store_explicit(&slot->iterations, f->iterations, memory_order_relaxed);
+    atomic_store_explicit(&slot->callback, f->pending_callback, memory_order_relaxed);
+    atomic_store_explicit(&slot->helper, f->pending_helper, memory_order_relaxed);
+    atomic_store_explicit(&slot->depth, s2_cleanup_depth, memory_order_relaxed);
+    atomic_store_explicit(&slot->started_ns, f->started_ns, memory_order_relaxed);
+    atomic_store_explicit(&slot->callback_started_ns, f->callback_started_ns, memory_order_relaxed);
+    atomic_store_explicit(&slot->helper_started_ns, f->helper_started_ns, memory_order_relaxed);
+    atomic_store_explicit(&slot->state, 1, memory_order_release);
 }
 
 void s2_cleanup_diag_set_caller(uint32_t caller, uint32_t call_site)
@@ -272,26 +299,34 @@ static void s2_cleanup_diag_report(void)
         s2_cleanup_report_keys(s2_cleanup_helpers, "direct cleanup helpers:");
     }
 
-    if (atomic_load_explicit(&s2_cleanup_active, memory_order_acquire)) {
+    uint64_t active_slot_overflow = atomic_exchange_explicit(
+        &s2_cleanup_active_slot_overflow, 0, memory_order_relaxed);
+    if (active_slot_overflow) {
+        void_log("[s2-cleanup] active-slot-overflow=%llu",
+            (unsigned long long)active_slot_overflow);
+    }
+    for (unsigned i = 0; i < S2_CLEANUP_ACTIVE_SLOTS; ++i) {
+        s2_cleanup_active_slot *slot = &s2_cleanup_active_slots[i];
+        if (atomic_load_explicit(&slot->state, memory_order_acquire) != 1) continue;
         uint64_t now = void_stat_now();
-        uint64_t started = atomic_load_explicit(&s2_cleanup_active_started_ns, memory_order_relaxed);
-        uint32_t object = atomic_load_explicit(&s2_cleanup_active_object, memory_order_relaxed);
-        uint32_t caller = atomic_load_explicit(&s2_cleanup_active_caller, memory_order_relaxed);
-        uint32_t call_site = atomic_load_explicit(&s2_cleanup_active_call_site, memory_order_relaxed);
-        uint32_t loops = atomic_load_explicit(&s2_cleanup_active_iterations, memory_order_relaxed);
-        uint32_t callback = atomic_load_explicit(&s2_cleanup_active_callback, memory_order_relaxed);
-        uint32_t depth = atomic_load_explicit(&s2_cleanup_active_depth, memory_order_relaxed);
-        uint64_t callback_started = atomic_load_explicit(&s2_cleanup_active_callback_started_ns, memory_order_relaxed);
-        uint32_t helper = atomic_load_explicit(&s2_cleanup_active_helper, memory_order_relaxed);
-        uint64_t helper_started = atomic_load_explicit(&s2_cleanup_active_helper_started_ns, memory_order_relaxed);
+        uint64_t started = atomic_load_explicit(&slot->started_ns, memory_order_relaxed);
+        uint32_t object = atomic_load_explicit(&slot->object, memory_order_relaxed);
+        uint32_t caller = atomic_load_explicit(&slot->caller, memory_order_relaxed);
+        uint32_t call_site = atomic_load_explicit(&slot->call_site, memory_order_relaxed);
+        uint32_t loops = atomic_load_explicit(&slot->iterations, memory_order_relaxed);
+        uint32_t callback = atomic_load_explicit(&slot->callback, memory_order_relaxed);
+        uint32_t depth = atomic_load_explicit(&slot->depth, memory_order_relaxed);
+        uint64_t callback_started = atomic_load_explicit(&slot->callback_started_ns, memory_order_relaxed);
+        uint32_t helper = atomic_load_explicit(&slot->helper, memory_order_relaxed);
+        uint64_t helper_started = atomic_load_explicit(&slot->helper_started_ns, memory_order_relaxed);
         uint64_t elapsed = started && now >= started ? now - started : 0;
         if (elapsed >= 250000000ull) {
             uint64_t callback_elapsed = callback_started && now >= callback_started ? now - callback_started : 0;
             uint64_t helper_elapsed = helper_started && now >= helper_started ? now - helper_started : 0;
             uint32_t current_guest = __atomic_load_n(&g_cur_func, __ATOMIC_RELAXED);
-            void_log("[s2-cleanup] ACTIVE %.0fms object=0x%08X caller=0x%08X call_site=0x%08X loops>=%u callback=0x%08X callback_ms=%.1f helper=0x%08X helper_ms=%.1f g_cur_func_snapshot=0x%08X depth=%u",
+            void_log("[s2-cleanup] ACTIVE %.0fms object=0x%08X caller=0x%08X call_site=0x%08X loops>=%u callback=0x%08X callback_ms=%.1f helper=0x%08X helper_ms=%.1f g_cur_func_snapshot=0x%08X depth=%u slot=%u",
                 (double)elapsed / 1e6, object, caller, call_site, loops, callback,
-                (double)callback_elapsed / 1e6, helper, (double)helper_elapsed / 1e6, current_guest, depth);
+                (double)callback_elapsed / 1e6, helper, (double)helper_elapsed / 1e6, current_guest, depth, i);
         }
     }
 }
