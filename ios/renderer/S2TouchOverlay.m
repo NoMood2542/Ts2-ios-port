@@ -246,6 +246,10 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     }
 }
 - (BOOL)buildBuyContext:(unsigned)c { return c==256u||c==512u; }
+- (BOOL)uiSwipeControlsEnabled {
+    id saved=[NSUserDefaults.standardUserDefaults objectForKey:@"ui_swipe_controls"];
+    return saved ? [saved boolValue] : YES;
+}
 - (BOOL)previewStillValid {
     return self.previewActive&&[self buildBuyContext:s2i_touch_context()]&&
       s2i_touch_context()==self.previewContext&&s2i_touch_tool_token()==self.previewTool&&
@@ -666,7 +670,7 @@ static const unsigned S2TouchSwipeTimeState=1024u;
           (float)d,(float)self.bounds.size.width,(float)self.bounds.size.height,&kind,&px,&py);
         self.hitKind=ok?kind:0;self.pickedPoint=CGPointMake(px*self.bounds.size.width,py*self.bounds.size.height);
         if(!ok||kind==0||![self originStillValid]){self.validOrigin=NO;return;}
-        self.widgetSwipe=(kind&(S2TouchSwipeHorizontal|S2TouchSwipeVertical))!=0;
+        self.widgetSwipe=[self uiSwipeControlsEnabled]&&(kind&(S2TouchSwipeHorizontal|S2TouchSwipeVertical))!=0;
         self.swipeHorizontal=(kind&S2TouchSwipeHorizontal)!=0;
         self.timeSpeed=(NSInteger)((kind>>11)&3u);self.timeSpeedVisible=NO;
         self.timeSwipeIndicator.speed=self.timeSpeed;self.timeSwipeIndicator.progress=self.timeSpeed;
