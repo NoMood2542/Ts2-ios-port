@@ -6,7 +6,7 @@
 /* Targeted runtime instrumentation for guest cleanup function 0xA0933FEA.
  * Hot-path work is limited to function entry/exit, callback boundaries, and
  * one progress update per 256 linked-list nodes. No per-node logging or I/O. */
-#define S2_CLEANUP_DIAG_SLOTS 32u
+#define S2_CLEANUP_DIAG_SLOTS 128u
 #define S2_CLEANUP_DIAG_FRAMES 8u
 
 typedef struct {
