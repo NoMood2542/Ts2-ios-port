@@ -22,6 +22,48 @@ extern void s2_cleanup_diag_exit(uint32_t reason, uint32_t iterations);
 """
 
 
+DIRECT_CALL = re.compile(
+    r"(?m)^(?P<indent>[ \t]*)RECOMP_CALL\s*\(\s*sub_A0933FEA\s*\);(?P<tail>[^\r\n]*)$"
+)
+CALLER_PROTOTYPE = """#include <stdint.h>
+extern void s2_cleanup_diag_set_caller(uint32_t caller, uint32_t call_site);
+"""
+
+
+def instrument_direct_callers(source: str) -> tuple[str, list[str]]:
+    """Tag only the direct call sites of A0933FEA with static caller/call-site VAs."""
+    matches = list(DIRECT_CALL.finditer(source))
+    if not matches:
+        return source, []
+
+    sites: list[str] = []
+    replacements: list[tuple[int, int, str]] = []
+    for match in matches:
+        comment = re.search(r"/\\*\\s*0x([0-9A-Fa-f]+):", match.group("tail"))
+        if comment is None:
+            raise ValueError("A0933FEA direct call site has no guest instruction address comment")
+        address = comment.group(1).upper()
+        if address in sites and source.count(
+            f"s2_cleanup_diag_set_caller(RECOMP_CALLER_VA, 0x{address}u);"
+        ) == 0:
+            # Repeated VAs can legitimately occur in overlapping generated labels.
+            pass
+        sites.append(address)
+        indent = match.group("indent")
+        original = match.group(0)
+        marker = f"{indent}s2_cleanup_diag_set_caller(RECOMP_CALLER_VA, 0x{address}u);\\n"
+        if match.start() > 0 and source[:match.start()].endswith(marker):
+            continue
+        replacements.append((match.start(), match.end(), marker + original))
+
+    for start, end, replacement in reversed(replacements):
+        source = source[:start] + replacement + source[end:]
+
+    if "s2_cleanup_diag_set_caller(uint32_t caller, uint32_t call_site);" not in source:
+        source = CALLER_PROTOTYPE + "\\n" + source
+    return source, sites
+
+
 def _one_replace(text: str, old: str, new: str, label: str) -> str:
     count = text.count(old)
     if count != 1:
