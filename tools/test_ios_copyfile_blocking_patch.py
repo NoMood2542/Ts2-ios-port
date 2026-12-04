@@ -9,6 +9,8 @@ import tempfile
 from pathlib import Path
 
 from ios_copyfile_blocking import (
+    COPY_WRAPPER_DIAG,
+    COPY_WRAPPER_OLD,
     NORMAL_CACHE_FLUSH_BLOCK,
     NORMAL_CACHE_FLUSH_OLD,
     NORMAL_COPY_BLOCK,
@@ -167,10 +169,12 @@ int main(void) {
 
 def check_transform() -> None:
     fixture = (
-        "static void fixture(void) {\n"
+        "static uint32_t copy_file_uncounted(const char *from, const char *to, int fail_if_exists) {\n"
         + NORMAL_CACHE_FLUSH_OLD
         + NORMAL_COPY_OLD
         + "done:;\n}\n"
+        + COPY_WRAPPER_OLD
+        + "\n"
     )
     patched, changed = patch_copyfile_source(fixture)
     assert changed, "fixture was not patched"
@@ -182,6 +186,9 @@ def check_transform() -> None:
     cache_end = patched.index("void_blocking_end();", cache_calls)
     assert cache_marker < cache_begin < cache_calls < cache_end
     assert NORMAL_COPY_OLD not in patched, "old lock-holding copy block remains"
+    assert COPY_WRAPPER_OLD not in patched, "untimed CopyFile wrapper remains"
+    assert COPY_WRAPPER_DIAG in patched, "slow CopyFile stage diagnostic is missing"
+    assert patched.count("[copyfile-diag] stage=wrapper") == 1
     assert patched.count("void_blocking_begin();") == 2
     assert patched.count("void_blocking_end();") == 2
     assert patched.index("void_readcache_flush_path(a);") < patched.index("in = open(a, O_RDONLY);")
@@ -198,6 +205,8 @@ def check_pinned_upstream(path: Path) -> None:
     assert patched.count("void_blocking_begin();") == source.count("void_blocking_begin();") + 2
     assert "normal host-file I/O" in patched
     assert "Read-cache writeback touches host files" in patched
+    assert COPY_WRAPPER_DIAG in patched
+    assert COPY_WRAPPER_OLD not in patched
     print(f"PASS: pinned upstream files.c patch anchors ({path})")
 
 
