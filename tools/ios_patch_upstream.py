@@ -376,7 +376,7 @@ for symbol in (
 ):
     if symbol not in diag_source:
         raise SystemExit("iostat.c: focused cleanup diagnostic is missing " + symbol)
-iostat = iostat.replace(diag_anchor, diag_source + "\\n" + diag_anchor, 1)
+iostat = iostat.replace(diag_anchor, diag_source + "\n" + diag_anchor, 1)
 
 report_anchor = '        if (moved) void_log("%s", line);'
 if iostat.count(report_anchor) != 1:
