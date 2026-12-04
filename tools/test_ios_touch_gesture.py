@@ -28,6 +28,8 @@ def check(source: str) -> None:
         "swipe maps through native scroll": "s2i_touch_scroll((float)(self.downPoint.x/self.bounds.size.width),",
         "chooser one-page rule": "self.chooserPaged=(self.originContext&S2TouchChooser)!=0;",
         "widget swipe does not start fling": "!self.widgetSwipe&&(self.hitKind&9)==9",
+        "bounded widget swipe remainder": "MAX(-8.0*step,MIN(8.0*step,self.swipeRemainder))",
+        "multi-touch cancels widget swipe": "self.widgetSwipe=NO;self.swipeRemainder=0;self.secondary=t;self.multi=YES;",
     }
     missing = [label for label, token in required.items() if token not in source]
     if missing:
