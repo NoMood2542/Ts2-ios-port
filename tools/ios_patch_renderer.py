@@ -812,15 +812,15 @@ void s2r_process_end(void)
     shader = shader_path.read_text(encoding="utf-8")
     shader = replace_once(shader,
         "static void run_process_gl(process_args *a);",
-        "extern int void_ios_process_objects(GLuint *vao, GLuint *tf, GLuint *buffer);\nstatic void run_process_gl(process_args *a);",
+        "extern int void_ios_process_objects(GLuint *vao, GLuint *tf, GLuint *buffer, GLuint *fbo);\nstatic void run_process_gl(process_args *a);",
         "declare persistent iOS ProcessVertices objects")
     shader = replace_once(shader,
         """    GLuint vao, tf, buffer;
     glGenVertexArrays(1, &vao); glBindVertexArray(vao);
     glGenTransformFeedbacks(1, &tf); glBindTransformFeedback(GL_TRANSFORM_FEEDBACK, tf);
     glGenBuffers(1, &buffer); glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, buffer);""",
-        """    GLuint vao = 0, tf = 0, buffer = 0;
-    if (!void_ios_process_objects(&vao, &tf, &buffer)) {
+        """    GLuint vao = 0, tf = 0, buffer = 0, fbo = 0;
+    if (!void_ios_process_objects(&vao, &tf, &buffer, &fbo)) {
         free(floats); free(integers);
         a->result = D3DERR_INVALIDCALL;
         return;
@@ -833,6 +833,33 @@ void s2r_process_end(void)
         "    glDeleteBuffers(1, &buffer); glDeleteTransformFeedbacks(1, &tf); glDeleteVertexArrays(1, &vao);",
         "    /* iOS ProcessVertices objects are retained by the private EAGL context. */",
         "retain iOS ProcessVertices objects between preview calls")
+
+    shader = replace_once(shader,
+        """        glEnable(GL_RASTERIZER_DISCARD);
+        glBeginTransformFeedback(GL_POINTS); glDrawArrays(GL_POINTS, 0, (GLsizei)a->count); glEndTransformFeedback();""",
+        """        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        GLenum pv_fbo_status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+        if (pv_fbo_status != GL_FRAMEBUFFER_COMPLETE) {
+            NSLog(@"[Sims2][pv] ProcessVertices incomplete FBO before draw: 0x%04x", pv_fbo_status);
+            a->result = D3DERR_INVALIDCALL;
+            goto restore;
+        }
+        glEnable(GL_RASTERIZER_DISCARD);
+        glBeginTransformFeedback(GL_POINTS);
+        GLenum pv_begin_error = glGetError();
+        glDrawArrays(GL_POINTS, 0, (GLsizei)a->count);
+        GLenum pv_draw_error = glGetError();
+        glEndTransformFeedback();
+        GLenum pv_end_error = glGetError();
+        if (pv_begin_error != GL_NO_ERROR || pv_draw_error != GL_NO_ERROR ||
+            pv_end_error != GL_NO_ERROR) {
+            NSLog(@"[Sims2][pv] transform-feedback errors begin=0x%04x draw=0x%04x end=0x%04x count=%u",
+                  pv_begin_error, pv_draw_error, pv_end_error, a->count);
+            a->result = D3DERR_INVALIDCALL;
+            goto restore;
+        }""",
+        "validate FBO and isolate transform-feedback GL errors")
+
     shader_path.write_text(shader, encoding="utf-8")
     changes.append("Give iOS ProcessVertices a complete offscreen framebuffer and reuse its VAO/transform-feedback/output-buffer objects")
 
