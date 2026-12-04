@@ -867,7 +867,7 @@ void s2r_process_end(void)
         """        const float *data = glMapBufferRange(GL_TRANSFORM_FEEDBACK_BUFFER, 0, (GLsizeiptr)bytes, GL_MAP_READ_BIT);
         GLenum pv_map_error = glGetError();
         if (!data || pv_map_error != GL_NO_ERROR)
-            void_log("[pv] transform-feedback map failed data=%p error=%X bytes=%zu", data, pv_map_error, bytes);
+            void_log("[pv] transform-feedback map failed data=%p error=%X bytes=%zu", (void *)data, pv_map_error, bytes);
         if (data) {""",
         "diagnose transform-feedback readback map")
     shader = replace_once(shader,
