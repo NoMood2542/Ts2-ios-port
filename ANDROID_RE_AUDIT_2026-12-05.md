@@ -94,8 +94,8 @@ These calls can block the UIKit main thread for up to the native query timeout. 
 
 ## 6. Explicit non-claims
 
-- No source code fix has been applied in this audit.
-- No new IPA was built.
+- No direct edits were made to the pinned upstream source tree in the repository. A deterministic build-time overlay is now committed and will patch the ephemeral upstream checkout during Codemagic.
+- The overlay and host regression gate have not yet been executed by Codemagic; no new IPA was built.
 - No new iPhone runtime test was performed.
 - The 0.4.1-dev renderer fixes are candidates, not a confirmed explanation of the blue ground/roof-only symptom.
 - No Android-vs-iOS FPS parity claim is made.
