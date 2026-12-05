@@ -15,6 +15,7 @@ checks = {
     "build records optimization level": 'S2BuildOptLevel' in build and 'S2_IOS_OPT_LEVEL' in build,
     "build records main slice": 'S2BuildMainSliceNS' in build and 'S2_IOS_MAIN_SLICE_NS' in build,
     "build validates main slice range": '1000000 || S2_IOS_MAIN_SLICE_NS > 10000000' in build,
+    "build rejects oversized main slice input before arithmetic": ' ${#S2_IOS_MAIN_SLICE_NS} > 8 ' in build,
     "launcher prints source revision": 'objectForInfoDictionaryKey:@"S2BuildCommitSHA"' in root,
     "launcher prints pinned source and optimization": 'objectForInfoDictionaryKey:@"S2BuildUpstreamSHA"' in root and 'objectForInfoDictionaryKey:@"S2BuildOptLevel"' in root,
     "launcher passes selected main slice to runtime": 'objectForInfoDictionaryKey:@"S2BuildMainSliceNS"' in root and 'setenv("S2_IOS_MAIN_SLICE_NS"' in root,
