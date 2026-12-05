@@ -104,7 +104,7 @@ static const unsigned S2TouchSwipeTimeState=1024u;
 @property (nonatomic,assign) unsigned cheatSerial,cheatContext,cheatGroup;
 @property (nonatomic,assign) uint64_t cheatSize,cheatEpoch;
 @property (nonatomic,assign) BOOL cheatCatalogRequest;
-@property (nonatomic,strong) UIButton *settingsButton,*toolsButton,*photoShootButton,*photoCancelButton;
+@property (nonatomic,strong) UIButton *settingsButton,*toolsButton,*photoShootButton,*photoCancelButton,*testingCheatsButton;
 @property (nonatomic,strong) UISlider *targetRadiusSlider;
 @property (nonatomic,strong) UILabel *targetRadiusValueLabel,*targetRadiusTitleLabel,*targetRadiusHintLabel,*apkHintLabel,*uiScaleValueLabel;
 @property (nonatomic,strong) UIView *toolMenuPanel,*settingsPanel,*textEditPanel;
@@ -114,9 +114,11 @@ static const unsigned S2TouchSwipeTimeState=1024u;
 @property (nonatomic,assign) unsigned toolMenuContext,toolMenuEpoch,textCommandSerial;
 @property (nonatomic,assign) uint64_t toolMenuSize;
 @property (nonatomic,strong) dispatch_block_t textPollTask,toolMenuPollTask;
-@property (nonatomic,assign) BOOL textCommandPending,textHintShown,floorHintShown,timeHintShown;
+@property (nonatomic,assign) BOOL textCommandPending,textHintShown,floorHintShown,timeHintShown,testingCheatsEnabled;
 @property (nonatomic,assign) unsigned lastWorldContext;
 - (BOOL)finishTap;
+- (BOOL)worldTapAllowed;
+- (void)toggleTestingCheats;
 - (BOOL)townLotControlsVisible;
 - (BOOL)townLotReady;
 - (BOOL)canPlaceTownLot;
@@ -224,6 +226,7 @@ static const unsigned S2TouchSwipeTimeState=1024u;
 }
 - (void)buildAPKControls {
     self.settingsButton=[self controlButton:@"⚙" accessibility:@"Interface settings" action:@selector(showTouchSettings)];
+    self.testingCheatsButton=[self controlButton:@"☐ testingcheats" accessibility:@"Shift-click testing cheats" action:@selector(toggleTestingCheats)];
     self.toolsButton=[self controlButton:@"…" accessibility:@"Game tools" action:@selector(showToolMenu)];
     UILongPressGestureRecognizer *toolLongPress=[[UILongPressGestureRecognizer alloc]initWithTarget:self action:@selector(toolButtonLongPressed:)];
     toolLongPress.minimumPressDuration=.45;toolLongPress.cancelsTouchesInView=NO;
@@ -232,7 +235,7 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     self.photoCancelButton=[self controlButton:@"×" accessibility:@"Exit photo mode" action:@selector(exitPhotoMode)];
     self.photoShootButton.titleLabel.font=[UIFont systemFontOfSize:13 weight:UIFontWeightBold];
     self.photoCancelButton.titleLabel.font=[UIFont systemFontOfSize:18 weight:UIFontWeightBold];
-    for(UIView *v in @[self.settingsButton,self.toolsButton,self.photoShootButton,self.photoCancelButton]){
+    for(UIView *v in @[self.settingsButton,self.testingCheatsButton,self.toolsButton,self.photoShootButton,self.photoCancelButton]){
         v.hidden=YES;[self addSubview:v];
     }
     self.targetRadiusSlider=[[UISlider alloc]initWithFrame:CGRectZero];
@@ -275,6 +278,7 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     CGFloat top=MAX(12.0,self.safeAreaInsets.top+8.0);
     CGFloat bottom=MAX(12.0,self.safeAreaInsets.bottom+8.0);
     self.settingsButton.frame=CGRectMake(self.bounds.size.width-right-52,top,52,48);
+    self.testingCheatsButton.frame=CGRectMake(self.bounds.size.width-right-194,top,134,44);
     self.toolsButton.frame=CGRectMake(self.bounds.size.width-right-52,self.bounds.size.height-bottom-48,52,48);
     self.photoCancelButton.frame=CGRectMake(self.bounds.size.width-right-48,self.bounds.size.height-bottom-48,44,44);
     self.photoShootButton.frame=CGRectMake(self.bounds.size.width-right-160,self.bounds.size.height-bottom-48,104,44);
@@ -299,6 +303,13 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     BOOL options=(mode&(S2TouchOptions|1u|S2TouchChooser|S2TouchLoading|S2TouchLotInfo|S2TouchTextFocus))==S2TouchOptions;
     BOOL inLot=options&&(((world?world:self.lastWorldContext)&(S2TouchLive|S2TouchBuy|S2TouchBuild))!=0);
     self.settingsButton.hidden=blocked||!options;
+    BOOL developerCheats=s2i_touch_testing_cheats()!=0;
+    BOOL showTestingCheats=mode==S2TouchLive&&developerCheats;
+    if(!developerCheats)self.testingCheatsEnabled=NO;
+    self.testingCheatsButton.hidden=blocked||!showTestingCheats;
+    [self.testingCheatsButton setTitle:(self.testingCheatsEnabled?@"☑ testingcheats":@"☐ testingcheats")
+                              forState:UIControlStateNormal];
+    self.testingCheatsButton.accessibilityValue=self.testingCheatsEnabled?@"On":@"Off";
     self.targetRadiusSlider.hidden=blocked||!inLot;
     self.targetRadiusTitleLabel.hidden=self.targetRadiusSlider.hidden;
     self.targetRadiusHintLabel.hidden=self.targetRadiusSlider.hidden||
@@ -331,6 +342,13 @@ static const unsigned S2TouchSwipeTimeState=1024u;
             [self showAPKHint:@"Swipe up or down with three fingers to change floors." duration:4.5];
         }
     }
+}
+- (void)toggleTestingCheats {
+    if(s2i_touch_context()!=S2TouchLive||!s2i_touch_testing_cheats())return;
+    self.testingCheatsEnabled=!self.testingCheatsEnabled;
+    [self refreshAPKControls];
+    [self showAPKHint:(self.testingCheatsEnabled?@"Shift-click testing cheats enabled.":@"Shift-click testing cheats disabled.")
+              duration:2.0];
 }
 - (void)showAPKHint:(NSString *)message duration:(NSTimeInterval)duration {
     if(!message.length)return;
@@ -755,6 +773,7 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     self.raiseButton.enabled=heightReady;
     self.lowerButton.enabled=heightReady;
     self.cancelButton.enabled=objectCancelReady||(townLotVisible&&[self canCancelTownLot]);
+    [self refreshAPKControls];
 }
 - (void)scheduleObjectControlRefresh:(unsigned)attempts {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.12*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
@@ -1566,6 +1585,13 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     }
     self.lastPoint=p;
 }
+- (BOOL)worldTapAllowed {
+    if((self.hitKind&3)!=2)return NO;
+    uint32_t tool=(uint32_t)self.originTool;
+    if(self.originContext==S2TouchLive)return tool<=1u;
+    return (self.originContext==S2TouchBuy||self.originContext==S2TouchBuild)&&
+        (tool==1u||tool==5u);
+}
 - (void)activateWorldTarget:(S2ITouchWorldTarget)target delayed:(BOOL)delayed {
     if(![self originStillValid]||!s2i_touch_world_confirm(target.x,target.y,target.key)||![self originStillValid])return;
     CGFloat gw=(CGFloat)(uint32_t)self.originSize,gh=(CGFloat)(uint32_t)(self.originSize>>32);
@@ -1574,12 +1600,20 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     CGFloat ox=(self.bounds.size.width-gw*scale)*.5,oy=(self.bounds.size.height-gh*scale)*.5;
     float x=(float)((ox+target.x*scale)/self.bounds.size.width);
     float y=(float)((oy+target.y*scale)/self.bounds.size.height);
-    unsigned context=self.originContext,epoch=(unsigned)self.originEpoch;uint64_t size=self.originSize;
+    unsigned context=self.originContext,epoch=(unsigned)self.originEpoch;
+    uint64_t size=self.originSize,tool=self.originTool;
+    BOOL shifted=context==S2TouchLive&&self.testingCheatsEnabled&&s2i_touch_testing_cheats()!=0;
+    CGPoint pickupAnchor=CGPointMake(ox+target.x*scale,oy+target.y*scale);
     dispatch_block_t press=^{
         if(s2i_touch_context()!=context||s2i_touch_game_size()!=size||s2i_touch_layout_epoch()!=epoch)return;
+        if((context==S2TouchBuy||context==S2TouchBuild)&&(uint32_t)tool==1u){
+            self.pickupAnchorPoint=pickupAnchor;self.pickupAnchorValid=YES;
+        }
         s2i_touch_mouse_move(x,y,(float)self.bounds.size.width,(float)self.bounds.size.height);
+        if(shifted)s2i_touch_key(0xA0u,1);
         s2i_touch_mouse_button(0,1);
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.09*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+            if(shifted)s2i_touch_key(0xA0u,0);
             s2i_touch_mouse_button(0,0);
         });
     };
@@ -1587,15 +1621,15 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     else press();
 }
 - (BOOL)tryWorldTargetTap {
-    if((self.hitKind&3)!=2 || self.originContext!=S2TouchLive ||
-       (self.originTool&0xffffffffu)>1u)return NO;
+    if(![self worldTapAllowed])return NO;
     S2ITouchWorldTarget *targets=calloc(S2I_WORLD_TARGET_LIMIT,sizeof(*targets));
-    if(!targets)return YES;
+    if(!targets)return NO;
     int count=s2i_touch_world_targets((float)(self.downPoint.x/self.bounds.size.width),
         (float)(self.downPoint.y/self.bounds.size.height),(int)[self targetRadiusValue],
         (float)self.bounds.size.width,(float)self.bounds.size.height,
         targets,S2I_WORLD_TARGET_LIMIT);
-    if(count<=0||![self originStillValid]){free(targets);return YES;}
+    if(count<=0){free(targets);return NO;}
+    if(![self originStillValid]){free(targets);return YES;}
     if(count==1){S2ITouchWorldTarget target=targets[0];free(targets);[self activateWorldTarget:target delayed:YES];return YES;}
     S2WorldTargetMenu *menu=[[S2WorldTargetMenu alloc]initWithFrame:self.bounds targets:targets
         count:(NSUInteger)count gameSize:self.originSize selection:^(S2ITouchWorldTarget target){
@@ -1604,8 +1638,8 @@ static const unsigned S2TouchSwipeTimeState=1024u;
         }];
     menu.cancelled=^{self.targetMenu=nil;self.validOrigin=NO;};
     free(targets);
-    if(menu){self.targetMenu=menu;[self addSubview:menu];}
-    return YES;
+    if(menu){self.targetMenu=menu;[self addSubview:menu];return YES;}
+    return NO;
 }
 - (void)tapNativeTextFieldAtPoint:(CGPoint)point {
     unsigned context=self.originContext,epoch=self.originEpoch;uint64_t size=self.originSize;
@@ -1640,10 +1674,17 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     CGPoint point=self.pickedPoint;unsigned context=self.originContext,epoch=(unsigned)self.originEpoch;uint64_t size=self.originSize;
     float x=(float)(point.x/self.bounds.size.width),y=(float)(point.y/self.bounds.size.height);
     CGFloat width=self.bounds.size.width,height=self.bounds.size.height;
+    BOOL shifted=[self worldTapAllowed]&&context==S2TouchLive&&
+        self.testingCheatsEnabled&&s2i_touch_testing_cheats()!=0;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.05*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
         if(s2i_touch_context()!=context||s2i_touch_game_size()!=size||s2i_touch_layout_epoch()!=epoch)return;
-        s2i_touch_mouse_move(x,y,(float)width,(float)height);s2i_touch_mouse_button(0,1);
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.09*NSEC_PER_SEC)),dispatch_get_main_queue(),^{s2i_touch_mouse_button(0,0);});
+        s2i_touch_mouse_move(x,y,(float)width,(float)height);
+        if(shifted)s2i_touch_key(0xA0u,1);
+        s2i_touch_mouse_button(0,1);
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.09*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+            if(shifted)s2i_touch_key(0xA0u,0);
+            s2i_touch_mouse_button(0,0);
+        });
     });
     return YES;
 }
