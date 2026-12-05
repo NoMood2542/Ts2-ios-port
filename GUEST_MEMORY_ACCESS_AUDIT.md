@@ -175,3 +175,18 @@ This is a build gate, not a completed test result: it has not run yet. If it rep
 The Darwin patch generator now emits a compile-time guard in `recomp_types.h`: when `VOID_IOS_APP` is defined, `VOID_GUEST_BASE + VOID_GUEST_SPAN` must not exceed the XNU iOS ARM64 user VM ceiling (`0x0000000FC0000000`). The iOS SDK probe independently asserts the 32 GiB base plus 4 GiB span fits that range.
 
 **Verified in GitHub Actions run #218:** patched upstream/lifter, iOS vm_map API probe, host ARM64 object compile (including `memory.c` and the range guard), combined symbol audit, 16 KiB Darwin exact-window runtime probe, and unsigned launcher build all PASS. The 4 GiB runtime probe runs on the macOS 16 KiB host, not on an iPhone.
+
+
+## 16. Cached checked-access fast path (isolated iOS branch; validation pending)
+
+The original checked-access prototype acquired the single global `vm_lock` and called `range_access()` for every scalar/vector load and store. That meant the lifted guest's hottest memory operations paid a mutex acquisition plus a page-state/protection walk each time. The iOS runtime log showed high guest CPU time; the exact percentage attributable to this path was not yet measured, but the implementation was an obvious performance risk.
+
+The isolated `work/ios-apk-touch-port` branch now changes that path:
+
+- Common single-4-KiB-page accesses use a 64-entry thread-local direct-mapped cache of `page_state` and `page_protect`, keyed by a global VM epoch.
+- A fast-reader gate protects both the cached metadata check and the actual memory copy.
+- Every VM writer acquires the existing writer mutex, closes the fast-reader gate, drains active readers, updates VM mappings/page metadata, increments the epoch, then reopens the gate. This prevents a concurrent decommit/protect/release from invalidating a pointer while a checked transfer is in flight.
+- Cross-page accesses, cache misses and accesses arriving while the gate is closed retain the exact `range_access()` validator and serialized fallback.
+- Read, write, move and fill helpers all use the same fast/slow contract.
+
+This is a performance implementation, not permission to bypass guest-page validation. It remains **unaccepted** until the patched `memory.c` compiles for iOS ARM64, the concurrency/range stress suite passes, the full generated engine links, and an iPhone benchmark confirms a measurable improvement. No numerical speedup is claimed.
