@@ -26,9 +26,11 @@ The 0.4.1-dev source contains a missing-texture/fixed-function-stage correction 
 
 - New shared helper in `android/host/d3d9_internal.h`: `d3d_ff_stage_enabled(const uint32_t *t, int texture_bound)`.
 - It stops the texture-stage cascade only when the active COLOROP arguments actually read a texture that is not bound.
-- The helper is used by both `android/host/d3d9_ff.c` and `android/render/s2r_ff.c`; `android/render/s2r_draw.c` also uses the same stage rule.
+- The helper is used by `android/host/d3d9_ff.c` and `android/render/s2r_ff.c`; `android/render/s2r_draw.c` uses the same rule when reporting the fixed-function stage cascade.
+- In the pinned 0.4-dev `s2r_ff.c` and `d3d9_ff.c`, the cascade stops only when `t[1] == 1` (COLOROP DISABLE). It does not account for an unbound texture referenced by an active COLOROP. The iOS renderer builder compiles both `s2r_ff.c` and `s2r_draw.c`, so this upstream delta is in the actual iOS renderer source path, not merely an Android-only Java feature.
 - Upstream adds `tools/check_ff_missing_texture.py` to regression-test the behavior.
-- The 0.4.1-dev `d3d9_ff.c` also contains explicit fixed-function color-op handling for operations 19 and 21, with RGB color output separated from the stage ALPHAOP result.
+- The 0.4.1-dev `d3d9_ff.c` changes fixed-function color-op 19 (`MODULATECOLOR_ADDALPHA`) and 21 (`MODULATEINVALPHA_ADDCOLOR`): the RGB expression now includes the relevant alpha term, while stage alpha remains governed by ALPHAOP. The pinned 0.4-dev code instead combines alpha operands into the color-op result. This is a concrete shader-semantic divergence that must be covered by the renderer differential tests.
+- Upstream's `tools/check_ff_missing_texture.py` extracts and compiles the production native and legacy pixel-key builders, then tests active COLOROP arguments, alpha-only use, modifiers, third argument, cascade behavior, and rebinding. This is a strong regression fixture to adapt/run against the exact iOS-pinned checkout before accepting the port.
 
 Why this matters: the observed iOS symptom includes incomplete scene materials/geometry appearance (blue ground and roof-only houses). These upstream changes are plausible renderer-parity candidates, especially missing-texture stage handling. **They are not yet proven to be the cause of the iOS visual defect.** The next step is to compare the exact 0.4-dev and 0.4.1-dev stage state, shader key, generated shader, texture binding, and draw submission for a failing material before porting the fix.
 
