@@ -829,7 +829,7 @@ static const unsigned S2TouchSwipeTimeState=1024u;
 }
 - (void)placeTownLot {
     if(![self canPlaceTownLot])return;
-    self.townLotPlacePending=YES;
+    self.townLotPlacePending=YES;[self refreshObjectControls];
     /* Android places the lot at the cursor left by the lot-drag gesture; do not warp it. */
     s2i_touch_mouse_button(0,1);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.09*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
