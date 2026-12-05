@@ -35,10 +35,22 @@ jobs:
           path: upstream
       - name: Initialize the pinned pcrecomp submodule required by guest-code patches
         run: git -C upstream submodule update --init reference/pcrecomp
+      - name: Initialize pinned dlmalloc headers for host-memory compile
+        run: git -C upstream submodule update --init reference/dlmalloc
       - name: Apply the same pinned Android-to-iOS host patches used by the IPA build
         run: python3 tools/ios_patch_upstream.py upstream
       - name: Verify cached guest-memory fast path invariants
         run: python3 tools/check_ios_vm_fast_access.py
+      - name: Compile patched guest-memory runtime for iOS ARM64
+        run: |
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          xcrun --sdk iphoneos clang -fsyntax-only \
+            -target arm64-apple-ios16.0 -isysroot "$SDK" \
+            -ffixed-x18 -DVOID_IOS_APP=1 -DVOID_GUEST_SEGMENTED=0 -DRECOMP_TRACE \
+            -std=gnu11 -fno-strict-aliasing -fwrapv \
+            -I upstream/android/host -I upstream/android/runtime \
+            -I upstream/android/launcher/native -I upstream/reference/dlmalloc \
+            upstream/android/host/memory.c
       - name: Compile gameplay touch overlay against iOS 16 SDK
         run: |
           SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
