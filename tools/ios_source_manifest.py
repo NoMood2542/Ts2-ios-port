@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / "upstream"
 OUT = Path("ios-source-manifest.json")
-PIN = "3bebe11e1067af564a3e43e3b943a6a8ed82413b"
+PIN = "7721ffd150492ee2b8126e9c7ff0e85763afaf42"
 BUILDER = ROOT / "tools/build_android.py"
 
 # Explicit source-level boundaries confirmed by the pinned upstream builder.
