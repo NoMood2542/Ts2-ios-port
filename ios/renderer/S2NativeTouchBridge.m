@@ -386,8 +386,7 @@ int s2i_touch_ui_pick_poll(uint32_t serial, float vw, float vh, int *kind, float
     void_input_screen_size(&w, &h);
     if (w <= 0 || h <= 0) return -1;
     *kind = result;
-    float vw = (float)w, vh = (float)h;
-    /* The overlay converts this normalized point through its matching view size. */
+    /* Match the original synchronous adapter's aspect-fit/letterbox transform. */
     if (!isfinite(vw) || !isfinite(vh) || vw <= 0 || vh <= 0) return -1;
     float scale = fminf(vw / (float)w, vh / (float)h);
     *picked_x = (((uint32_t)point * scale) + (vw - w * scale) * .5f) / vw;
