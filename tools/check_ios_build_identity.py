@@ -27,7 +27,7 @@ checks = {
     "session log records selected main slice": 'getenv("S2_IOS_MAIN_SLICE_NS")' in startup_patch and 'main_slice_ns=%s' in startup_patch,
     "main slice patch is applied and checked by Codemagic": 'python tools/ios_main_slice_tuning.py' in build and 'python tools/check_ios_main_slice_tuning.py' in build,
     "main slice patch retains 2 ms default": '#define MAIN_SLICE_NS 2000000ull' in main_slice_patch and 'S2_IOS_MAIN_SLICE_NS' in main_slice_patch,
-    "startup logger preserves pre-open lines": all(x in startup_patch for (
+    "startup logger preserves pre-open lines": all(x in startup_patch for x in (
         'IOS_EARLY_LOG_CAPACITY', 'ios_early_log_lines', 'void_log_open(log_path)')),
     "texture preparation start is observable": '[texcache] launcher prepare begin' in root,
     "texture preparation result is observable": '[texcache] launcher prepare result=%d' in root,
