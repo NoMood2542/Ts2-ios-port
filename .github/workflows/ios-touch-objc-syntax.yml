@@ -18,6 +18,8 @@ on:
       - "tools/check_ios_touch_query_diagnostics.py"
       - "tools/ios_runtime_startup_log.py"
       - "tools/check_ios_runtime_startup_log.py"
+      - "tools/ios_machine_wait_diagnostics.py"
+      - "tools/check_ios_machine_wait_diagnostics.py"
       - "tools/check_ios_vm_fast_access.py"
       - ".github/workflows/ios-touch-objc-syntax.yml"
   workflow_dispatch:
@@ -50,6 +52,8 @@ jobs:
           python3 tools/check_ios_touch_query_diagnostics.py
           python3 tools/ios_runtime_startup_log.py
           python3 tools/check_ios_runtime_startup_log.py
+          python3 tools/ios_machine_wait_diagnostics.py
+          python3 tools/check_ios_machine_wait_diagnostics.py
       - name: Compile the patched input pump and native touch barrier for iOS ARM64
         run: |
           SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
@@ -59,7 +63,8 @@ jobs:
             -I upstream/android/host -I upstream/android/runtime \
             -I upstream/android/launcher/native -I upstream/reference/dlmalloc \
             upstream/android/host/input.c upstream/android/host/sims2_touch.c \
-            upstream/android/host/core.c upstream/android/host/main.c
+            upstream/android/host/core.c upstream/android/host/main.c \\
+            upstream/android/host/threads.c
       - name: Verify cached guest-memory fast path invariants
         run: python3 tools/check_ios_vm_fast_access.py
       - name: Compile patched guest-memory runtime for iOS ARM64
