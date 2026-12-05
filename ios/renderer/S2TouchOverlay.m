@@ -1108,7 +1108,7 @@ static const unsigned S2TouchSwipeTimeState=1024u;
         S2TouchOverlay *strongSelf=weakSelf;
         if(!strongSelf||strongSelf.pendingPickSerial!=serial||!strongSelf.primary)return;
         int kind=0;float px=0,py=0;
-        int status=s2i_touch_ui_pick_poll(serial,&kind,&px,&py);
+        int status=s2i_touch_ui_pick_poll(serial,(float)strongSelf.bounds.size.width,(float)strongSelf.bounds.size.height,&kind,&px,&py);
         if(status==0&&CACurrentMediaTime()<strongSelf.pendingPickDeadline){
             [strongSelf schedulePrimaryPickPoll];return;
         }

@@ -376,7 +376,7 @@ int s2i_touch_ui_pick_start(float x, float y, float diameter, float vw, float vh
     return 0;
 }
 
-int s2i_touch_ui_pick_poll(uint32_t serial, int *kind, float *picked_x, float *picked_y)
+int s2i_touch_ui_pick_poll(uint32_t serial, float vw, float vh, int *kind, float *picked_x, float *picked_y)
 {
     int result = 0, w = 0, h = 0;
     uint64_t point = 0;
@@ -388,8 +388,10 @@ int s2i_touch_ui_pick_poll(uint32_t serial, int *kind, float *picked_x, float *p
     *kind = result;
     float vw = (float)w, vh = (float)h;
     /* The overlay converts this normalized point through its matching view size. */
-    *picked_x = (float)(uint32_t)point / vw;
-    *picked_y = (float)(uint32_t)(point >> 32) / vh;
+    if (!isfinite(vw) || !isfinite(vh) || vw <= 0 || vh <= 0) return -1;
+    float scale = fminf(vw / (float)w, vh / (float)h);
+    *picked_x = (((uint32_t)point * scale) + (vw - w * scale) * .5f) / vw;
+    *picked_y = (((uint32_t)(point >> 32) * scale) + (vh - h * scale) * .5f) / vh;
     return 1;
 }
 

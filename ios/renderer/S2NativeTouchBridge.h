@@ -42,7 +42,8 @@ int s2i_touch_ui_pick(float x, float y, float diameter,
 /* Nonblocking primary-pointer UI pick for UIKit. begin: 1 immediate, 0 queued, -1 rejected. poll: 1 complete, 0 pending, -1 stale. */
 int s2i_touch_ui_pick_start(float x, float y, float diameter, float view_width, float view_height,
                             uint32_t *serial, int *kind, float *picked_x, float *picked_y);
-int s2i_touch_ui_pick_poll(uint32_t serial, int *kind, float *picked_x, float *picked_y);
+int s2i_touch_ui_pick_poll(uint32_t serial, float view_width, float view_height,
+                           int *kind, float *picked_x, float *picked_y);
 void s2i_touch_ui_pick_cancel(uint32_t serial);
 /* Build/Buy object lifecycle. All coordinates are normalized to the Metal view. */
 /* Exact APK GameActivity native state and UI commands. */
