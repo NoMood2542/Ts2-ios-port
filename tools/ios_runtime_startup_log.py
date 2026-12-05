@@ -73,12 +73,14 @@ if "[build] source_sha=%s" not in main:
     const char *ios_build_sha = getenv("S2_BUILD_COMMIT_SHA");
     const char *ios_upstream_sha = getenv("S2_BUILD_UPSTREAM_SHA");
     const char *ios_build_opt = getenv("S2_BUILD_OPT_LEVEL");
+    const char *ios_main_slice_ns = getenv("S2_IOS_MAIN_SLICE_NS");
     const char *ios_texcache_result = getenv("S2_TEXCACHE_PREPARE_RESULT");
     const char *ios_texcache_game = getenv("S2_TEXCACHE_GAME_DIR");
-    void_log("[build] source_sha=%s upstream_sha=%s opt=%s",
+    void_log("[build] source_sha=%s upstream_sha=%s opt=%s main_slice_ns=%s",
         ios_build_sha ? ios_build_sha : "unknown",
         ios_upstream_sha ? ios_upstream_sha : "unknown",
-        ios_build_opt ? ios_build_opt : "unknown");
+        ios_build_opt ? ios_build_opt : "unknown",
+        ios_main_slice_ns ? ios_main_slice_ns : "unknown");
     void_log("[texcache] launcher prepare result=%s game=%s",
         ios_texcache_result ? ios_texcache_result : "unknown",
         ios_texcache_game ? ios_texcache_game : game);
