@@ -23,6 +23,13 @@ for token, label in (
 ):
     require(token in source, label + " missing")
 
+yield_hook = source[source.index("static void yield_hook(void)"):source.index("uint32_t void_thread_id(void)")]
+require("if (t_main_thread && !urgent)" in yield_hook,
+        "A/B override must be isolated to non-urgent main guest thread")
+require("uint64_t main_slice_ns = MAIN_SLICE_NS;" in yield_hook,
+        "urgent/non-main path must retain upstream 2 ms slice")
+require("main_slice_ns = atomic_load_explicit(&ios_main_slice_ns" in yield_hook,
+        "main-thread override is not loaded")
 require("void_threads_init(void)" in source, "thread initialization entry missing")
 require("recomp_yield_hook = yield_hook;" in source, "yield hook registration changed")
 require("pthread_cond_wait(registered ? &t_machine_cond : &mcond, &mlock);" in source,
@@ -30,6 +37,6 @@ require("pthread_cond_wait(registered ? &t_machine_cond : &mcond, &mlock);" in s
 require("ticket_next" in source and "ticket_serving" in source,
         "FIFO ticket state missing")
 
-print("PASS: baseline remains 2 ms and override is limited to 1–10 ms on iOS")
+print("PASS: baseline remains 2 ms; only non-urgent main thread accepts 1–10 ms override")
 print("PASS: non-Apple path retains MAIN_SLICE_NS compile-time default")
-print("PASS: audio urgent handoff condition and FIFO lock remain unchanged")
+print("PASS: urgent audio/worker slice remains 2 ms; urgent handoff and FIFO lock are unchanged")
