@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-UPSTREAM_SHA="3bebe11e1067af564a3e43e3b943a6a8ed82413b"
+UPSTREAM_SHA="7721ffd150492ee2b8126e9c7ff0e85763afaf42"
 
 # Keep optimization selection explicit and reproducible. O3 stays opt-in until
 # an A/B run on the same iPhone scene proves a benefit without code-size regressions.
@@ -21,8 +21,8 @@ export S2_IOS_OPT_LEVEL S2_IOS_MAIN_SLICE_NS
 echo "[build] source_sha=${S2_BUILD_COMMIT_SHA} upstream_sha=${UPSTREAM_SHA} opt=${S2_IOS_OPT_LEVEL} main_slice_ns=${S2_IOS_MAIN_SLICE_NS}"
 MOLTENVK_SHA="5189f8de86ec365860f63bf1da736815cfaea5cd"
 GLSLANG_SHA="2222fa5818324771ceb99fd8802e54a50a2fb1a4"
-APK_URL="https://github.com/phys-winner/pc_decomp_ts2/releases/download/0.4-dev/sims2-0.4-dev-3bebe11e.apk"
-APK_SHA="83aa6d8c6fcf02f201a17ae74f298c7bc7f156b4cc47385aa03b2479f198aea4"
+APK_URL="https://github.com/phys-winner/pc_decomp_ts2/releases/download/0.4.1-dev/sims2-0.4.1-dev-7721ffd1.apk"
+APK_SHA="36fe44065edf9c4ecbec049ee6dbdb8f1d4b28b9bc39f0b02d93ef52d5053949"
 S2_EXE_SHA="7b65c2e8cb3100368d3e10db422768d99ef07169a7cee3aa30e6908aefd0ea88"
 IJL15_SHA="41d37bfb0a39017497e0aa373dc01f71ac9c5046c75f7cd269bee52112a5f3a1"
 PRIVATE_BUNDLE="sims2-ios-generated-source.zip"
@@ -67,10 +67,10 @@ python -m pip install -r upstream/requirements.txt
 
 echo "== Download and verify the APK-owned runtime archive =="
 if [ ! -s build/upstream-runtime/runtime.zip ] || [ ! -s build/upstream-runtime/runtime.version ]; then
-  curl -fsSL --retry 3 "$APK_URL" -o build/upstream-runtime/sims2-0.4-dev.apk
-  echo "$APK_SHA  build/upstream-runtime/sims2-0.4-dev.apk" | shasum -a 256 -c -
-  unzip -p build/upstream-runtime/sims2-0.4-dev.apk assets/runtime.zip > build/upstream-runtime/runtime.zip
-  unzip -p build/upstream-runtime/sims2-0.4-dev.apk assets/runtime.version > build/upstream-runtime/runtime.version
+  curl -fsSL --retry 3 "$APK_URL" -o build/upstream-runtime/sims2-0.4.1-dev.apk
+  echo "$APK_SHA  build/upstream-runtime/sims2-0.4.1-dev.apk" | shasum -a 256 -c -
+  unzip -p build/upstream-runtime/sims2-0.4.1-dev.apk assets/runtime.zip > build/upstream-runtime/runtime.zip
+  unzip -p build/upstream-runtime/sims2-0.4.1-dev.apk assets/runtime.version > build/upstream-runtime/runtime.version
 fi
 test -s build/upstream-runtime/runtime.zip
 test -s build/upstream-runtime/runtime.version
@@ -79,7 +79,7 @@ ACTUAL_RUNTIME_SHA="$(shasum -a 256 build/upstream-runtime/runtime.zip | awk '{p
 test "$EXPECTED_RUNTIME_SHA" = "$ACTUAL_RUNTIME_SHA"
 unzip -l build/upstream-runtime/runtime.zip | grep -F 'overlay/EP9/TSBin/Sims2EP9.exe'
 unzip -l build/upstream-runtime/runtime.zip | grep -F 'overlay/EP9/TSBin/ijl15.dll'
-rm -f build/upstream-runtime/sims2-0.4-dev.apk
+rm -f build/upstream-runtime/sims2-0.4.1-dev.apk
 
 echo "== Generate pinned game-derived C source locally (no private repo/token required) =="
 mkdir -p upstream/original
@@ -217,7 +217,7 @@ p = Path("build/sims2-ios-generated-source.zip")
 report = {
     "bundle_bytes": p.stat().st_size,
     "bundle_sha256": hashlib.sha256(p.read_bytes()).hexdigest(),
-    "upstream_commit": "3bebe11e1067af564a3e43e3b943a6a8ed82413b",
+    "upstream_commit": "7721ffd150492ee2b8126e9c7ff0e85763afaf42",
     "contains_original_game_binaries": False,
     "loose_original_pe_inputs_removed": True,
     "storage": "ephemeral Codemagic build workspace; not uploaded to public artifacts",
