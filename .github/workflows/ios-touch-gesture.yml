@@ -10,6 +10,8 @@ on:
       - "ios/renderer/S2NativeTouchBridge.h"
       - "tools/test_ios_touch_gesture.py"
       - "tools/check_ios_build_identity.py"
+      - "tools/ios_runtime_startup_log.py"
+      - "tools/check_ios_runtime_startup_log.py"
       - "tools/ios_build_generated_engine.py"
       - "ios/App/RootViewController.m"
       - "ios/renderer/texture_cache_bridge.c"
