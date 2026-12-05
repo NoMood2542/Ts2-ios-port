@@ -5,6 +5,7 @@ on:
     branches:
       - work/ios-audit-closure
       - work/ios-apk-touch-port
+      - work/ios-upstream-041-compat-audit
     paths:
       - "ios/renderer/S2TouchOverlay.m"
       - "ios/renderer/S2TouchOverlay.h"
@@ -43,7 +44,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: phys-winner/pc_decomp_ts2
-          ref: 3bebe11e1067af564a3e43e3b943a6a8ed82413b
+          ref: 7721ffd150492ee2b8126e9c7ff0e85763afaf42
           path: upstream
       - name: Initialize the pinned pcrecomp submodule required by guest-code patches
         run: git -C upstream submodule update --init reference/pcrecomp
