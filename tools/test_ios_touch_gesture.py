@@ -181,6 +181,10 @@ def check_apk_touch_port(overlay: str, bridge: str, header: str) -> None:
         "Android town-lot rotate key": "if([self townLotReady])[self sendCurrentStateKey:0xBCu];",
         "Android catalog pickup anchor coordinates": "self.pickupAnchorPoint=p;self.pickupAnchorValid=YES;",
         "Android catalog pickup anchor replay": "if(self.pickupAnchorValid){",
+        "Android syncToolToken Hand-to-Object transition": "oldToken==1u&&newToken==2u",
+        "Android pickup requires stable origin context": "s2i_touch_context()==self.originContext&&s2i_touch_game_size()==self.originSize&&",
+        "Android pickup replays stored aim point": "[self updatePreviewAtPoint:self.pickupAnchorPoint];",
+        "Android touch origin captures view size": "self.originViewSize=self.bounds.size;",
         "Android town-lot UI button state": "BOOL townLotVisible=[self townLotControlsVisible]",
         "Android worldTap permits live tool 0/1": "if(self.originContext==S2TouchLive)return tool<=1u;",
         "Android worldTap permits Buy/Build tool 1/5": "(tool==1u||tool==5u);",
@@ -262,6 +266,16 @@ def check_apk_touch_port(overlay: str, bridge: str, header: str) -> None:
         raise AssertionError("testing-cheats toggle must only appear in Live when the native cheat flag is active")
     if "BOOL shifted=[self worldTapAllowed]&&context==S2TouchLive&&" not in overlay:
         raise AssertionError("raw world click must apply Shift only in Live mode")
+    sync_start = overlay.index("- (void)syncToolToken:")
+    sync_end = overlay.index("- (BOOL)worldTapAllowed", sync_start)
+    sync_body = overlay[sync_start:sync_end]
+    if "oldToken==1u&&newToken==2u" not in sync_body or "[self updatePreviewAtPoint:self.pickupAnchorPoint];" not in sync_body:
+        raise AssertionError("Hand-to-Object tool transition must restore the original pickup aim point")
+    down_start = overlay.index("- (void)touchesBegan:")
+    down_end = overlay.index("- (void)touchesMoved:", down_start)
+    down_body = overlay[down_start:down_end]
+    if down_body.index("[self syncToolToken:s2i_touch_tool_token()];") > down_body.index("self.primary=t;"):
+        raise AssertionError("tool token synchronization must happen before the new touch stream begins")
     print("PASS: Android APK pie, drag, CAS, object-twist and pointer-capture semantics are represented")
     print("PASS: Android APK settings, radius UI, photo controls, radial tools and text editor are bridged")
     print("PASS: full-engine native APIs and launcher stubs expose matching iOS touch contracts")
