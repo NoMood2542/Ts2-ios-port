@@ -546,11 +546,13 @@ static NSURL *S2ApplicationSupportDirectory(void)
     NSString *buildCommit = [NSBundle.mainBundle objectForInfoDictionaryKey:@"S2BuildCommitSHA"] ?: @"unknown";
     NSString *buildUpstream = [NSBundle.mainBundle objectForInfoDictionaryKey:@"S2BuildUpstreamSHA"] ?: @"unknown";
     NSString *buildOptimization = [NSBundle.mainBundle objectForInfoDictionaryKey:@"S2BuildOptLevel"] ?: @"unknown";
+    NSString *buildMainSliceNS = [NSBundle.mainBundle objectForInfoDictionaryKey:@"S2BuildMainSliceNS"] ?: @"2000000";
     setenv("S2_BUILD_COMMIT_SHA", buildCommit.UTF8String ?: "unknown", 1);
     setenv("S2_BUILD_UPSTREAM_SHA", buildUpstream.UTF8String ?: "unknown", 1);
     setenv("S2_BUILD_OPT_LEVEL", buildOptimization.UTF8String ?: "unknown", 1);
-    NSLog(@"[build] source_sha=%@ upstream_sha=%@ opt=%@ engine=linked",
-          buildCommit, buildUpstream, buildOptimization);
+    setenv("S2_IOS_MAIN_SLICE_NS", buildMainSliceNS.UTF8String ?: "2000000", 1);
+    NSLog(@"[build] source_sha=%@ upstream_sha=%@ opt=%@ main_slice_ns=%@ engine=linked",
+          buildCommit, buildUpstream, buildOptimization, buildMainSliceNS);
     self.engineRunning = YES;
     self.launchButton.enabled = NO;
     self.importButton.enabled = NO;
