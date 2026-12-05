@@ -104,6 +104,7 @@ python3 -m py_compile \
   tools/ios_guest_cleanup_instrumentation.py \
   tools/ios_extract_guest_function_diagnostic.py \
   tools/ios_prepare_generated_bundle.py
+  tools/check_ios_game_language.py
 test -s tools/ios_cleanup_runtime_diag.c
 clang -std=gnu11 -O2 -Wall -Wextra -Werror -pthread \
   tools/test_ios_cleanup_runtime_diag.c \
@@ -126,6 +127,7 @@ python tools/check_ios_vm_fast_access.py
 echo "== Run Android-to-iOS touch parity regression before expensive code generation =="
 python3 -m py_compile tools/test_ios_touch_gesture.py
 python tools/test_ios_touch_gesture.py
+python tools/check_ios_game_language.py
 
 echo "== Compile the full-engine UIKit bridge against pinned upstream APIs =="
 SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
