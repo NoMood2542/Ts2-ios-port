@@ -51,3 +51,48 @@ These changes are source-backed and compile-checked, but **no measured FPS gain 
 5. Verify Android-parity touch controls on the physical iPhone.
 
 No code is merged to `main` until all required gates pass.
+
+
+## Deep audit update — 2026-12-05
+
+### Re-parsed iPhone A14 frame tail
+
+The latest 78 [s2r-frame] samples from the supplied log (frames 3600 onward) show:
+
+| Metric | Median | P90 | Maximum |
+|---|---:|---:|---:|
+| Frame cadence | 175.9 ms | 501.2 ms | 5,682.3 ms |
+| Game CPU | 112.2 ms | 329.6 ms | 4,364 ms |
+| Machine wait | 39.0 ms | 173.2 ms | 1,282.3 ms |
+| Render CPU | 2.3 ms | 2.7 ms | 20.4 ms |
+
+GPU samples remain around 3.9–5.2 ms. The bottleneck is not explained by GPU execution time alone. Large CPU and machine-wait spikes remain the priority. These are iOS observations, not a same-device comparison against Android.
+
+### Root-cause diagnostics added to this branch
+
+- **Touch query:** The upstream hit-test request uses a 500 ms condition-variable deadline. UIKit touchesBegan reaches that synchronous bridge on the main thread. The old wait=60 values are Darwin ETIMEDOUT. The new diagnostic adds serials for input-pump delivery, target HWND, barrier entry/completion, manager rejection reason and guest/manager thread IDs. The timeout and hit-test behavior are unchanged.
+- **Startup log persistence:** The texture-cache preparation runs before void_game_main() opens sims2.log. Therefore its earlier void_log() messages were emitted before the file existed and were not included in that file. A bounded 64-line early-log buffer now flushes those messages when the session log opens. The launcher also passes the build SHA, pinned upstream SHA, optimization level and texture-cache result into the engine log.
+- **Machine wait:** The old source only attributed waits after the urgent-path threshold; ordinary FIFO waiters used pthread_cond_wait and had no holder attribution. The iOS build-only patch now snapshots the initial holder, guest function and last indirect call for ordinary waits, then logs waits of at least 1 ms, capped at 40 records. It does not change ticket order, the condition-variable wait policy or scheduling.
+
+### Latest CI evidence
+
+- [iOS Touch Objective-C Syntax #47462248812](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/47462248812) — PASS on 37e685401f25f4163a5102f981de1a6dbd1617e5. This applied the diagnostic patches to the pinned upstream tree, passed all diagnostic regression checks, and syntax-compiled input.c, sims2_touch.c, core.c, main.c, threads.c, memory.c, and the iOS Objective-C bridge/overlay for the iOS SDK.
+- [iOS Touch Gesture Parity #47462212323](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/47462212323) — PASS for the touch-parity regression and build-script shell syntax.
+- [iOS Touch Gesture Parity #47461961937](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/47461961937) — PASS for the build identity/cache trace regression.
+
+These are patch, regression and syntax gates. They are not a generated-engine link, IPA installation, physical iPhone test or measured performance gain.
+
+### Optimization policy
+
+The generated engine default is back to -O2. -O3 remains available as an explicit A/B setting only. No performance benefit is claimed until both builds are measured on the same device, save, scene and capture interval, including binary size and physical footprint.
+
+## Current closure boundary
+
+- Source diagnostics and their iOS ARM64 syntax gates: **PASS**.
+- Full generated engine link from the current head: **UNKNOWN**.
+- Unsigned IPA from the current head: **UNKNOWN**.
+- Runtime touch-query cause: **UNKNOWN until the new serial-stage fields are present in a device log**.
+- Runtime machine-wait holder/function: **UNKNOWN until the new [machine] guest wait records are present in a device log**.
+- ETC2 cache preparation result: **UNKNOWN**. The renderer previously reported no converted textures, but the reason was not logged in sims2.log because preparation diagnostics happened before log-file creation. The new early-log buffer fixes observability; it does not itself prove a cache hit or successful conversion.
+
+Main remains unchanged; no merge has been made.
