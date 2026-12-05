@@ -745,6 +745,29 @@ access_anchor = """static int range_access(uint32_t address, uint32_t size, int 
 
 int void_vm_readable(uint32_t address, uint32_t size) { return range_access(address, size, 0); }
 int void_vm_writable(uint32_t address, uint32_t size) { return range_access(address, size, 1); }"""
+access_anchor_041 = """static int range_access(uint32_t address, uint32_t size, int write)
+{
+    if (!size) return 1;
+    uint64_t end = (uint64_t)address + size;
+    if (end > 0x100000000ull) return 0;
+    for (uint32_t p = address >> 12; p <= (uint32_t)((end - 1) >> 12); ++p) {
+        if (page_state[p] != ST_COMMIT) return 0;
+        int prot = host_prot(page_protect[p]);
+        if (!(prot & PROT_READ) || (write && !(prot & PROT_WRITE))) return 0;
+    }
+    return 1;
+}
+
+/* The caller already checked accessibility of this aligned word. */
+int void_vm_snapshot_safe(uint32_t address)
+{
+    uint32_t page = address >> 12;
+    return page_state[page] == ST_COMMIT && !alloc_file_backed[page_alloc[page]];
+}
+
+int void_vm_readable(uint32_t address, uint32_t size) { return range_access(address, size, 0); }
+int void_vm_writable(uint32_t address, uint32_t size) { return range_access(address, size, 1); }"""
+
 access_addition = """static int range_access(uint32_t address, uint32_t size, int write)
 {
     if (!size) return 1;
@@ -861,9 +884,24 @@ int void_vm_fill_checked(uint32_t destination, int value, uint32_t size)
     vm_access_leave();
     return ok;
 }"""
-if (source.count(access_anchor) != 1):
-    raise SystemExit("memory.c: expected exact guest range_access and query wrapper block")
-source = source.replace(access_anchor, access_addition, 1)
+snapshot_helper = """/* The caller already checked accessibility of this aligned word. */
+int void_vm_snapshot_safe(uint32_t address)
+{
+    uint32_t page = address >> 12;
+    return page_state[page] == ST_COMMIT && !alloc_file_backed[page_alloc[page]];
+}"""
+
+access_addition_041 = access_addition.replace(
+    "static int vm_cached_range_access",
+    snapshot_helper + "\\n\\nstatic int vm_cached_range_access",
+    1,
+)
+if source.count(access_anchor) == 1:
+    source = source.replace(access_anchor, access_addition, 1)
+elif source.count(access_anchor_041) == 1:
+    source = source.replace(access_anchor_041, access_addition_041, 1)
+else:
+    raise SystemExit("memory.c: expected 0.4-dev or 0.4.1-dev guest-memory query block")
 changes.append("Replace per-guest-access VM mutex/page-table walks with a gate-protected thread-local page cache; VM writers drain readers and invalidate caches by epoch")
 
 host_path = root / "android/host/host.h"
