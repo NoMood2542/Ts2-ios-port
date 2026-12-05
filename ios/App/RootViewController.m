@@ -546,6 +546,9 @@ static NSURL *S2ApplicationSupportDirectory(void)
     NSString *buildCommit = [NSBundle.mainBundle objectForInfoDictionaryKey:@"S2BuildCommitSHA"] ?: @"unknown";
     NSString *buildUpstream = [NSBundle.mainBundle objectForInfoDictionaryKey:@"S2BuildUpstreamSHA"] ?: @"unknown";
     NSString *buildOptimization = [NSBundle.mainBundle objectForInfoDictionaryKey:@"S2BuildOptLevel"] ?: @"unknown";
+    setenv("S2_BUILD_COMMIT_SHA", buildCommit.UTF8String ?: "unknown", 1);
+    setenv("S2_BUILD_UPSTREAM_SHA", buildUpstream.UTF8String ?: "unknown", 1);
+    setenv("S2_BUILD_OPT_LEVEL", buildOptimization.UTF8String ?: "unknown", 1);
     NSLog(@"[build] source_sha=%@ upstream_sha=%@ opt=%@ engine=linked",
           buildCommit, buildUpstream, buildOptimization);
     self.engineRunning = YES;
@@ -632,6 +635,9 @@ static NSURL *S2ApplicationSupportDirectory(void)
         }
         NSLog(@"[texcache] launcher prepare begin game=%@", game);
         int textureCacheResult = s2r_ios_prepare_texture_cache(game.UTF8String, 2);
+        NSString *textureCacheResultText = [NSString stringWithFormat:@"%d", textureCacheResult];
+        setenv("S2_TEXCACHE_PREPARE_RESULT", textureCacheResultText.UTF8String, 1);
+        setenv("S2_TEXCACHE_GAME_DIR", game.UTF8String ?: "unknown", 1);
         NSLog(@"[texcache] launcher prepare result=%d game=%@", textureCacheResult, game);
         if (textureProgressTimer) dispatch_source_cancel(textureProgressTimer);
         if (textureCacheResult < 0) {
