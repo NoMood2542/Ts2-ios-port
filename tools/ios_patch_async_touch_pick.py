@@ -182,8 +182,9 @@ if "camera_queue_trace_logs" not in touch:
     touch = replace_once(
         touch,
         "static unsigned query_zero_logs, slider_reject_logs, pick_owner_context;",
-        "static unsigned query_zero_logs, slider_reject_logs, pick_owner_context;\nstatic _Atomic unsigned async_pick_trace_logs, async_pick_result_logs;
-static _Atomic unsigned camera_queue_trace_logs, camera_apply_trace_logs;",
+        """static unsigned query_zero_logs, slider_reject_logs, pick_owner_context;
+static _Atomic unsigned async_pick_trace_logs, async_pick_result_logs;
+static _Atomic unsigned camera_queue_trace_logs, camera_apply_trace_logs;""",
         "camera diagnostic counters",
     )
     touch = replace_once(
