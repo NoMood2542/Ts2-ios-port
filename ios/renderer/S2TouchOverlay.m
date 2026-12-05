@@ -110,6 +110,7 @@ static const unsigned S2TouchSwipeTimeState=1024u;
 @property (nonatomic,assign) BOOL textCommandPending,textHintShown,floorHintShown,timeHintShown;
 @property (nonatomic,assign) unsigned lastWorldContext;
 - (BOOL)finishTap;
+- (void)cancelPendingPrimaryPick;
 @end
 
 @implementation S2TouchOverlay
@@ -448,7 +449,7 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     toggle.accessibilityIdentifier=key;return row;
 }
 - (void)cancelGestureState {
-    [self cancelLongPress];[self stopHeightRepeat];[self endCameraContact];[self stopFling];
+    [self cancelPendingPrimaryPick];[self cancelLongPress];[self stopHeightRepeat];[self endCameraContact];[self stopFling];
     if(self.heldWorldCapture){
         s2i_touch_key(0x1Bu,1);
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.09*NSEC_PER_SEC)),dispatch_get_main_queue(),^{s2i_touch_key(0x1Bu,0);});
@@ -1487,7 +1488,7 @@ static const unsigned S2TouchSwipeTimeState=1024u;
 }
 - (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     (void)event;
-    if(self.pendingPickSerial&&self.primary&&[touches containsObject:self.primary]){self.pendingPrimaryEnded=YES;return;}
+    if(self.pendingPickSerial&&self.primary&&[touches containsObject:self.primary]){[self recordVelocityForTouch:self.primary event:event];self.pendingPrimaryEnded=YES;return;}
     if(self.pendingPickSerial&&self.pendingSecondaryTouch&&[touches containsObject:self.pendingSecondaryTouch]){self.pendingSecondaryTouch=nil;return;}
     if(self.floorSwipeActive&&([touches containsObject:self.primary]||[touches containsObject:self.secondary]||[touches containsObject:self.tertiary])){
         self.primary=nil;self.secondary=nil;self.tertiary=nil;self.floorSwipeActive=NO;self.floorSwipeDone=YES;

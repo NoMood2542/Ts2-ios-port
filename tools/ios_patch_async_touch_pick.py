@@ -133,8 +133,8 @@ if "pick_running" not in touch:
         "cancel pending or in-flight async pick")
     touch = replace_once(touch,
         "    if (pending) pick_pending = 0;",
-        "    if (pending) { pick_pending = 0; pick_running = serial; }",
-        "mark query in flight after message dispatch")
+        "    if (pending && !command && !step) { pick_pending = 0; pick_running = serial; }",
+        "mark only native hit tests as in flight")
     touch = replace_once(touch,
         "    if (scan_world) atomic_store(&world_busy, 0);\n    pthread_cond_broadcast(&pick_ready);",
         "    if (scan_world) atomic_store(&world_busy, 0);\n    if (pick_running == serial) pick_running = 0;\n    pthread_cond_broadcast(&pick_ready);",
