@@ -14,7 +14,10 @@ on:
       - "ios/App/RootViewController.m"
       - "ios/App/RootViewController.h"
       - "tools/ios_patch_upstream.py"
+      - "tools/ios_touch_query_diagnostics.py"
+      - "tools/check_ios_touch_query_diagnostics.py"
       - "tools/check_ios_vm_fast_access.py"
+      - ".github/workflows/ios-touch-objc-syntax.yml"
       - ".github/workflows/ios-touch-objc-syntax.yml"
   workflow_dispatch:
 
@@ -39,6 +42,11 @@ jobs:
         run: git -C upstream submodule update --init reference/dlmalloc
       - name: Apply the same pinned Android-to-iOS host patches used by the IPA build
         run: python3 tools/ios_patch_upstream.py upstream
+      - name: Trace and verify the iOS touch-query barrier
+        run: |
+          python3 -m py_compile tools/ios_touch_query_diagnostics.py tools/check_ios_touch_query_diagnostics.py
+          python3 tools/ios_touch_query_diagnostics.py
+          python3 tools/check_ios_touch_query_diagnostics.py
       - name: Verify cached guest-memory fast path invariants
         run: python3 tools/check_ios_vm_fast_access.py
       - name: Compile patched guest-memory runtime for iOS ARM64
