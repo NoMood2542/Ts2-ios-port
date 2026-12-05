@@ -1,0 +1,97 @@
+name: Sims 2 iOS Full Engine Build
+
+on:
+  push:
+    branches:
+      - work/ios-upstream-041-compat-audit
+    paths:
+      - .github/workflows/ios-full-engine-build.yml
+      - codemagic.yaml
+      - tools/codemagic_full_engine_build.sh
+      - tools/ios_build_generated_engine.py
+      - tools/ios_build_host_objects.py
+      - tools/ios_build_renderer_objects.py
+      - tools/ios_patch_*.py
+      - tools/check_ios_*.py
+      - ios/App/**
+      - ios/renderer/**
+      - ios/probes/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sims2-ios-full-engine-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build full ARM64 engine and unsigned IPA
+    runs-on: macos-15-intel
+    timeout-minutes: 360
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select the pinned Xcode toolchain when available
+        run: |
+          set -euo pipefail
+          if [[ -d /Applications/Xcode_16.4.app/Contents/Developer ]]; then
+            sudo xcode-select --switch /Applications/Xcode_16.4.app/Contents/Developer
+          fi
+          echo "=== Runner ==="
+          sw_vers
+          uname -a
+          df -h /
+          echo "=== Xcode ==="
+          xcode-select -p
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          echo "=== Homebrew ==="
+          brew --version
+
+      - name: Validate full-build script
+        run: |
+          set -euo pipefail
+          bash -n tools/codemagic_full_engine_build.sh
+          test -s tools/codemagic_full_engine_build.sh
+          test -s ios/App/project.yml
+
+      - name: Build full Sims 2 engine and unsigned IPA
+        run: |
+          set -euo pipefail
+          bash tools/codemagic_full_engine_build.sh
+
+      - name: Verify final IPA
+        run: |
+          set -euo pipefail
+          IPA="build/Sims2iOS-unsigned.ipa"
+          test -s "$IPA"
+          unzip -t "$IPA"
+          unzip -Z1 "$IPA" | grep -Fx "Payload/Sims2iOS.app/Sims2iOS"
+          unzip -Z1 "$IPA" | grep -Fx "Payload/Sims2iOS.app/runtime.zip"
+          unzip -Z1 "$IPA" | grep -Fx "Payload/Sims2iOS.app/runtime.version"
+          echo "PASS: unsigned IPA contains the app executable and pinned runtime resources"
+
+      - name: Upload unsigned IPA and build evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sims2iOS-unsigned-ipa-${{ github.sha }}
+          path: |
+            build/Sims2iOS-unsigned.ipa
+            ios-engine-link-boundary.json
+            ios-private-source-report.json
+            ios-host-object-report.json
+            ios-renderer-object-report.json
+            ios-generated-compile-report.json
+            ios-source-inventory.json
+            ios-source-manifest.json
+            build/ios-glslang/ios-glslang-build-report.json
+            build/ios-native-app-symbols.txt
+          if-no-files-found: warn
+          retention-days: 7
