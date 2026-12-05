@@ -82,6 +82,10 @@ static const unsigned S2TouchSwipeTimeState=1024u;
 @property (nonatomic,assign) CFTimeInterval pendingPickDeadline;
 @property (nonatomic,assign) BOOL pendingPrimaryEnded;
 @property (nonatomic,strong) UITouch *pendingSecondaryTouch;
+@property (nonatomic,assign) uint32_t pendingSecondaryPickSerial;
+@property (nonatomic,assign) CFTimeInterval pendingSecondaryPickDeadline;
+@property (nonatomic,assign) CGPoint deferredSecondaryStart,deferredPrimaryStart;
+@property (nonatomic,assign) BOOL deferredSecondaryBaseline;
 @property (nonatomic,strong) UIButton *rotateButton,*placeButton,*cancelButton,*raiseButton,*lowerButton;
 @property (nonatomic,strong) UILabel *objectCostLabel;
 @property (nonatomic,strong) dispatch_block_t heightRepeatTask;
@@ -111,6 +115,11 @@ static const unsigned S2TouchSwipeTimeState=1024u;
 @property (nonatomic,assign) unsigned lastWorldContext;
 - (BOOL)finishTap;
 - (void)cancelPendingPrimaryPick;
+- (void)cancelPendingSecondaryPick;
+- (void)scheduleSecondaryPickPoll;
+- (void)finishSecondaryPickWithKind:(int)kind picked:(BOOL)picked;
+- (void)cancelActiveTouches;
+- (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event;
 @end
 
 @implementation S2TouchOverlay
@@ -1069,10 +1078,17 @@ static const unsigned S2TouchSwipeTimeState=1024u;
         s2i_touch_mouse_button(0,1);self.heldPress=YES;self.heldButton=NO;
     }
 }
+- (void)cancelPendingSecondaryPick {
+    uint32_t serial=self.pendingSecondaryPickSerial;
+    self.pendingSecondaryPickSerial=0;self.pendingSecondaryPickDeadline=0;
+    if(serial)s2i_touch_ui_pick_cancel(serial);
+}
 - (void)cancelPendingPrimaryPick {
     uint32_t serial=self.pendingPickSerial;
     self.pendingPickSerial=0;self.pendingPickDeadline=0;self.pendingPrimaryEnded=NO;self.pendingSecondaryTouch=nil;
+    self.deferredSecondaryBaseline=NO;
     if(serial)s2i_touch_ui_pick_cancel(serial);
+    [self cancelPendingSecondaryPick];
 }
 - (void)finishPrimaryPickWithKind:(int)kind point:(CGPoint)point {
     self.hitKind=kind;self.pickedPoint=point;
@@ -1101,6 +1117,58 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     CFTimeInterval delay=MAX(0.0,0.45-elapsed);
     if((self.hitKind&S2TouchPieItem)==0&&!((self.hitKind&3)==2&&[self buildBuyContext:self.originContext]&&self.originTool==2))
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(delay*NSEC_PER_SEC)),dispatch_get_main_queue(),self.longPressTask);
+}
+- (void)finishSecondaryPickWithKind:(int)secondKind picked:(BOOL)secondPicked {
+    if(![self originStillValid]){[self cancelActiveTouches];return;}
+    BOOL firstWorld=(self.hitKind&3)==2,secondWorld=secondPicked&&(secondKind&3)==2;
+    BOOL contextAllowsCamera=!(self.originContext&S2TouchBlockers)&&
+      (!(self.originContext&S2TouchTextFocus)||(self.originContext&S2TouchCAS));
+    BOOL cameraAllowed=contextAllowsCamera&&([self isNavigationContext:self.originContext tool:self.originTool]||
+      (((self.originContext&(S2TouchBuy|S2TouchBuild))!=0)&&self.originTool>=2));
+    BOOL casUiPan=(self.originContext&S2TouchCAS)!=0&&
+        (self.hitKind&3)==1&&secondPicked&&(secondKind&3)==1;
+    BOOL objectTwist=self.previewActive&&(self.hitKind&3)==2&&self.originTool==2&&
+        (self.moved||self.longPressed)&&[self previewStillValid];
+    BOOL uiFirst=(self.hitKind&3)==1&&secondWorld;
+    BOOL mixed=(self.originContext&(S2TouchCAS|S2TouchTextFocus))==0&&
+      (((self.hitKind&3)==1&&secondWorld)||(firstWorld&&secondPicked&&(secondKind&3)==1));
+    self.uiPanActive=casUiPan;self.objectTwistActive=objectTwist;
+    self.pairGestureActive=!casUiPan&&!objectTwist&&cameraAllowed&&((firstWorld&&secondWorld)||mixed);
+    if(self.pairGestureActive&&uiFirst&&[self isNavigationContext:self.originContext tool:self.originTool]){
+        CGPoint b=[self.secondary locationInView:self];
+        s2i_touch_mouse_move((float)(b.x/self.bounds.size.width),(float)(b.y/self.bounds.size.height),
+            (float)self.bounds.size.width,(float)self.bounds.size.height);
+    }
+    if(self.pairGestureActive&&!self.cameraActive&&
+       !(self.originContext&(S2TouchCAS|S2TouchTextFocus|S2TouchBlockers))){
+        self.cameraActive=YES;s2i_touch_camera_contact(1);
+    }
+}
+- (void)scheduleSecondaryPickPoll {
+    uint32_t serial=self.pendingSecondaryPickSerial;
+    if(!serial)return;
+    __weak typeof(self) weakSelf=self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(16*NSEC_PER_MSEC)),dispatch_get_main_queue(),^{
+        S2TouchOverlay *strongSelf=weakSelf;
+        if(!strongSelf||strongSelf.pendingSecondaryPickSerial!=serial||!strongSelf.secondary)return;
+        int kind=0;float px=0,py=0;
+        int status=s2i_touch_ui_pick_poll(serial,(float)strongSelf.bounds.size.width,
+            (float)strongSelf.bounds.size.height,&kind,&px,&py);
+        if(status==0&&CACurrentMediaTime()<strongSelf.pendingSecondaryPickDeadline){
+            [strongSelf scheduleSecondaryPickPoll];return;
+        }
+        strongSelf.pendingSecondaryPickSerial=0;strongSelf.pendingSecondaryPickDeadline=0;
+        if(status!=1||![strongSelf originStillValid]){
+            strongSelf.secondary=nil;strongSelf.multi=NO;strongSelf.pairGestureActive=NO;
+            if(strongSelf.primary)strongSelf.lastPoint=[strongSelf.primary locationInView:strongSelf];
+            if(![strongSelf originStillValid]){[strongSelf cancelActiveTouches];return;}
+            return;
+        }
+        [strongSelf finishSecondaryPickWithKind:kind picked:YES];
+        if(strongSelf.primary&&strongSelf.secondary){
+            [strongSelf touchesMoved:[NSSet setWithObjects:strongSelf.primary,strongSelf.secondary,nil] withEvent:nil];
+        }
+    });
 }
 - (void)schedulePrimaryPickPoll {
     uint32_t serial=self.pendingPickSerial;
@@ -1179,6 +1247,11 @@ static const unsigned S2TouchSwipeTimeState=1024u;
         }
     }else if(!self.secondary&&self.pendingPickSerial){
         self.pendingSecondaryTouch=touches.anyObject;
+        if(self.pendingSecondaryTouch){
+            self.deferredSecondaryStart=[self.pendingSecondaryTouch locationInView:self];
+            self.deferredPrimaryStart=[self.primary locationInView:self];
+            self.deferredSecondaryBaseline=YES;
+        }
         return;
     }else if(!self.secondary){
         UITouch *t=touches.anyObject;if(!t||![self originStillValid]){[self cancelActiveTouches];return;}
@@ -1188,38 +1261,29 @@ static const unsigned S2TouchSwipeTimeState=1024u;
                 dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.09*NSEC_PER_SEC)),dispatch_get_main_queue(),^{s2i_touch_key(0x1Bu,0);});
             }
             s2i_touch_mouse_button(0,0);self.heldPress=self.heldButton=self.heldWorldCapture=NO;
-        }self.widgetSwipe=NO;self.swipeRemainder=0;self.secondary=t;self.multi=YES;self.moved=YES;
-        CGPoint a=[self.primary locationInView:self],b=[t locationInView:self];
-        self.secondaryChordStart=b;
-        int secondKind=0;float secondX=0,secondY=0;
-        CGFloat pickDiameter=48.0/MAX(self.bounds.size.width,1.0);
-        BOOL secondPicked=s2i_touch_ui_pick((float)(b.x/self.bounds.size.width),(float)(b.y/self.bounds.size.height),
-          (float)pickDiameter,(float)self.bounds.size.width,(float)self.bounds.size.height,
-          &secondKind,&secondX,&secondY);
-        BOOL firstWorld=(self.hitKind&3)==2,secondWorld=secondPicked&&(secondKind&3)==2;
-        BOOL contextAllowsCamera=!(self.originContext&S2TouchBlockers)&&
-          (!(self.originContext&S2TouchTextFocus)||(self.originContext&S2TouchCAS));
-        BOOL cameraAllowed=contextAllowsCamera&&([self isNavigationContext:self.originContext tool:self.originTool]||
-          (((self.originContext&(S2TouchBuy|S2TouchBuild))!=0)&&self.originTool>=2));
-        BOOL casUiPan=(self.originContext&S2TouchCAS)!=0&&
-            (self.hitKind&3)==1&&secondPicked&&(secondKind&3)==1;
-        BOOL objectTwist=self.previewActive&&(self.hitKind&3)==2&&self.originTool==2&&
-            (self.moved||self.longPressed)&&[self previewStillValid];
-        BOOL uiFirst=(self.hitKind&3)==1&&secondWorld;
-        BOOL mixed=(self.originContext&(S2TouchCAS|S2TouchTextFocus))==0&&
-          (((self.hitKind&3)==1&&secondWorld)||(firstWorld&&secondPicked&&(secondKind&3)==1));
-        self.uiPanActive=casUiPan;self.objectTwistActive=objectTwist;
-        self.pairGestureActive=!casUiPan&&!objectTwist&&cameraAllowed&&((firstWorld&&secondWorld)||mixed);
-        if(self.pairGestureActive&&uiFirst&&[self isNavigationContext:self.originContext tool:self.originTool]){
-            s2i_touch_mouse_move((float)(b.x/self.bounds.size.width),(float)(b.y/self.bounds.size.height),
-                (float)self.bounds.size.width,(float)self.bounds.size.height);
         }
-        CGFloat dx=b.x-a.x,dy=b.y-a.y;self.pairCenter=CGPointMake((a.x+b.x)*.5,(a.y+b.y)*.5);
+        self.widgetSwipe=NO;self.swipeRemainder=0;self.secondary=t;self.multi=YES;self.moved=YES;
+        CGPoint a,b;
+        if(self.deferredSecondaryBaseline){
+            a=self.deferredPrimaryStart;b=self.deferredSecondaryStart;self.deferredSecondaryBaseline=NO;
+        }else{
+            a=[self.primary locationInView:self];b=[t locationInView:self];
+        }
+        self.secondaryChordStart=b;self.pairCenter=CGPointMake((a.x+b.x)*.5,(a.y+b.y)*.5);
+        CGFloat dx=b.x-a.x,dy=b.y-a.y;
         self.pairDistance=MAX(hypot(dx,dy),1.0);self.pairAngle=atan2(dy,dx);
         self.pairScrollRemainder=self.objectTurnRemainder=0;
-        if(self.pairGestureActive&&!self.cameraActive&&
-           !(self.originContext&(S2TouchCAS|S2TouchTextFocus|S2TouchBlockers))){
-            self.cameraActive=YES;s2i_touch_camera_contact(1);
+        int kind=0;float px=0,py=0;uint32_t serial=0;
+        CGFloat pickDiameter=48.0/MAX(self.bounds.size.width,1.0);
+        int started=s2i_touch_ui_pick_start((float)(b.x/self.bounds.size.width),(float)(b.y/self.bounds.size.height),
+            (float)pickDiameter,(float)self.bounds.size.width,(float)self.bounds.size.height,&serial,&kind,&px,&py);
+        if(started==1){
+            [self finishSecondaryPickWithKind:kind picked:YES];
+        }else if(started==0&&serial){
+            self.pendingSecondaryPickSerial=serial;self.pendingSecondaryPickDeadline=CACurrentMediaTime()+2.0;
+            [self scheduleSecondaryPickPoll];
+        }else{
+            [self finishSecondaryPickWithKind:0 picked:NO];
         }
     }else if(!self.tertiary){
         UITouch *third=touches.anyObject;
@@ -1229,6 +1293,7 @@ static const unsigned S2TouchSwipeTimeState=1024u;
 }
 - (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     if(self.pendingPickSerial){if(self.primary&&[touches containsObject:self.primary])[self recordVelocityForTouch:self.primary event:event];return;}
+    if(self.pendingSecondaryPickSerial){if(self.primary&&[touches containsObject:self.primary])[self recordVelocityForTouch:self.primary event:event];return;}
     BOOL originOK=[self originStillValid];
     if(!originOK&&self.catalogDrag){
         originOK=self.bounds.size.width>0&&self.bounds.size.height>0&&
@@ -1489,7 +1554,17 @@ static const unsigned S2TouchSwipeTimeState=1024u;
 - (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     (void)event;
     if(self.pendingPickSerial&&self.primary&&[touches containsObject:self.primary]){[self recordVelocityForTouch:self.primary event:event];self.pendingPrimaryEnded=YES;return;}
-    if(self.pendingPickSerial&&self.pendingSecondaryTouch&&[touches containsObject:self.pendingSecondaryTouch]){self.pendingSecondaryTouch=nil;return;}
+    if(self.pendingPickSerial&&self.pendingSecondaryTouch&&[touches containsObject:self.pendingSecondaryTouch]){
+        self.pendingSecondaryTouch=nil;self.deferredSecondaryBaseline=NO;return;
+    }
+    if(self.pendingSecondaryPickSerial&&self.secondary&&[touches containsObject:self.primary]){
+        [self cancelActiveTouches];return;
+    }
+    if(self.pendingSecondaryPickSerial&&self.secondary&&[touches containsObject:self.secondary]){
+        [self cancelPendingSecondaryPick];self.secondary=nil;self.multi=NO;self.pairGestureActive=self.uiPanActive=self.objectTwistActive=NO;
+        if(self.primary){self.lastPoint=[self.primary locationInView:self];}
+        return;
+    }
     if(self.floorSwipeActive&&([touches containsObject:self.primary]||[touches containsObject:self.secondary]||[touches containsObject:self.tertiary])){
         self.primary=nil;self.secondary=nil;self.tertiary=nil;self.floorSwipeActive=NO;self.floorSwipeDone=YES;
         self.validOrigin=NO;self.multi=YES;self.widgetSwipe=NO;self.timeSpeedVisible=NO;self.timeSwipeIndicator.hidden=YES;return;
