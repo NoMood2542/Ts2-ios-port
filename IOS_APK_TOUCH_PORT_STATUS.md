@@ -110,3 +110,20 @@ The last 50 two-second [iostat] windows in the supplied log report main-thread m
 The main thread therefore spent about 22% of the sampled wall interval waiting on the machine lock at the median, with a maximum of about 47.5% in one interval. Across all guest threads, the median aggregate wait was about 2.00 seconds per two-second window; that figure can exceed wall time because guest threads wait concurrently. The average main-thread wait per recorded acquisition across those 50 windows is approximately 1.2 ms.
 
 This is direct source-backed evidence of frequent machine-lock contention, not proof of which thread or function is responsible. The new iOS diagnostics sample the initial holder and last indirect call on ordinary waits of at least 1 ms so the next device log can attribute those stalls. The snapshot is an initial-holder observation; queued tickets may mean more than one holder was involved before a waiter was served.
+
+
+
+### Handoff profile and controlled scheduler experiment
+
+The existing log contains 57 ten-second machine-handoff reports. Handoffs have a median of 5,227 per 10 seconds (about 523/s), P90 10,616 and a maximum 12,467. The slowest handoff has median 1.3 ms, P90 11.9 ms and maximum 18.1 ms. This frequent handoff cadence, together with main-thread machine wait around 22% of sampled wall time, justifies testing the 2 ms main-thread slice. It does not by itself prove that changing the slice increases FPS.
+
+The isolated iOS build now supports a reversible A/B variable: S2_IOS_MAIN_SLICE_NS (1,000,000–10,000,000 ns). It applies only to the non-urgent main guest thread. Urgent audio/worker slices and Android retain the upstream 2 ms policy. Default remains 2,000,000 ns. Invalid or oversized values are rejected by the build script; the effective value is written to the app Info.plist and session log.
+
+Required experiment:
+- A: same source SHA, S2_IOS_MAIN_SLICE_NS=2000000, S2_IOS_OPT_LEVEL=-O2
+- B: same source SHA, S2_IOS_MAIN_SLICE_NS=4000000, S2_IOS_OPT_LEVEL=-O2
+- Use the same iPhone, save, scene, graphics settings and capture interval.
+- Compare frame cadence/game CPU/main machine wait/all-thread wait/handoff count and tail, audio underruns/response, touch latency and physical footprint.
+- Reject B if it causes audio underruns, delayed touch/input, worse p90/p95 frame pacing or memory regressions, even if median throughput improves.
+
+No scheduler setting has been promoted to a faster default. The measured winner must be selected by device evidence.
