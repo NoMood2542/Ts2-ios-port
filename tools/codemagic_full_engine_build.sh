@@ -106,6 +106,7 @@ python3 -m py_compile \
   tools/ios_prepare_generated_bundle.py \
   tools/check_ios_game_language.py \
   tools/check_ios_jit_free.py
+  tools/check_ios_ff_renderer_parity.py
 test -s tools/ios_cleanup_runtime_diag.c
 clang -std=gnu11 -O2 -Wall -Wextra -Werror -pthread \
   tools/test_ios_cleanup_runtime_diag.c \
@@ -254,6 +255,7 @@ python tools/check_ios_process_context.py
 python tools/ios_patch_texture_cache.py
 python tools/ios_patch_audio.py
 python tools/check_ios_jit_free.py
+python tools/check_ios_ff_renderer_parity.py
 python tools/check_ios_navigation_input.py
 python tools/check_ios_texture_cache.py
 
