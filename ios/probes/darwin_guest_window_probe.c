@@ -91,7 +91,7 @@ int main(void)
         return fail("mprotect 16 KiB guest page RO", 8);
     if (*byte != 0x5a) return fail("read-only guest page", 9);
 
-    unsigned char resident[(ios_page_probe_size + host_page - 1) / host_page] = {0};
+    unsigned char resident[4] = {0};
     if (mincore(mapped, page, (char *)resident) != 0)
         return fail("mincore guest page", 10);
     if (madvise(mapped, page, MADV_DONTNEED) != 0)
