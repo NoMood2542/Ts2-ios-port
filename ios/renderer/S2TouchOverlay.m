@@ -67,6 +67,7 @@ static const unsigned S2TouchSwipeTimeState=1024u;
 @property (nonatomic,assign) NSInteger hitKind;
 @property (nonatomic,assign) unsigned originContext;
 @property (nonatomic,assign) uint64_t originTool,originSize,originEpoch;
+@property (nonatomic,assign) CGSize originViewSize;
 @property (nonatomic,assign) BOOL moved,multi,cameraActive,validOrigin,pairGestureActive,singleCameraContinuation,heldButton;
 @property (nonatomic,assign) BOOL uiPanActive,objectTwistActive,sliderCapture,heldWorldCapture;
 @property (nonatomic,assign) CGFloat pairScrollRemainder,objectTurnRemainder;
@@ -118,6 +119,8 @@ static const unsigned S2TouchSwipeTimeState=1024u;
 @property (nonatomic,assign) unsigned lastWorldContext;
 - (BOOL)finishTap;
 - (BOOL)worldTapAllowed;
+- (BOOL)stableOriginForPickup;
+- (void)syncToolToken:(uint64_t)value;
 - (void)toggleTestingCheats;
 - (BOOL)townLotControlsVisible;
 - (BOOL)townLotReady;
@@ -1334,7 +1337,10 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     if(!self.primary){
         [self stopFling];self.scrollOwner=0;self.velocityOriginTime=0;self.touchVelocity=CGPointZero;
         self.widgetSwipe=self.chooserPaged=NO;self.swipeRemainder=0;
-        UITouch *t=touches.anyObject;if(!t)return;self.primary=t;
+        UITouch *t=touches.anyObject;if(!t)return;
+        /* Android syncToolToken runs before a new pointer becomes active; preserve a Hand pickup
+           anchor when the native tool changes from token 1 to Object Preview token 2. */
+        [self syncToolToken:s2i_touch_tool_token()];self.primary=t;
         CGPoint p=[t locationInView:self];self.downPoint=self.lastPoint=p;
         self.chordStartTimestamp=t.timestamp;self.chordPossible=YES;self.floorSwipeActive=self.floorSwipeDone=NO;
         self.moved=self.multi=self.longPressed=self.heldPress=NO;self.accumulatedScroll=0;
@@ -1342,6 +1348,7 @@ static const unsigned S2TouchSwipeTimeState=1024u;
         self.pairScrollRemainder=self.objectTurnRemainder=0;[self cancelLongPress];
         self.originContext=s2i_touch_context();self.originTool=s2i_touch_tool_token();
         self.originSize=s2i_touch_game_size();self.originEpoch=s2i_touch_layout_epoch();
+        self.originViewSize=self.bounds.size;
         self.validOrigin=self.originSize!=0;
         int kind=0;float px=0,py=0;uint32_t serial=0;
         CGFloat d=48.0/MAX(self.bounds.size.width,1.0);
@@ -1586,6 +1593,28 @@ static const unsigned S2TouchSwipeTimeState=1024u;
           (float)self.bounds.size.width,(float)self.bounds.size.height);
     }
     self.lastPoint=p;
+}
+- (BOOL)stableOriginForPickup {
+    CGSize size=self.bounds.size;
+    return !self.hidden&&self.window!=nil&&self.originSize!=0&&
+        fabs(size.width-self.originViewSize.width)<0.5&&fabs(size.height-self.originViewSize.height)<0.5&&
+        !self.cheatPanel&&!self.toolMenuPanel&&!self.settingsPanel&&!self.textEditPanel&&!self.targetMenu&&
+        s2i_touch_context()==self.originContext&&s2i_touch_game_size()==self.originSize&&
+        s2i_touch_layout_epoch()==self.originEpoch;
+}
+- (void)syncToolToken:(uint64_t)value {
+    uint32_t oldToken=(uint32_t)self.originTool,newToken=(uint32_t)value;
+    BOOL pickup=oldToken==1u&&newToken==2u&&(self.hitKind&3)==2&&
+        (self.originContext==S2TouchBuy||self.originContext==S2TouchBuild)&&
+        self.pickupAnchorValid&&!self.primary&&!self.secondary&&!self.heldPress&&
+        !self.cameraActive&&!self.singleCameraContinuation&&[self stableOriginForPickup];
+    if(self.previewActive&&self.previewTool!=value)self.previewActive=NO;
+    if(pickup){
+        self.originTool=value;
+        [self updatePreviewAtPoint:self.pickupAnchorPoint];
+    }
+    if(oldToken!=newToken)self.pickupAnchorValid=NO;
+    self.originTool=value;
 }
 - (BOOL)worldTapAllowed {
     if((self.hitKind&3)!=2)return NO;
