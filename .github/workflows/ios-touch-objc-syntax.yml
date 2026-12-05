@@ -29,6 +29,7 @@ on:
       - "tools/check_ios_main_slice_tuning.py"
       - "tools/check_ios_vm_fast_access.py"
       - "tools/check_ios_game_language.py"
+      - "tools/test_ios_touch_gesture.py"
       - ".github/workflows/ios-touch-objc-syntax.yml"
   workflow_dispatch:
 
