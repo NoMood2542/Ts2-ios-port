@@ -105,7 +105,7 @@ python3 -m py_compile \
   tools/ios_extract_guest_function_diagnostic.py \
   tools/ios_prepare_generated_bundle.py \
   tools/check_ios_game_language.py \
-  tools/check_ios_jit_free.py
+  tools/check_ios_jit_free.py \
   tools/check_ios_ff_renderer_parity.py
 test -s tools/ios_cleanup_runtime_diag.c
 clang -std=gnu11 -O2 -Wall -Wextra -Werror -pthread \
