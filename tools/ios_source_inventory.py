@@ -51,7 +51,7 @@ def main():
     inventory = {
         "scope": "static source inventory only; not an iOS build or compatibility verdict",
         "upstream_root": "phys-winner/pc_decomp_ts2",
-        "upstream_commit": "3bebe11e1067af564a3e43e3b943a6a8ed82413b",
+        "upstream_commit": "7721ffd150492ee2b8126e9c7ff0e85763afaf42",
         "builder_rule": "tools/build_android.py host_sources(): android/host/*.c minus release/castaway exclusions, plus android/launcher/native/zipmount.c",
         "host_source_candidates": rels(host),
         "renderer_source_candidates": rels(render),
