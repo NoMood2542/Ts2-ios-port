@@ -30,6 +30,7 @@ The 0.4.1-dev source contains a missing-texture/fixed-function-stage correction 
 - In the pinned 0.4-dev `s2r_ff.c` and `d3d9_ff.c`, the cascade stops only when `t[1] == 1` (COLOROP DISABLE). It does not account for an unbound texture referenced by an active COLOROP. The iOS renderer builder compiles both `s2r_ff.c` and `s2r_draw.c`, so this upstream delta is in the actual iOS renderer source path, not merely an Android-only Java feature.
 - Upstream adds `tools/check_ff_missing_texture.py` to regression-test the behavior.
 - The 0.4.1-dev `d3d9_ff.c` changes fixed-function color-op 19 (`MODULATECOLOR_ADDALPHA`) and 21 (`MODULATEINVALPHA_ADDCOLOR`): the RGB expression now includes the relevant alpha term, while stage alpha remains governed by ALPHAOP. The pinned 0.4-dev code instead combines alpha operands into the color-op result. This is a concrete shader-semantic divergence that must be covered by the renderer differential tests.
+- The same 0.4.1-dev correction is present in `android/render/shaders/ff.frag`, which is the actual fixed-function shader source compiled into the native Vulkan SPIR-V used by iOS. This is the critical iOS path; updating only legacy `d3d9_ff.c` would not correct the active Vulkan renderer.
 - Upstream's `tools/check_ff_missing_texture.py` extracts and compiles the production native and legacy pixel-key builders, then tests active COLOROP arguments, alpha-only use, modifiers, third argument, cascade behavior, and rebinding. This is a strong regression fixture to adapt/run against the exact iOS-pinned checkout before accepting the port.
 
 Why this matters: the observed iOS symptom includes incomplete scene materials/geometry appearance (blue ground and roof-only houses). These upstream changes are plausible renderer-parity candidates, especially missing-texture stage handling. **They are not yet proven to be the cause of the iOS visual defect.** The next step is to compare the exact 0.4-dev and 0.4.1-dev stage state, shader key, generated shader, texture binding, and draw submission for a failing material before porting the fix.
@@ -98,3 +99,14 @@ These calls can block the UIKit main thread for up to the native query timeout. 
 - No new iPhone runtime test was performed.
 - The 0.4.1-dev renderer fixes are candidates, not a confirmed explanation of the blue ground/roof-only symptom.
 - No Android-vs-iOS FPS parity claim is made.
+
+
+## 7. iOS build integration status after this audit
+
+A dedicated CI overlay has been added on `work/ios-nonblocking-touch`:
+- `tools/ios_patch_ff_renderer_parity.py`: applies the reviewed shared missing-texture stage predicate to both native Vulkan and legacy fixed-function key builders, and ports COLOROP 19/21 semantics into the native `ff.frag` shader plus legacy GLSL generator. It is idempotent and fails closed on source-anchor drift.
+- `tools/check_ios_ff_renderer_parity.py`: extracts the actual production native/legacy key builders and host-compiles a regression fixture covering active COLOROP arguments, alpha-only use, argument modifiers, third argument, cascade stopping and texture rebinding. It also checks the native shader's COLOROP 19/21 expressions.
+- `tools/codemagic_full_engine_build.sh` now syntax-checks and runs these two gates before native renderer object compilation.
+- `codemagic.yaml` now includes `work/ios-nonblocking-touch` in the full-engine push trigger.
+
+These changes make the branch eligible for the configured Codemagic full-engine build on push. They do not establish that Codemagic has started or that the build has passed. No IPA/device validation is claimed until the Codemagic run and its artifacts are inspected.
