@@ -740,7 +740,20 @@ access_anchor = """static int range_access(uint32_t address, uint32_t size, int 
 
 int void_vm_readable(uint32_t address, uint32_t size) { return range_access(address, size, 0); }
 int void_vm_writable(uint32_t address, uint32_t size) { return range_access(address, size, 1); }"""
-access_addition = """static int vm_cached_range_access(uint32_t address, uint32_t size, int write)
+access_addition = """static int range_access(uint32_t address, uint32_t size, int write)
+{
+    if (!size) return 1;
+    uint64_t end = (uint64_t)address + size;
+    if (end > 0x100000000ull) return 0;
+    for (uint32_t p = address >> 12; p <= (uint32_t)((end - 1) >> 12); ++p) {
+        if (page_state[p] != ST_COMMIT) return 0;
+        int prot = host_prot(page_protect[p]);
+        if (!(prot & PROT_READ) || (write && !(prot & PROT_WRITE))) return 0;
+    }
+    return 1;
+}
+
+static int vm_cached_range_access(uint32_t address, uint32_t size, int write)
 {
     if (!size) return 1;
     uint64_t end = (uint64_t)address + size;
