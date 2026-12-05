@@ -109,6 +109,37 @@ void s2_touch_ui_pick_cancel(uint32_t serial)
         "async touch-pick implementation",
     )
 
+# Track a request after the owner thread detaches its message but before it publishes the hit-test result.
+if "pick_running" not in touch:
+    touch = replace_once(touch,
+        "static unsigned pick_serial, pick_done;",
+        "static unsigned pick_serial, pick_done, pick_running;",
+        "separate in-flight pick state")
+    touch = replace_once(touch,
+        "ui_command_kind || ui_command_started || pick_pending) {",
+        "ui_command_kind || ui_command_started || pick_pending || pick_running) {",
+        "do not overlap a running async pick")
+    touch = replace_once(touch,
+        "else if (pick_serial != serial || !pick_pending) {",
+        "else if (pick_serial != serial || (!pick_pending && pick_running != serial)) {",
+        "recognize owner-in-flight result while polling")
+    touch = replace_once(touch,
+        """    if (pick_serial == serial && pick_pending) {
+        pick_pending = 0;
+        ++pick_serial;""",
+        """    if (pick_serial == serial && (pick_pending || pick_running == serial)) {
+        pick_pending = 0;
+        ++pick_serial;""",
+        "cancel pending or in-flight async pick")
+    touch = replace_once(touch,
+        "    if (pending) pick_pending = 0;",
+        "    if (pending) { pick_pending = 0; pick_running = serial; }",
+        "mark query in flight after message dispatch")
+    touch = replace_once(touch,
+        "    if (scan_world) atomic_store(&world_busy, 0);\n    pthread_cond_broadcast(&pick_ready);",
+        "    if (scan_world) atomic_store(&world_busy, 0);\n    if (pick_running == serial) pick_running = 0;\n    pthread_cond_broadcast(&pick_ready);",
+        "clear in-flight marker after owner processing")
+
 # Capture why native camera commands are accepted/rejected without changing queue behavior.
 if "camera_queue_trace_logs" not in touch:
     touch = replace_once(
