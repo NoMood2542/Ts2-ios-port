@@ -13,6 +13,8 @@ on:
       - "ios/renderer/S2WorldTargetMenu.h"
       - "ios/App/RootViewController.m"
       - "ios/App/RootViewController.h"
+      - "tools/ios_patch_upstream.py"
+      - "tools/check_ios_vm_fast_access.py"
       - ".github/workflows/ios-touch-objc-syntax.yml"
   workflow_dispatch:
 
