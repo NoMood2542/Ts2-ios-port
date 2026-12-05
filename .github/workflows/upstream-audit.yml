@@ -130,6 +130,9 @@ jobs:
       - name: Verify JIT-free iOS memory and static loader policy
         run: python3 tools/check_ios_jit_free.py
 
+      - name: Verify Android fixed-function renderer parity
+        run: python3 tools/check_ios_ff_renderer_parity.py
+
       - name: Compile portable D3D9 frontend and renderer support candidates
         run: |
           set -euo pipefail
