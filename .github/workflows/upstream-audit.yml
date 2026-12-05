@@ -122,7 +122,7 @@ jobs:
           import json
           from pathlib import Path
           report = json.loads(Path("ios-renderer-patch-report.json").read_text())
-          assert report["renderer_files"] == ["android/render/s2r_vulkan.c", "android/render/s2r_vkdriver.c", "android/render/s2r_process.c", "android/host/d3d9_texcache.c"]
+          assert report["renderer_files"] == ["android/render/s2r_vulkan.c", "android/render/s2r_vkdriver.c", "android/render/s2r_process.c", "android/host/d3d9_shader.c", "android/host/d3d9_texcache.c"]
           assert "VK_EXT_METAL_SURFACE_EXTENSION_NAME" in Path("upstream/android/render/s2r_vulkan.c").read_text()
           print("PASS: Android Vulkan WSI adapted to Metal and portability extensions")
           PY
