@@ -18,13 +18,13 @@ ROOT = Path("upstream")
 
 def function(source: str, name: str) -> str:
     match = re.search(
-        r"^(?:static inline |static )?[^\\n]*\\b" + re.escape(name) + r"\\([^\\n]*\\)\\n\\{",
+        r"^(?:static inline |static )?[^\n]*\b" + re.escape(name) + r"\([^\n]*\)\n\{",
         source,
         re.M,
     )
     if not match:
         raise SystemExit(f"could not extract production function {name}")
-    end = source.find("\\n}\\n", match.start())
+    end = source.find("\n}\n", match.start())
     if end < 0:
         raise SystemExit(f"could not find end of production function {name}")
     return source[match.start():end + 3]
@@ -54,7 +54,7 @@ def main() -> int:
     type_start = native.index("typedef struct ff_pstage {")
     type_end = native.index("_Static_assert", type_start)
     types = native[type_start:type_end]
-    legacy_type_match = re.search(r"typedef struct\\s*\\{[^}]*\\}\\s*ff_fkey;", legacy)
+    legacy_type_match = re.search(r"typedef struct\s*\{[^}]*\}\s*ff_fkey;", legacy)
     if not legacy_type_match:
         raise SystemExit("could not extract legacy ff_fkey type")
 
@@ -89,7 +89,7 @@ static int stages(unsigned expected) {
     native_pixel_key(&renderer,&n,0,0,0);
     legacy_pixel_key(&device,&l,3,0);
     if(!n.valid||n.stages!=expected||l.stage_count!=expected) {
-        printf("FAIL expected %u stages, native %u legacy %u\\n",expected,n.stages,l.stage_count);
+        printf("FAIL expected %u stages, native %u legacy %u\n",expected,n.stages,l.stage_count);
         return 0;
     }
     return 1;
@@ -111,7 +111,7 @@ int main(void) {
         reset();const unsigned *c=cases[i];uint32_t *t=device.st.tss[0];
         t[1]=c[0];t[26]=c[1];t[2]=c[2];t[3]=c[3];t[4]=2;t[5]=c[4];
         device.st.textures[0]=c[5]?&texture:NULL;
-        if(!stages(c[6])) { printf("case %u\\n",i);return 1; }
+        if(!stages(c[6])) { printf("case %u\n",i);return 1; }
     }
     reset();
     for(unsigned s=0;s<3;++s) {
@@ -129,10 +129,10 @@ int main(void) {
 }
 '''
     source = (
-        host + types + legacy_type_match.group(0) + "\\n" +
-        function(header, "d3d_ff_stage_enabled") + "\\n#define pixel_key native_pixel_key\\n" +
-        function(native, "pixel_key") + "\\n#undef pixel_key\\n#define pixel_key legacy_pixel_key\\n" +
-        function(legacy, "pixel_key") + "\\n#undef pixel_key\\n" + cases
+        host + types + legacy_type_match.group(0) + "\n" +
+        function(header, "d3d_ff_stage_enabled") + "\n#define pixel_key native_pixel_key\n" +
+        function(native, "pixel_key") + "\n#undef pixel_key\n#define pixel_key legacy_pixel_key\n" +
+        function(legacy, "pixel_key") + "\n#undef pixel_key\n" + cases
     )
     clang = shutil.which("clang") or shutil.which("cc")
     if not clang:
@@ -146,10 +146,10 @@ int main(void) {
             text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         )
         if compiled.returncode:
-            raise SystemExit("fixed-function regression compile failed:\\n" + compiled.stdout[-12000:])
+            raise SystemExit("fixed-function regression compile failed:\n" + compiled.stdout[-12000:])
         tested = subprocess.run([str(exe_path)], text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         if tested.returncode:
-            raise SystemExit("fixed-function regression failed:\\n" + tested.stdout[-12000:])
+            raise SystemExit("fixed-function regression failed:\n" + tested.stdout[-12000:])
         print(tested.stdout.strip())
     print("PASS native ff.frag COLOROP 19/21 source assertions")
     return 0
