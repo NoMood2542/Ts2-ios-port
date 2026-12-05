@@ -112,6 +112,8 @@ clang -std=gnu11 -O2 -Wall -Wextra -Werror -pthread \
 python tools/ios_patch_upstream.py upstream
 python tools/ios_touch_query_diagnostics.py
 python tools/check_ios_touch_query_diagnostics.py
+python tools/ios_patch_async_touch_pick.py
+python tools/check_ios_async_touch_pick.py
 python tools/ios_runtime_startup_log.py
 python tools/check_ios_runtime_startup_log.py
 python tools/ios_machine_wait_diagnostics.py

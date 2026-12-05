@@ -357,4 +357,44 @@ int s2i_touch_ui_pick(float x, float y, float diameter, float vw, float vh,
     *picked_y = (((uint32_t)(point >> 32) * scale) + (vh - h * scale) * .5f) / vh;
     return 1;
 }
+
+int s2i_touch_ui_pick_start(float x, float y, float diameter, float vw, float vh,
+                            uint32_t *serial, int *kind, float *picked_x, float *picked_y)
+{
+    int gx, gy, ex, ey;
+    if (!serial || !kind || !picked_x || !picked_y) return -1;
+    *serial = 0; *kind = 0; *picked_x = x; *picked_y = y;
+    if (s2_touch_context() & S2_TOUCH_LOADING) { *kind = 1; return 1; }
+    if (!isfinite(diameter) || diameter <= 0 || diameter > .25f ||
+        !s2i_point(x, y, vw, vh, &gx, &gy)) return -1;
+    float edge_x = x < .5f ? x + diameter : x - diameter;
+    if (!s2i_point(edge_x, y, vw, vh, &ex, &ey)) return -1;
+    (void)ey;
+    uint32_t request = s2_touch_ui_pick_begin(gx, gy, abs(ex - gx));
+    if (!request) return -1;
+    *serial = request;
+    return 0;
+}
+
+int s2i_touch_ui_pick_poll(uint32_t serial, int *kind, float *picked_x, float *picked_y)
+{
+    int result = 0, w = 0, h = 0;
+    uint64_t point = 0;
+    if (!kind || !picked_x || !picked_y) return -1;
+    int status = s2_touch_ui_pick_poll(serial, &result, &point);
+    if (status <= 0) return status;
+    void_input_screen_size(&w, &h);
+    if (w <= 0 || h <= 0) return -1;
+    *kind = result;
+    float vw = (float)w, vh = (float)h;
+    /* The overlay converts this normalized point through its matching view size. */
+    *picked_x = (float)(uint32_t)point / vw;
+    *picked_y = (float)(uint32_t)(point >> 32) / vh;
+    return 1;
+}
+
+void s2i_touch_ui_pick_cancel(uint32_t serial)
+{
+    s2_touch_ui_pick_cancel(serial);
+}
 #endif /* S2_IOS_LAUNCHER_ONLY */
