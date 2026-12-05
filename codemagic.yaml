@@ -20,7 +20,7 @@ workflows:
       - name: Checkout pinned upstream source
         script: |
           set -euo pipefail
-          UPSTREAM_SHA="3bebe11e1067af564a3e43e3b943a6a8ed82413b"
+          UPSTREAM_SHA="7721ffd150492ee2b8126e9c7ff0e85763afaf42"
           git init upstream
           git -C upstream remote add origin https://github.com/phys-winner/pc_decomp_ts2.git
           git -C upstream fetch --depth 1 origin "$UPSTREAM_SHA"
@@ -224,6 +224,8 @@ workflows:
         - pattern: work/ios-audit-closure
           include: true
         - pattern: work/ios-apk-touch-port
+          include: true
+        - pattern: work/ios-upstream-041-compat-audit
           include: true
 
     cache:
