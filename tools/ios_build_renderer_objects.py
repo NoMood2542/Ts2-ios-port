@@ -231,7 +231,7 @@ def main() -> int:
             raise SystemExit(f"MojoShader archive is missing exported symbol {symbol}")
 
     report = {
-        "upstream_commit": "3bebe11e1067af564a3e43e3b943a6a8ed82413b",
+        "upstream_commit": "7721ffd150492ee2b8126e9c7ff0e85763afaf42",
         "target": "arm64-apple-ios16.0",
         "scope": "native D3D9/Vulkan frontend object compilation, frontend static archive, undefined-symbol inventory, and MojoShader static archive; no game corpus or final engine link",
         "renderer_frontend_archive": frontend_archive.relative_to(ROOT).as_posix(),
