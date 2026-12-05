@@ -14,14 +14,14 @@ def require(ok: bool, message: str) -> None:
         raise SystemExit("FAIL: " + message)
 
 
-java_match = re.search(r'CODES\\s*=\\s*\\{([^}]*)\\}', preferences, re.S)
-native_match = re.search(r'game_languages\\[\\]\\s*=\\s*\\{(.*?)\\};', native, re.S)
+java_match = re.search(r'CODES\s*=\s*\{([^}]*)\}', preferences, re.S)
+native_match = re.search(r'game_languages\[\]\s*=\s*\{(.*?)\};', native, re.S)
 require(java_match is not None, "Android GamePreferences.CODES was not found")
 require(native_match is not None, "native game_languages table was not found")
 
 android_codes = re.findall(r'"([a-z]+)"', java_match.group(1))
-native_codes = re.findall(r'\\{"([a-z]+)",\\s*\\d+\\}', native_match.group(1))
-ios_codes = re.findall(r'@\\{"code":\\s*@"([a-z]+)"', ios)
+native_codes = re.findall(r'\{"([a-z]+)",\s*\d+\}', native_match.group(1))
+ios_codes = re.findall(r'@\{@"code":\s*@"([a-z]+)"', ios)
 ios_game_codes = [code for code in ios_codes if code != "system"]
 
 require(len(android_codes) == 21, f"Android language table changed unexpectedly: {len(android_codes)} codes")
