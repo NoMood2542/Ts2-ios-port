@@ -93,6 +93,7 @@ clang -std=gnu11 -O2 -Wall -Wextra -Werror -pthread \
   -o build/ios-cleanup-runtime-diag-test
 ./build/ios-cleanup-runtime-diag-test
 python tools/ios_patch_upstream.py upstream
+python tools/check_ios_vm_fast_access.py
 
 echo "== Run Android-to-iOS touch parity regression before expensive code generation =="
 python3 -m py_compile tools/test_ios_touch_gesture.py
