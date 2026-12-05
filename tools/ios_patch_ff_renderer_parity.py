@@ -9,10 +9,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import subprocess
 from pathlib import Path
 
 ROOT = Path("upstream")
 REPORT = Path("ios-ff-renderer-parity-patch-report.json")
+PINNED_SHA = "3bebe11e1067af564a3e43e3b943a6a8ed82413b"
+REFERENCE_SHA = "7721ffd150492ee2b8126e9c7ff0e85763afaf42"
 
 
 def replace_once(source: str, old: str, new: str, label: str) -> tuple[str, bool]:
@@ -33,6 +36,12 @@ def digest(path: Path) -> str:
 
 
 def main() -> int:
+    actual_sha = subprocess.check_output(
+        ["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True
+    ).strip()
+    if actual_sha != PINNED_SHA:
+        raise SystemExit(f"renderer parity overlay expects upstream {PINNED_SHA}, got {actual_sha}")
+
     header_path = ROOT / "android/host/d3d9_internal.h"
     legacy_path = ROOT / "android/host/d3d9_ff.c"
     native_path = ROOT / "android/render/s2r_ff.c"
@@ -111,15 +120,16 @@ int d3d_ff_bind(d3d_device *dev, int *attr_count, int *usage, int *index, uint32
 
     # Fail closed: all three production paths must now use the shared rule,
     # and the native SPIR-V source must contain the corrected color operations.
-    assert "static inline int d3d_ff_stage_enabled" in header
-    assert "d3d_ff_stage_enabled(t, d->st.textures[s] != NULL)" in legacy
-    assert "d3d_ff_stage_enabled(t, d->dev->st.textures[s] != NULL)" in native
-    assert "a1.rgb * a2.rgb + vec3(a1.a)" in shader
-    assert "(vec3(1.0) - a1.rgb) * a2.rgb + vec3(a1.a)" in shader
+    assert header.count("static inline int d3d_ff_stage_enabled") == 1
+    assert legacy.count("d3d_ff_stage_enabled(t, d->st.textures[s] != NULL)") == 1
+    assert native.count("d3d_ff_stage_enabled(t, d->dev->st.textures[s] != NULL)") == 1
+    assert shader.count("a1.rgb * a2.rgb + vec3(a1.a)") == 1
+    assert shader.count("(vec3(1.0) - a1.rgb) * a2.rgb + vec3(a1.a)") == 1
 
     report = {
-        "upstream_base": "3bebe11e1067af564a3e43e3b943a6a8ed82413b",
+        "upstream_base": PINNED_SHA,
         "overlay_reference": "0.4.1-dev renderer corrections",
+        "reference_commit": REFERENCE_SHA,
         "scope": "fixed-function missing-texture cascade and COLOROP 19/21 semantics",
         "changed": changes,
         "source_sha256": {
