@@ -63,7 +63,7 @@ jobs:
             -I upstream/android/host -I upstream/android/runtime \
             -I upstream/android/launcher/native -I upstream/reference/dlmalloc \
             upstream/android/host/input.c upstream/android/host/sims2_touch.c \
-            upstream/android/host/core.c upstream/android/host/main.c \\
+            upstream/android/host/core.c upstream/android/host/main.c \
             upstream/android/host/threads.c
       - name: Verify cached guest-memory fast path invariants
         run: python3 tools/check_ios_vm_fast_access.py
