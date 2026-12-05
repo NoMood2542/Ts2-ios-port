@@ -18,6 +18,8 @@ on:
       - "tools/check_ios_touch_query_diagnostics.py"
       - "tools/ios_patch_async_touch_pick.py"
       - "tools/check_ios_async_touch_pick.py"
+      - "tools/ios_patch_texture_cache.py"
+      - "tools/check_ios_texture_cache.py"
       - "tools/ios_runtime_startup_log.py"
       - "tools/check_ios_runtime_startup_log.py"
       - "tools/ios_machine_wait_diagnostics.py"
@@ -57,6 +59,9 @@ jobs:
           python3 -m py_compile tools/ios_patch_async_touch_pick.py tools/check_ios_async_touch_pick.py
           python3 tools/ios_patch_async_touch_pick.py
           python3 tools/check_ios_async_touch_pick.py
+          python3 -m py_compile tools/ios_patch_texture_cache.py tools/check_ios_texture_cache.py
+          python3 tools/ios_patch_texture_cache.py
+          python3 tools/check_ios_texture_cache.py
           python3 tools/ios_runtime_startup_log.py
           python3 tools/check_ios_runtime_startup_log.py
           python3 tools/ios_machine_wait_diagnostics.py
