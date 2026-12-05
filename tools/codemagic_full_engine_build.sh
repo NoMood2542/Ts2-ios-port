@@ -101,6 +101,8 @@ PY
 echo "== Apply checked guest-memory and Darwin patches before code generation =="
 python3 -m py_compile \
   tools/ios_patch_upstream.py \
+  tools/ios_patch_ff_renderer_parity.py \
+  tools/check_ios_ff_renderer_parity.py \
   tools/ios_guest_cleanup_instrumentation.py \
   tools/ios_extract_guest_function_diagnostic.py \
   tools/ios_prepare_generated_bundle.py
