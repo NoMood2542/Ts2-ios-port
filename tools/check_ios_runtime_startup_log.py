@@ -24,11 +24,12 @@ require("ios_early_log_count = 0;" in core[flush_at:unlock_at], "early log buffe
 
 open_main = main.index("void_log_open(log_path);")
 build_log = main.index('void_log("[build] source_sha=%s')
+require("main_slice_ns=%s" in main[build_log:cache_log if "cache_log" in locals() else len(main)], "session log does not record configured main slice")
 cache_log = main.index('void_log("[texcache] launcher prepare result=%s')
 first_host_log = main.index('void_log("[void] The Sims 2 ARM64 host')
 require(open_main < build_log < cache_log < first_host_log,
         "build/cache metadata must be logged after the session file is opened")
-for token in ("S2_BUILD_COMMIT_SHA", "S2_BUILD_UPSTREAM_SHA", "S2_BUILD_OPT_LEVEL",
+for token in ("S2_BUILD_COMMIT_SHA", "S2_BUILD_UPSTREAM_SHA", "S2_BUILD_OPT_LEVEL", "S2_IOS_MAIN_SLICE_NS",
               "S2_TEXCACHE_PREPARE_RESULT", "S2_TEXCACHE_GAME_DIR"):
     require(token in main, "main.c does not read " + token)
 
