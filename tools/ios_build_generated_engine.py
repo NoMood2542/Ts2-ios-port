@@ -145,7 +145,7 @@ def main() -> int:
         "reference/astcenc/Source", "reference/etcpak",
         "generated/sims2-x86", "generated/ijl15-x86",
     ]
-    opt_level = os.environ.get("S2_IOS_OPT_LEVEL", "-O3")
+    opt_level = os.environ.get("S2_IOS_OPT_LEVEL", "-O2")
     if opt_level not in ("-O2", "-O3"):
         raise SystemExit("S2_IOS_OPT_LEVEL must be -O2 or -O3")
 
