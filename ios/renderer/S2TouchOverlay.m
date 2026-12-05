@@ -124,6 +124,8 @@ static const unsigned S2TouchSwipeTimeState=1024u;
 - (BOOL)canPlaceTownLot;
 - (BOOL)canCancelTownLot;
 - (void)refreshObjectControls;
+- (void)refreshAPKControls;
+- (void)showAPKHint:(NSString *)message duration:(NSTimeInterval)duration;
 - (void)sendCurrentStateKey:(unsigned)key;
 - (void)cancelPendingPrimaryPick;
 - (void)cancelPendingSecondaryPick;
