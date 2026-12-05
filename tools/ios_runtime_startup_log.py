@@ -122,7 +122,13 @@ main_path = ROOT / "android/host/main.c"
 main = main_path.read_text(encoding="utf-8")
 if "[build] source_sha=%s" not in main:
     if "#include <stdlib.h>" not in main:
-        main = replace_once(main, "#include <errno.h>\n", "#include <errno.h>\\n#include <stdlib.h>\\n", "main.c stdlib include")
+        main = replace_once(
+            main,
+            "#include <unistd.h>",
+            """#include <stdlib.h>
+#include <unistd.h>""",
+            "main.c stdlib include",
+        )
     main = replace_once(
         main,
         """    void_log_open(log_path);
