@@ -56,7 +56,8 @@ static void yield_hook(void)""",
         """    int urgent = thread_urgent();
     uint64_t main_slice_ns = MAIN_SLICE_NS;
 #if defined(__APPLE__)
-    main_slice_ns = atomic_load_explicit(&ios_main_slice_ns, memory_order_relaxed);
+    if (t_main_thread && !urgent)
+        main_slice_ns = atomic_load_explicit(&ios_main_slice_ns, memory_order_relaxed);
 #endif
     if ((t_main_thread || urgent) && now_ns() - t_held_since < main_slice_ns &&
         (urgent || !atomic_load_explicit(&machine_urgent, memory_order_relaxed))) return;""",
@@ -82,6 +83,6 @@ static void yield_hook(void)""",
 elif "S2_IOS_MAIN_SLICE_NS" not in source or "main_slice_ns = atomic_load_explicit" not in source:
     raise SystemExit("threads.c: partial main-slice tuning patch detected")
 
-print("PASS: iOS main slice accepts 1–10 ms A/B overrides; default remains 2 ms")
+print("PASS: iOS main-thread slice accepts 1–10 ms A/B overrides; default remains 2 ms")
 print("PASS: non-Apple MAIN_SLICE_NS policy remains compile-time unchanged")
-print("PASS: requested/effective slice value is logged at thread initialization")
+print("PASS: urgent audio/worker slices remain 2 ms and selected main slice is logged")
