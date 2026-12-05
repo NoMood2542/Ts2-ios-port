@@ -112,3 +112,39 @@ The guest-memory fast path remains unaccepted until the full generated engine li
 - The checked guest-memory mutex was a **confirmed source-level hot-path cost**, but its share of the measured frame time is not yet quantified.
 - ETC2 cache preparation, cached guest-memory accesses, and interactive engine QoS are now **implemented in source on the isolated branch**; no device speedup is claimed.
 - Required acceptance: full-engine build/link, new runtime log proving ETC2 cache hit/commit, checked-memory stress test, and same-scene before/after iPhone frame-time + memory comparison.
+
+
+## Deep-audit correction and additional iOS evidence — 2026-12-05
+
+### Frame-tail distribution
+
+A fresh parse of the last 78 frame samples (frames 3600 onward) gives:
+
+| Metric | Median | P90 | Maximum |
+|---|---:|---:|---:|
+| Frame cadence | 175.9 ms | 501.2 ms | 5,682.3 ms |
+| Game CPU | 112.2 ms | 329.6 ms | 4,364 ms |
+| Machine wait | 39.0 ms | 173.2 ms | 1,282.3 ms |
+| Render CPU | 2.3 ms | 2.7 ms | 20.4 ms |
+
+GPU samples remain around 3.9–5.2 ms. This reinforces that lowering render scale or reducing draw calls alone will not address the dominant measured costs.
+
+### Independent machine-lock counters
+
+The last 50 two-second [iostat] intervals show main-guest-thread machine-lock wait with a median of 0.44 seconds per interval, P90 of 0.56 seconds and a maximum of 0.95 seconds. The main thread recorded a median of 359 wait acquisitions per interval (P90 408; maximum 735), corresponding to approximately 1.2 ms average wait per acquisition across those 50 intervals. The all-thread aggregate machine wait has a median of approximately 2.00 seconds per two-second interval; it can exceed wall time because multiple guest threads wait concurrently.
+
+The source of these counters is android/host/iostat.c: void_stat_add() records a separate main-thread subset, and VS_MACHINE counts time inside machine_wait(). This is stronger evidence of real guest-machine lock contention than the frame metric alone, but it does not yet identify which holder/function causes it.
+
+The iOS-only diagnostic patch now snapshots the initial holder thread, current guest function and last indirect call for ordinary waiters, and reports waits of at least 1 ms (maximum 40 records). It leaves FIFO ticket ordering and pthread_cond_wait behavior unchanged. The initial holder snapshot is not necessarily the only holder encountered when multiple tickets are ahead.
+
+### Texture-cache log correction
+
+The earlier runtime log's renderer message still says it found no converted textures. However, the absence of cache-preparation lines from sims2.log was not proof that the launcher skipped preparation or that the IPA was stale: RootViewController invokes the converter before void_game_main() calls void_log_open(), so those void_log() messages went to stderr rather than the session log. The branch now buffers a bounded set of pre-open log messages and flushes them when sims2.log opens, and it passes the build SHA, upstream SHA, optimization level and cache-preparation result into that session log.
+
+Therefore the observed renderer cache miss remains real, but the reason it occurred (scan failure, conversion failure, path mismatch or other state) is still unknown until the newly instrumented app is run.
+
+### Latest static verification
+
+GitHub Actions [iOS Touch Objective-C Syntax #47462248812](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/47462248812) passed on branch commit 37e685401f25f4163a5102f981de1a6dbd1617e5. It applied the upstream diagnostic patches, passed their regression checks, and syntax-compiled the patched input pump, touch barrier, startup logger, machine-wait code, guest-memory runtime and iOS Objective-C touch bridge/overlay for the iOS SDK.
+
+This remains static verification, not a full generated-engine link or an iPhone runtime benchmark. No FPS improvement is claimed.
