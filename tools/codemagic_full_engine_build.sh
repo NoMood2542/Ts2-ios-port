@@ -8,8 +8,8 @@ UPSTREAM_SHA="3bebe11e1067af564a3e43e3b943a6a8ed82413b"
 S2_BUILD_COMMIT_SHA="$(git rev-parse HEAD)"
 S2_IOS_OPT_LEVEL="${S2_IOS_OPT_LEVEL:--O2}"
 S2_IOS_MAIN_SLICE_NS="${S2_IOS_MAIN_SLICE_NS:-2000000}"
-if [[ ! "$S2_IOS_MAIN_SLICE_NS" =~ ^[0-9]+$ ]]; then
-  echo "Invalid S2_IOS_MAIN_SLICE_NS: expected an integer in nanoseconds" >&2
+if [[ ! "$S2_IOS_MAIN_SLICE_NS" =~ ^[0-9]+$ ]] || (( ${#S2_IOS_MAIN_SLICE_NS} > 8 )); then
+  echo "Invalid S2_IOS_MAIN_SLICE_NS: expected at most 8 decimal digits in nanoseconds" >&2
   exit 2
 fi
 S2_IOS_MAIN_SLICE_NS=$((10#$S2_IOS_MAIN_SLICE_NS))
