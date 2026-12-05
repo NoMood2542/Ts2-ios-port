@@ -61,7 +61,7 @@ static unsigned ios_early_log_count;""",
 #ifdef __ANDROID__""",
             "core.c pre-open capture",
         )
-        core_path.write_text(core, encoding="utf-8", newline="\\n")
+        core_path.write_text(core, encoding="utf-8", newline="\n")
     elif queue:
         queue = replace_once(
             queue,
@@ -112,7 +112,7 @@ static unsigned ios_early_log_count;""",
     pthread_mutex_unlock(&log_io);""",
             "log_queue.inc logger-open flush",
         )
-        queue_path.write_text(queue, encoding="utf-8", newline="\\n")
+        queue_path.write_text(queue, encoding="utf-8", newline="\n")
     else:
         raise SystemExit("no supported logger implementation found for early-log buffering")
 elif "ios_early_log_lines" not in core and "ios_early_log_lines" not in queue:
@@ -145,7 +145,7 @@ if "[build] source_sha=%s" not in main:
     void_log("[void] The Sims 2 ARM64 host: game=%s data=%s images=%s", game, data, images);""",
         "main.c post-open identity log",
     )
-    main_path.write_text(main, encoding="utf-8", newline="\\n")
+    main_path.write_text(main, encoding="utf-8", newline="\n")
 elif "ios_texcache_result" not in main:
     raise SystemExit("main.c: partial build/cache identity patch detected")
 
