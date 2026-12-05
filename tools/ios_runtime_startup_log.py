@@ -38,7 +38,7 @@ static unsigned ios_early_log_count;""",
         """    if (log_file) {
         setvbuf(log_file, NULL, _IOLBF, 0);
         for (unsigned i = 0; i < ios_early_log_count; ++i)
-            fprintf(log_file, "%s\\\\n", ios_early_log_lines[i]);
+            fprintf(log_file, "%s\\n", ios_early_log_lines[i]);
         if (ios_early_log_count) fflush(log_file);
         ios_early_log_count = 0;
     }
@@ -47,9 +47,9 @@ static unsigned ios_early_log_count;""",
     )
     core = replace_once(
         core,
-        """    if (log_file) fprintf(log_file, "%s\\\\n", line);
+        """    if (log_file) fprintf(log_file, "%s\\n", line);
 #ifdef __ANDROID__""",
-        """    if (log_file) fprintf(log_file, "%s\\\\n", line);
+        """    if (log_file) fprintf(log_file, "%s\\n", line);
     else if (ios_early_log_count < IOS_EARLY_LOG_CAPACITY)
         snprintf(ios_early_log_lines[ios_early_log_count++],
             sizeof ios_early_log_lines[0], "%s", line);
