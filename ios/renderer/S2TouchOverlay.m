@@ -109,6 +109,7 @@ static const unsigned S2TouchSwipeTimeState=1024u;
 @property (nonatomic,strong) dispatch_block_t textPollTask,toolMenuPollTask;
 @property (nonatomic,assign) BOOL textCommandPending,textHintShown,floorHintShown,timeHintShown;
 @property (nonatomic,assign) unsigned lastWorldContext;
+- (BOOL)finishTap;
 @end
 
 @implementation S2TouchOverlay
@@ -1156,7 +1157,7 @@ static const unsigned S2TouchSwipeTimeState=1024u;
         self.widgetSwipe=self.chooserPaged=NO;self.swipeRemainder=0;
         UITouch *t=touches.anyObject;if(!t)return;self.primary=t;
         CGPoint p=[t locationInView:self];self.downPoint=self.lastPoint=p;
-        self.chordStartTimestamp=CACurrentMediaTime();self.chordPossible=YES;self.floorSwipeActive=self.floorSwipeDone=NO;
+        self.chordStartTimestamp=t.timestamp;self.chordPossible=YES;self.floorSwipeActive=self.floorSwipeDone=NO;
         self.moved=self.multi=self.longPressed=self.heldPress=NO;self.accumulatedScroll=0;
         self.uiPanActive=self.objectTwistActive=self.sliderCapture=self.heldWorldCapture=NO;
         self.pairScrollRemainder=self.objectTurnRemainder=0;[self cancelLongPress];

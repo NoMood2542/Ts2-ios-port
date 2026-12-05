@@ -10,7 +10,7 @@ required = [
     "s2_touch_ui_pick_begin", "s2_touch_ui_pick_poll", "s2_touch_ui_pick_cancel",
     "void_input_touch_barrier(serial)", "pick_radius = -side", "pick_done == serial", "pick_running == serial", "pick_running = serial", "if (pick_running == serial) pick_running = 0",
     "pick_serial != serial || (!pick_pending && pick_running != serial)", "camera_queue_trace_logs",
-    "[camera-queue]", "[camera-apply]", "touch_camera_apply(camera_dx",
+    "[touch-ui-async] queued", "[touch-ui-async] complete", "[camera-queue]", "[camera-apply]", "touch_camera_apply(camera_dx",
 ]
 for token in required:
     if token not in header + touch:

@@ -140,12 +140,50 @@ if "pick_running" not in touch:
         "    if (scan_world) atomic_store(&world_busy, 0);\n    if (pick_running == serial) pick_running = 0;\n    pthread_cond_broadcast(&pick_ready);",
         "clear in-flight marker after owner processing")
 
+# Log enqueue and completion only; polling stays silent and nonblocking.
+if "[touch-ui-async] queued" not in touch:
+    touch = replace_once(
+        touch,
+        """    pick_serial = serial;
+    pthread_mutex_unlock(&pick_lock);
+    return serial;
+}""",
+        """    pick_serial = serial;
+    pthread_mutex_unlock(&pick_lock);
+    if (atomic_fetch_add(&async_pick_trace_logs, 1) < 64)
+        void_log("[touch-ui-async] queued serial=%u point=%d,%d side=%d context=%X tool=%llX",
+            serial, x, y, side, s2_touch_context(), (unsigned long long)s2_touch_tool_token());
+    return serial;
+}""",
+        "async touch-pick enqueue trace",
+    )
+    touch = replace_once(
+        touch,
+        """    } else {
+        status = 0;
+    }
+    pthread_mutex_unlock(&pick_lock);
+    return status;
+}""",
+        """    } else {
+        status = 0;
+    }
+    pthread_mutex_unlock(&pick_lock);
+    if (status == 1 && atomic_fetch_add(&async_pick_result_logs, 1) < 64)
+        void_log("[touch-ui-async] complete serial=%u kind=%08X point=%d,%d",
+            serial, *result, (int)(uint32_t)*point, (int)(uint32_t)(*point >> 32));
+    return status;
+}""",
+        "async touch-pick result trace",
+    )
+
 # Capture why native camera commands are accepted/rejected without changing queue behavior.
 if "camera_queue_trace_logs" not in touch:
     touch = replace_once(
         touch,
         "static unsigned query_zero_logs, slider_reject_logs, pick_owner_context;",
-        "static unsigned query_zero_logs, slider_reject_logs, pick_owner_context;\nstatic _Atomic unsigned camera_queue_trace_logs, camera_apply_trace_logs;",
+        "static unsigned query_zero_logs, slider_reject_logs, pick_owner_context;\nstatic _Atomic unsigned async_pick_trace_logs, async_pick_result_logs;
+static _Atomic unsigned camera_queue_trace_logs, camera_apply_trace_logs;",
         "camera diagnostic counters",
     )
     touch = replace_once(
