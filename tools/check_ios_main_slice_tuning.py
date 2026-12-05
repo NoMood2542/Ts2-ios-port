@@ -19,7 +19,7 @@ for token, label in (
     ("source = \"invalid-using-default\"", "invalid setting falls back safely"),
     ('void_log("[perf] main_slice_ns=%llu source=%s requested=%s', "effective-value log"),
     ("ios_configure_main_slice();", "setting parsed once during thread initialization"),
-    ("if (urgent || !atomic_load_explicit(&machine_urgent", "urgent waiter priority retained"),
+    ("urgent || !atomic_load_explicit(&machine_urgent", "urgent waiter priority retained"),
 ):
     require(token in source, label + " missing")
 
