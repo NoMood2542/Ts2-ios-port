@@ -2,6 +2,13 @@
 set -euo pipefail
 
 UPSTREAM_SHA="3bebe11e1067af564a3e43e3b943a6a8ed82413b"
+
+# Keep optimization selection explicit and reproducible. O3 stays opt-in until
+# an A/B run on the same iPhone scene proves a benefit without code-size regressions.
+S2_BUILD_COMMIT_SHA="$(git rev-parse HEAD)"
+S2_IOS_OPT_LEVEL="${S2_IOS_OPT_LEVEL:--O2}"
+export S2_IOS_OPT_LEVEL
+echo "[build] source_sha=${S2_BUILD_COMMIT_SHA} upstream_sha=${UPSTREAM_SHA} opt=${S2_IOS_OPT_LEVEL}"
 MOLTENVK_SHA="5189f8de86ec365860f63bf1da736815cfaea5cd"
 GLSLANG_SHA="2222fa5818324771ceb99fd8802e54a50a2fb1a4"
 APK_URL="https://github.com/phys-winner/pc_decomp_ts2/releases/download/0.4-dev/sims2-0.4-dev-3bebe11e.apk"
@@ -93,6 +100,8 @@ clang -std=gnu11 -O2 -Wall -Wextra -Werror -pthread \
   -o build/ios-cleanup-runtime-diag-test
 ./build/ios-cleanup-runtime-diag-test
 python tools/ios_patch_upstream.py upstream
+python tools/ios_touch_query_diagnostics.py
+python tools/check_ios_touch_query_diagnostics.py
 python tools/check_ios_vm_fast_access.py
 
 echo "== Run Android-to-iOS touch parity regression before expensive code generation =="
@@ -288,6 +297,11 @@ xcodebuild \
 APP="build/ios-native-app/Build/Products/Release-iphoneos/Sims2iOS.app"
 test -d "$APP"
 test -s "$APP/Sims2iOS"
+test -s "$APP/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :S2BuildCommitSHA string $S2_BUILD_COMMIT_SHA" "$APP/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :S2BuildUpstreamSHA string $UPSTREAM_SHA" "$APP/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :S2BuildOptLevel string $S2_IOS_OPT_LEVEL" "$APP/Info.plist"
+echo "[build] embedded identity in app Info.plist"
 
 echo "== Verify runtime resources in the actual app bundle =="
 # XcodeGen may preserve a resource's source-group path depending on project
