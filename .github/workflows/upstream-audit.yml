@@ -127,6 +127,9 @@ jobs:
           print("PASS: Android Vulkan WSI adapted to Metal and portability extensions")
           PY
 
+      - name: Verify JIT-free iOS memory and static loader policy
+        run: python3 tools/check_ios_jit_free.py
+
       - name: Compile portable D3D9 frontend and renderer support candidates
         run: |
           set -euo pipefail
