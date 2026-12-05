@@ -69,7 +69,7 @@ static _Atomic unsigned ios_guest_wait_reports;
         if (sampled && urgent_reports < URGENT_REPORTS) {""",
         "bounded wait attribution log",
     )
-    path.write_text(source, encoding="utf-8", newline="\\n")
+    path.write_text(source, encoding="utf-8", newline="\n")
 elif "[machine] guest wait %.2f ms" not in source:
     raise SystemExit("threads.c: partial iOS machine-wait diagnostic patch detected")
 
