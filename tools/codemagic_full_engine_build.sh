@@ -7,8 +7,18 @@ UPSTREAM_SHA="3bebe11e1067af564a3e43e3b943a6a8ed82413b"
 # an A/B run on the same iPhone scene proves a benefit without code-size regressions.
 S2_BUILD_COMMIT_SHA="$(git rev-parse HEAD)"
 S2_IOS_OPT_LEVEL="${S2_IOS_OPT_LEVEL:--O2}"
-export S2_IOS_OPT_LEVEL
-echo "[build] source_sha=${S2_BUILD_COMMIT_SHA} upstream_sha=${UPSTREAM_SHA} opt=${S2_IOS_OPT_LEVEL}"
+S2_IOS_MAIN_SLICE_NS="${S2_IOS_MAIN_SLICE_NS:-2000000}"
+if [[ ! "$S2_IOS_MAIN_SLICE_NS" =~ ^[0-9]+$ ]]; then
+  echo "Invalid S2_IOS_MAIN_SLICE_NS: expected an integer in nanoseconds" >&2
+  exit 2
+fi
+S2_IOS_MAIN_SLICE_NS=$((10#$S2_IOS_MAIN_SLICE_NS))
+if (( S2_IOS_MAIN_SLICE_NS < 1000000 || S2_IOS_MAIN_SLICE_NS > 10000000 )); then
+  echo "Invalid S2_IOS_MAIN_SLICE_NS: allowed range is 1000000..10000000" >&2
+  exit 2
+fi
+export S2_IOS_OPT_LEVEL S2_IOS_MAIN_SLICE_NS
+echo "[build] source_sha=${S2_BUILD_COMMIT_SHA} upstream_sha=${UPSTREAM_SHA} opt=${S2_IOS_OPT_LEVEL} main_slice_ns=${S2_IOS_MAIN_SLICE_NS}"
 MOLTENVK_SHA="5189f8de86ec365860f63bf1da736815cfaea5cd"
 GLSLANG_SHA="2222fa5818324771ceb99fd8802e54a50a2fb1a4"
 APK_URL="https://github.com/phys-winner/pc_decomp_ts2/releases/download/0.4-dev/sims2-0.4-dev-3bebe11e.apk"
@@ -106,6 +116,8 @@ python tools/ios_runtime_startup_log.py
 python tools/check_ios_runtime_startup_log.py
 python tools/ios_machine_wait_diagnostics.py
 python tools/check_ios_machine_wait_diagnostics.py
+python tools/ios_main_slice_tuning.py
+python tools/check_ios_main_slice_tuning.py
 python tools/check_ios_build_identity.py
 python tools/check_ios_vm_fast_access.py
 
@@ -306,6 +318,7 @@ test -s "$APP/Info.plist"
 /usr/libexec/PlistBuddy -c "Add :S2BuildCommitSHA string $S2_BUILD_COMMIT_SHA" "$APP/Info.plist"
 /usr/libexec/PlistBuddy -c "Add :S2BuildUpstreamSHA string $UPSTREAM_SHA" "$APP/Info.plist"
 /usr/libexec/PlistBuddy -c "Add :S2BuildOptLevel string $S2_IOS_OPT_LEVEL" "$APP/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :S2BuildMainSliceNS string $S2_IOS_MAIN_SLICE_NS" "$APP/Info.plist"
 echo "[build] embedded identity in app Info.plist"
 
 echo "== Verify runtime resources in the actual app bundle =="
