@@ -96,3 +96,17 @@ The generated engine default is back to -O2. -O3 remains available as an explici
 - ETC2 cache preparation result: **UNKNOWN**. The renderer previously reported no converted textures, but the reason was not logged in sims2.log because preparation diagnostics happened before log-file creation. The new early-log buffer fixes observability; it does not itself prove a cache hit or successful conversion.
 
 Main remains unchanged; no merge has been made.
+
+
+### Machine-lock wait quantified from iostat
+
+The last 50 two-second [iostat] windows in the supplied log report main-thread machine-lock wait as:
+
+| Main guest-thread metric | Median | P90 | Maximum |
+|---|---:|---:|---:|
+| Time waiting per 2 s window | 0.44 s | 0.56 s | 0.95 s |
+| Lock acquisitions that had to wait per 2 s | 359 | 408 | 735 |
+
+The main thread therefore spent about 22% of the sampled wall interval waiting on the machine lock at the median, with a maximum of about 47.5% in one interval. Across all guest threads, the median aggregate wait was about 2.00 seconds per two-second window; that figure can exceed wall time because guest threads wait concurrently. The average main-thread wait per recorded acquisition across those 50 windows is approximately 1.2 ms.
+
+This is direct source-backed evidence of frequent machine-lock contention, not proof of which thread or function is responsible. The new iOS diagnostics sample the initial holder and last indirect call on ordinary waits of at least 1 ms so the next device log can attribute those stalls. The snapshot is an initial-holder observation; queued tickets may mean more than one holder was involved before a waiter was served.
