@@ -182,6 +182,15 @@ def check_apk_touch_port(overlay: str, bridge: str, header: str) -> None:
         "Android catalog pickup anchor coordinates": "self.pickupAnchorPoint=p;self.pickupAnchorValid=YES;",
         "Android catalog pickup anchor replay": "if(self.pickupAnchorValid){",
         "Android town-lot UI button state": "BOOL townLotVisible=[self townLotControlsVisible]",
+        "Android worldTap permits live tool 0/1": "if(self.originContext==S2TouchLive)return tool<=1u;",
+        "Android worldTap permits Buy/Build tool 1/5": "(tool==1u||tool==5u);",
+        "Android Build/Buy world target pickup anchor": "self.pickupAnchorPoint=pickupAnchor;self.pickupAnchorValid=YES;",
+        "Android world target Shift only in Live": "BOOL shifted=context==S2TouchLive&&self.testingCheatsEnabled&&s2i_touch_testing_cheats()!=0;",
+        "Android raw world click Shift only in Live": "BOOL shifted=[self worldTapAllowed]&&context==S2TouchLive&&",
+        "Android no-target fallback preserves ordinary click": "if(count<=0){free(targets);return NO;}",
+        "Android testing-cheats checkbox only when native flag enabled": "BOOL showTestingCheats=mode==S2TouchLive&&developerCheats;",
+        "Android testing-cheats checkbox toggles local state": "self.testingCheatsEnabled=!self.testingCheatsEnabled;",
+        "Android testing-cheats button title": "☑ testingcheats",
         "APK height controls hidden when object controls not active": "if(!visible){[self stopHeightRepeat];self.previewActive=NO;",
     }
     missing = [label for label, token in overlay_required.items() if token not in overlay]
@@ -200,6 +209,8 @@ def check_apk_touch_port(overlay: str, bridge: str, header: str) -> None:
         "native text replace adapter": "return s2_touch_text_replace(value, length);",
         "native text status adapter": "return s2_touch_text_status(serial);",
         "native text cancel adapter": "s2_touch_cancel_text();",
+        "native testing-cheats getter": "int s2i_touch_testing_cheats(void) { return s2_cheats_testing_enabled_native(); }",
+        "launcher-only testing-cheats getter stub": "int s2i_touch_testing_cheats(void) { return 0; }",
     }
     missing = [label for label, token in bridge_required.items() if token not in bridge]
     if missing:
@@ -216,6 +227,7 @@ def check_apk_touch_port(overlay: str, bridge: str, header: str) -> None:
         "uint64_t s2i_touch_text_replace(",
         "uint64_t s2i_touch_text_status(unsigned serial);",
         "void s2i_touch_text_cancel(void);",
+        "int s2i_touch_testing_cheats(void);",
     )
     missing = [token for token in header_required if token not in header]
     if missing:
@@ -230,6 +242,26 @@ def check_apk_touch_port(overlay: str, bridge: str, header: str) -> None:
     cancel_body = overlay[cancel_start:cancel_end]
     if "[self cancelGestureState];" not in cancel_body or "[self sendCurrentStateKey:0x1Bu];" not in cancel_body:
         raise AssertionError("town-lot cancel must release active input and send Escape")
+    world_start = overlay.index("- (BOOL)worldTapAllowed")
+    world_end = overlay.index("- (void)activateWorldTarget", world_start)
+    world_body = overlay[world_start:world_end]
+    if "tool<=1u" not in world_body or "(tool==1u||tool==5u)" not in world_body:
+        raise AssertionError("world-target selection must include Android LIVE and BUY/BUILD tool tokens")
+    activate_start = overlay.index("- (void)activateWorldTarget")
+    activate_end = overlay.index("- (BOOL)tryWorldTargetTap", activate_start)
+    activate_body = overlay[activate_start:activate_end]
+    if "self.pickupAnchorPoint=pickupAnchor;self.pickupAnchorValid=YES;" not in activate_body:
+        raise AssertionError("Build/Buy world-target click must preserve Android pickupAnchor aim coordinates")
+    if "if(shifted)s2i_touch_key(0xA0u,1);" not in activate_body:
+        raise AssertionError("world-target click must apply the Android Shift modifier when testing cheats are enabled")
+    if "if(shifted)s2i_touch_key(0xA0u,0);" not in activate_body:
+        raise AssertionError("world-target click must release the Android Shift modifier")
+    if "if(count<=0){free(targets);return NO;}" not in overlay:
+        raise AssertionError("empty world-target query must fall back to the ordinary mouse click")
+    if "BOOL showTestingCheats=mode==S2TouchLive&&developerCheats;" not in overlay:
+        raise AssertionError("testing-cheats toggle must only appear in Live when the native cheat flag is active")
+    if "BOOL shifted=[self worldTapAllowed]&&context==S2TouchLive&&" not in overlay:
+        raise AssertionError("raw world click must apply Shift only in Live mode")
     print("PASS: Android APK pie, drag, CAS, object-twist and pointer-capture semantics are represented")
     print("PASS: Android APK settings, radius UI, photo controls, radial tools and text editor are bridged")
     print("PASS: full-engine native APIs and launcher stubs expose matching iOS touch contracts")
