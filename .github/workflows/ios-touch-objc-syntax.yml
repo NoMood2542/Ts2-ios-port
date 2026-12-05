@@ -20,6 +20,8 @@ on:
       - "tools/check_ios_runtime_startup_log.py"
       - "tools/ios_machine_wait_diagnostics.py"
       - "tools/check_ios_machine_wait_diagnostics.py"
+      - "tools/ios_main_slice_tuning.py"
+      - "tools/check_ios_main_slice_tuning.py"
       - "tools/check_ios_vm_fast_access.py"
       - ".github/workflows/ios-touch-objc-syntax.yml"
   workflow_dispatch:
@@ -54,6 +56,8 @@ jobs:
           python3 tools/check_ios_runtime_startup_log.py
           python3 tools/ios_machine_wait_diagnostics.py
           python3 tools/check_ios_machine_wait_diagnostics.py
+          python3 tools/ios_main_slice_tuning.py
+          python3 tools/check_ios_main_slice_tuning.py
       - name: Compile the patched input pump and native touch barrier for iOS ARM64
         run: |
           SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
