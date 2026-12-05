@@ -127,3 +127,16 @@ Required experiment:
 - Reject B if it causes audio underruns, delayed touch/input, worse p90/p95 frame pacing or memory regressions, even if median throughput improves.
 
 No scheduler setting has been promoted to a faster default. The measured winner must be selected by device evidence.
+
+
+## Latest A/B hardening and CI snapshot — 2026-12-05
+
+- The iOS-only main-slice override is now restricted to the non-urgent main guest thread. Urgent audio/worker handoffs retain the upstream 2 ms slice.
+- Build validation accepts only decimal input, rejects strings longer than 8 digits before shell arithmetic, and then enforces 1–10 ms. The default remains 2 ms.
+- [iOS Touch Objective-C Syntax #47462925083](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/47462925083) passed the iOS ARM64 syntax build for the patched host/guest C translation units and iOS Objective-C touch bridge/overlay with the main-slice patch in place.
+- [iOS Touch Gesture Parity #47463025869](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/47463025869) passed after the shell input-length guard was added, including build identity/cache checks and bash syntax.
+
+Current feature branch head: cd2e860ef490c84250c85f66081140048edd5862.
+Verified main branch SHA remains: b1c09eadacffba8a59cf9821a105bd294162d1b0.
+
+The latest full generated-engine link and unsigned IPA are still **UNKNOWN**; Codemagic build #40 was from an older commit. No 2 ms vs 4 ms iPhone runtime comparison exists yet. The instrumentation is ready to produce the missing evidence; it does not substitute for that evidence.
