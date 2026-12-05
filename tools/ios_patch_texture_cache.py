@@ -20,6 +20,113 @@ def main() -> None:
         raise SystemExit("Pinned upstream texture converter sources are missing")
 
     converter = converter_path.read_text(encoding="utf-8")
+    # Retain the first pwrite failure instead of collapsing ENOSPC, EDQUOT,
+    # EFBIG, and I/O errors into the same generic "storage full" message.
+    if "S2TC_WRITE_FAILURE_DIAGNOSTICS" not in converter:
+        converter = replace_once(
+            converter,
+            "#include <sys/stat.h>\n",
+            "#include <sys/stat.h>\n#include <sys/statvfs.h>\n",
+            "S2TC write diagnostic statvfs include",
+        )
+        converter = replace_once(
+            converter,
+            """bool write_exact(int fd, const void *buffer, size_t size, uint64_t offset)
+{
+    const uint8_t *p = static_cast<const uint8_t *>(buffer);
+    while (size) {
+        ssize_t n = pwrite(fd, p, size, static_cast<off_t>(offset));
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) return false;
+        p += n;
+        size -= static_cast<size_t>(n);
+        offset += static_cast<uint64_t>(n);
+    }
+    return true;
+}""",
+            """bool write_exact(int fd, const void *buffer, size_t size, uint64_t offset, int *write_error = nullptr)
+{
+    const uint8_t *p = static_cast<const uint8_t *>(buffer);
+    while (size) {
+        ssize_t n = pwrite(fd, p, size, static_cast<off_t>(offset));
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) {
+            if (write_error) *write_error = n < 0 ? errno : EIO;
+            return false;
+        }
+        p += n;
+        size -= static_cast<size_t>(n);
+        offset += static_cast<uint64_t>(n);
+    }
+    return true;
+}""",
+            "capture exact S2TC pwrite errno",
+        )
+        converter = replace_once(
+            converter,
+            """    std::atomic<uint64_t> levels{0}, source_bytes{0}, textures{0};
+    std::atomic<bool> failed{false};""",
+            """    std::atomic<uint64_t> levels{0}, source_bytes{0}, textures{0};
+    std::atomic<bool> failed{false};
+    /* First failed write wins; workers publish details before the join. */
+    std::atomic<int> write_error{0};
+    std::atomic<uint64_t> write_error_offset{0}, write_error_bytes{0};""",
+            "store first texture-cache write failure",
+        )
+        converter = replace_once(
+            converter,
+            """        if (!write_exact(fd, blocks, bytes, at)) { failed = true; return false; }
+        return true;""",
+            """        int error = 0;
+        if (!write_exact(fd, blocks, bytes, at, &error)) {
+            int expected = 0;
+            if (write_error.compare_exchange_strong(expected, error ? error : EIO)) {
+                write_error_offset.store(at);
+                write_error_bytes.store(bytes);
+            }
+            failed = true;
+            return false;
+        }
+        return true;""",
+            "retain S2TC failing offset and block size",
+        )
+        converter = replace_once(
+            converter,
+            """    if (cache.failed) {
+        return fail("Writing %s failed (is the storage full?)", extend ? final_path.c_str() : temporary.c_str());
+    }""",
+            """    if (cache.failed) {
+        const int error = cache.write_error.load() ? cache.write_error.load() : EIO;
+        struct stat file_stat{};
+        const long long file_size = fstat(cache.fd, &file_stat) == 0
+            ? static_cast<long long>(file_stat.st_size) : -1;
+        struct statvfs space_stat{};
+        uint64_t available_bytes = 0;
+        int available_known = 0;
+        if (statvfs(directory.c_str(), &space_stat) == 0) {
+            const uint64_t blocks = static_cast<uint64_t>(space_stat.f_bavail);
+            const uint64_t unit = static_cast<uint64_t>(space_stat.f_frsize);
+            if (unit && blocks <= UINT64_MAX / unit) {
+                available_bytes = blocks * unit;
+                available_known = 1;
+            }
+        }
+        return fail("Writing %s failed: errno=%d (%s) offset=%llu bytes=%llu file_size=%lld available_bytes=%llu available_known=%d",
+            extend ? final_path.c_str() : temporary.c_str(), error, strerror(error),
+            static_cast<unsigned long long>(cache.write_error_offset.load()),
+            static_cast<unsigned long long>(cache.write_error_bytes.load()),
+            file_size, static_cast<unsigned long long>(available_bytes), available_known);
+    }""",
+            "report precise S2TC write failure and sandbox free space",
+        )
+    # Keep a stable marker for the static regression gate.
+    if "S2TC_WRITE_FAILURE_DIAGNOSTICS" not in converter:
+        converter = replace_once(
+            converter,
+            "/* ------------------------------------------------------------ the cache */",
+            "/* S2TC_WRITE_FAILURE_DIAGNOSTICS */\n/* ------------------------------------------------------------ the cache */",
+            "S2TC write diagnostic marker",
+        )
     old_signature = """uint64_t packages_signature(const Source &source)
 {
     const char *probe = texture_probe(source);

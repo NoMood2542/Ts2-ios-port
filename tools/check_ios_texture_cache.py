@@ -44,6 +44,10 @@ require("post-write verification" not in bridge,
         "cold cache creation repeats a full package inventory after successful atomic commit")
 require("ios_patch_texture_cache.py" in build and "S2TC-PACKAGE-SET-V2" in texture_patch,
         "complete package-set cache signature patch is not wired")
+require("S2TC_WRITE_FAILURE_DIAGNOSTICS" in texture_patch, "precise cache write diagnostics patch is missing")
+for token in ("int *write_error = nullptr", "write_error_offset", "write_error_bytes",
+              "statvfs(directory.c_str()", "errno=%d (%s)", "available_bytes="):
+    require(token in upstream_converter, f"cache write failure detail missing: {token}")
 require("#define S2TC_VERSION 2u" in upstream_s2tc,
         "legacy single-package S2TC cache version is not invalidated")
 require("packages_signature(const Source &source, const std::vector<std::string> &files)" in upstream_converter,
