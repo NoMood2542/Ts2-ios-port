@@ -102,6 +102,7 @@ clang -std=gnu11 -O2 -Wall -Wextra -Werror -pthread \
 python tools/ios_patch_upstream.py upstream
 python tools/ios_touch_query_diagnostics.py
 python tools/check_ios_touch_query_diagnostics.py
+python tools/check_ios_build_identity.py
 python tools/check_ios_vm_fast_access.py
 
 echo "== Run Android-to-iOS touch parity regression before expensive code generation =="
