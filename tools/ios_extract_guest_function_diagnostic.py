@@ -13,9 +13,9 @@ import re
 import zipfile
 from pathlib import Path
 
-PINNED_UPSTREAM = "3bebe11e1067af564a3e43e3b943a6a8ed82413b"
+PINNED_UPSTREAM = "7721ffd150492ee2b8126e9c7ff0e85763afaf42"
 TARGET = "sub_A0933FEA"
-ADDRESS_RE = re.compile(r"(?i)(?:\bsub_A0933FEA\b|\b0x0*A0933FEA\b|\bA0933FEA\b)")
+ADDRESS_RE = re.compile(r"(?i)(?:\\bsub_A0933FEA\\b|\\b0x0*A0933FEA\\b|\\bA0933FEA\\b)")
 CONTROL_NAMES = {"if", "for", "while", "switch", "catch", "sizeof", "_Generic"}
 
 
@@ -59,24 +59,24 @@ def mask_comments_and_literals(source: str) -> str:
                 i += 2
                 state = "code"
                 continue
-            if ch != "\n":
+            if ch != "\\n":
                 chars[i] = " "
         elif state == "line_comment":
-            if ch == "\n":
+            if ch == "\\n":
                 state = "code"
             else:
                 chars[i] = " "
         elif state in ("string", "char"):
-            if ch == "\\":
+            if ch == "\\\\":
                 chars[i] = " "
-                if i + 1 < n and source[i + 1] != "\n":
+                if i + 1 < n and source[i + 1] != "\\n":
                     chars[i + 1] = " "
                     i += 2
                     continue
             elif (state == "string" and ch == '"') or (state == "char" and ch == "'"):
                 chars[i] = " "
                 state = "code"
-            elif ch != "\n":
+            elif ch != "\\n":
                 chars[i] = " "
         i += 1
     return "".join(chars)
@@ -90,10 +90,10 @@ def function_spans(source: str) -> list[dict[str, int | str]]:
     i = 0
     while i < len(masked):
         ch = masked[i]
-        if ch == "{" :
+        if ch == "{":
             prefix = masked[last_boundary:i].strip()
-            prefix = re.sub(r"(?m)^\s*#.*?$", "", prefix).strip()
-            match = re.search(r"([A-Za-z_]\w*)\s*\([^;{}]*\)\s*$", prefix, re.S)
+            prefix = re.sub(r"(?m)^\\s*#.*?$", "", prefix).strip()
+            match = re.search(r"([A-Za-z_]\\w*)\\s*\\([^;{}]*\\)\\s*$", prefix, re.S)
             if match and match.group(1) not in CONTROL_NAMES:
                 name = match.group(1)
                 open_pos = i
@@ -121,14 +121,14 @@ def function_spans(source: str) -> list[dict[str, int | str]]:
             if nested == 0:
                 last_boundary = i
             continue
-        elif ch == ";" :
+        elif ch == ";":
             last_boundary = i + 1
         i += 1
     return spans
 
 
 def line_number(source: str, offset: int) -> int:
-    return source.count("\n", 0, offset) + 1
+    return source.count("\\n", 0, offset) + 1
 
 
 def main() -> int:
@@ -194,18 +194,18 @@ def main() -> int:
                     (span for span in spans if int(span["start"]) <= match.start() < int(span["end"])),
                     None,
                 )
-                line_start = masked.rfind("\n", 0, match.start()) + 1
-                line_end = masked.find("\n", match.start())
+                line_start = masked.rfind("\\n", 0, match.start()) + 1
+                line_end = masked.find("\\n", match.start())
                 if line_end < 0:
                     line_end = len(masked)
                 masked_line = masked[line_start:line_end]
                 original_lines = source.splitlines()
                 original_line = original_lines[line - 1] if line <= len(original_lines) else ""
                 is_direct_call = bool(re.search(
-                    r"\bRECOMP_CALL\s*\(\s*sub_A0933FEA\s*\)",
+                    r"\\bRECOMP_CALL\\s*\\(\\s*sub_A0933FEA\\s*\\)",
                     masked_line,
                 ))
-                guest_call = re.search(r"/\*\s*0x([0-9A-Fa-f]+):", original_line) if is_direct_call else None
+                guest_call = re.search(r"/\\*\\s*0x([0-9A-Fa-f]+):", original_line) if is_direct_call else None
                 guest_call_va = guest_call.group(1).upper() if guest_call else None
                 occurrence = {
                     "line": line,
@@ -219,7 +219,7 @@ def main() -> int:
                     name = str(containing["name"])
                     frag_key = f"{relative}|{name}|{containing['start']}"
                     if frag_key not in fragments:
-                        fragment = source[int(containing["start"]):int(containing["end"])].strip() + "\n"
+                        fragment = source[int(containing["start"]):int(containing["end"])].strip() + "\\n"
                         fragments[frag_key] = fragment
                     item = {
                         "path": relative,
@@ -303,7 +303,7 @@ def main() -> int:
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(args.output, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
-        archive.writestr("report.json", json.dumps(report, indent=2) + "\n")
+        archive.writestr("report.json", json.dumps(report, indent=2) + "\\n")
 
     print(f"GUEST_DIAGNOSTIC_STATUS={report['status']}")
     print(f"GUEST_TARGET_DEFINITIONS={len(definitions)}")
