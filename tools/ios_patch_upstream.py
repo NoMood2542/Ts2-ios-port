@@ -449,6 +449,79 @@ iostat = iostat.replace(report_anchor, report_anchor + "\n        s2_cleanup_dia
 iostat_path.write_text(iostat, encoding="utf-8", newline="\n")
 changes.append("Add Darwin TASK_VM_INFO resident/phys_footprint telemetry and keep glibc mallinfo disabled on Apple")
 
+# Android 0.4.1-dev split optional heap diagnostics into include files.
+# Keep the diagnostic feature available on iOS without Linux-only APIs.
+heaptrack_path = root / "android/host/heaptrack.inc"
+heaptrack = heaptrack_path.read_text(encoding="utf-8")
+heap_old = """        deadline.tv_sec += 300;
+        int error;
+        do {
+            error = clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &deadline, NULL);
+        } while (error == EINTR);"""
+heap_new = """        int error = 0;
+#if defined(__APPLE__)
+        struct timespec delay = { 300, 0 };
+        while (nanosleep(&delay, &delay)) {
+            if (errno == EINTR) continue;
+            error = errno;
+            break;
+        }
+#else
+        deadline.tv_sec += 300;
+        do {
+            error = clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &deadline, NULL);
+        } while (error == EINTR);
+#endif"""
+if heap_old in heaptrack:
+    heaptrack = heaptrack.replace(heap_old, heap_new, 1)
+elif "struct timespec delay = { 300, 0 };" not in heaptrack:
+    raise SystemExit("heaptrack.inc: unsupported reporter timer implementation")
+heaptrack_path.write_text(heaptrack, encoding="utf-8", newline="\\n")
+changes.append("Use Darwin nanosleep for the optional heaptrack reporter while retaining Android absolute CLOCK_MONOTONIC timing")
+
+memdiag_path = root / "android/host/memdiag.inc"
+memdiag = memdiag_path.read_text(encoding="utf-8")
+if "#include <malloc.h>" in memdiag:
+    memdiag = memdiag.replace("#include <malloc.h>", "#if !defined(__APPLE__)\\n#include <malloc.h>\\n#endif", 1)
+elif "#if !defined(__APPLE__)\\n#include <malloc.h>\\n#endif" not in memdiag:
+    raise SystemExit("memdiag.inc: unsupported malloc header include")
+mallinfo_old = """    struct mallinfo info = mallinfo();
+    void_log("[memdiag] host subsystem=all_malloc allocated_bytes=%llu diag_table_bytes=%zu heaptrack_table_bytes=%zu",
+        (unsigned long long)(size_t)info.uordblks, sizeof *md, ht ? sizeof *ht : (size_t)0);"""
+mallinfo_new = """#if defined(__APPLE__)
+    void_log("[memdiag] host subsystem=all_malloc allocated_bytes=unavailable diag_table_bytes=%zu heaptrack_table_bytes=%zu",
+        sizeof *md, ht ? sizeof *ht : (size_t)0);
+#else
+    struct mallinfo info = mallinfo();
+    void_log("[memdiag] host subsystem=all_malloc allocated_bytes=%llu diag_table_bytes=%zu heaptrack_table_bytes=%zu",
+        (unsigned long long)(size_t)info.uordblks, sizeof *md, ht ? sizeof *ht : (size_t)0);
+#endif"""
+if mallinfo_old in memdiag:
+    memdiag = memdiag.replace(mallinfo_old, mallinfo_new, 1)
+elif "allocated_bytes=unavailable" not in memdiag:
+    raise SystemExit("memdiag.inc: unsupported glibc mallinfo report")
+mem_old = """        deadline.tv_sec += 60;
+        int error;
+        do { error = clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &deadline, NULL); } while (error == EINTR);"""
+mem_new = """        int error = 0;
+#if defined(__APPLE__)
+        struct timespec delay = { 60, 0 };
+        while (nanosleep(&delay, &delay)) {
+            if (errno == EINTR) continue;
+            error = errno;
+            break;
+        }
+#else
+        deadline.tv_sec += 60;
+        do { error = clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &deadline, NULL); } while (error == EINTR);
+#endif"""
+if mem_old in memdiag:
+    memdiag = memdiag.replace(mem_old, mem_new, 1)
+elif "struct timespec delay = { 60, 0 };" not in memdiag:
+    raise SystemExit("memdiag.inc: unsupported reporter timer implementation")
+memdiag_path.write_text(memdiag, encoding="utf-8", newline="\\n")
+changes.append("Guard glibc mallinfo on Apple and use nanosleep for the optional memory-diagnostic reporter")
+
 replace_once(root / "android/host/sims2_fast.c",
     'void sub_A0039752(void) __attribute__((alias("sims2_rgbx_row")));\nvoid sub_A003AA9F(void) __attribute__((alias("sims2_alpha_row")));',
     "void sub_A0039752(void) { sims2_rgbx_row(); }\nvoid sub_A003AA9F(void) { sims2_alpha_row(); }",
