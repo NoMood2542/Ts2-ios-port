@@ -249,6 +249,7 @@ workflows:
       - ios-private-source-report.json
       - ios-host-object-report.json
       - ios-renderer-object-report.json
+      - ios-ff-renderer-parity-patch-report.json
       - ios-generated-compile-report.json
       - build/ios-guest-function-diagnostic.zip
       - ios-source-inventory.json
