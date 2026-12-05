@@ -58,6 +58,79 @@ static NSURL *S2ApplicationSupportDirectory(void)
     return directory;
 }
 
+/* Keep the Legacy game-language values identical to Android GamePreferences.CODES
+   and the native resolver in android/host/sims2_shims.c. */
+static NSArray<NSDictionary<NSString *, NSString *> *> *S2GameLanguageChoices(void)
+{
+    static NSArray *choices;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        choices = @[
+            @{@"code": @"system", @"title": @"System language (English fallback)"},
+            @{@"code": @"english", @"title": @"English"},
+            @{@"code": @"french", @"title": @"Français"},
+            @{@"code": @"german", @"title": @"Deutsch"},
+            @{@"code": @"italian", @"title": @"Italiano"},
+            @{@"code": @"spanish", @"title": @"Español"},
+            @{@"code": @"swedish", @"title": @"Svenska"},
+            @{@"code": @"finnish", @"title": @"Suomi"},
+            @{@"code": @"dutch", @"title": @"Nederlands"},
+            @{@"code": @"danish", @"title": @"Dansk"},
+            @{@"code": @"brazilian", @"title": @"Português (Brasil)"},
+            @{@"code": @"czech", @"title": @"Čeština"},
+            @{@"code": @"japanese", @"title": @"日本語"},
+            @{@"code": @"koreana", @"title": @"한국어"},
+            @{@"code": @"russian", @"title": @"Русский"},
+            @{@"code": @"schinese", @"title": @"简体中文"},
+            @{@"code": @"tchinese", @"title": @"繁體中文"},
+            @{@"code": @"polish", @"title": @"Polski"},
+            @{@"code": @"thai", @"title": @"ไทย"},
+            @{@"code": @"norwegian", @"title": @"Norsk"},
+            @{@"code": @"portuguese", @"title": @"Português"},
+            @{@"code": @"hungarian", @"title": @"Magyar"}
+        ];
+    });
+    return choices;
+}
+
+static NSString *S2SelectedGameLanguage(void)
+{
+    NSString *saved = [NSUserDefaults.standardUserDefaults stringForKey:@"game_language"];
+    for (NSDictionary *choice in S2GameLanguageChoices()) {
+        if ([choice[@"code"] isEqualToString:saved]) return saved;
+    }
+    return @"system";
+}
+
+/* Mirror GamePreferences.systemLanguage(Locale): the native guest resolver
+   accepts these Steam language names, not raw BCP-47 tags such as th-TH. */
+static NSString *S2SystemGameLanguage(void)
+{
+    NSString *identifier = NSLocale.preferredLanguages.firstObject ?: @"en";
+    NSLocale *locale = [[NSLocale alloc] initWithLocaleIdentifier:identifier];
+    NSString *language = [[locale objectForKey:NSLocaleLanguageCode] lowercaseString] ?: @"en";
+    NSString *country = [[locale objectForKey:NSLocaleCountryCode] uppercaseString] ?: @"";
+    NSString *script = [[locale objectForKey:NSLocaleScriptCode] capitalizedString] ?: @"";
+
+    if ([language isEqualToString:@"pt"])
+        return [country isEqualToString:@"BR"] ? @"brazilian" : @"portuguese";
+    if ([language isEqualToString:@"zh"])
+        return ([script isEqualToString:@"Hant"] ||
+                [@[@"TW", @"HK", @"MO"] containsObject:country]) ? @"tchinese" : @"schinese";
+    if ([language isEqualToString:@"nb"] || [language isEqualToString:@"nn"] ||
+        [language isEqualToString:@"no"]) return @"norwegian";
+
+    NSDictionary *mapping = @{
+        @"en": @"english", @"fr": @"french", @"de": @"german",
+        @"it": @"italian", @"es": @"spanish", @"sv": @"swedish",
+        @"fi": @"finnish", @"nl": @"dutch", @"da": @"danish",
+        @"cs": @"czech", @"ja": @"japanese", @"ko": @"koreana",
+        @"ru": @"russian", @"pl": @"polish", @"th": @"thai",
+        @"hu": @"hungarian"
+    };
+    return mapping[language] ?: @"english";
+}
+
 @interface RootViewController () <UIDocumentPickerDelegate>
 @property (nonatomic, strong) S2MetalView *metalView;
 @property (nonatomic, strong) S2TouchOverlay *touchOverlay;
@@ -65,6 +138,7 @@ static NSURL *S2ApplicationSupportDirectory(void)
 @property (nonatomic, strong) UILabel *statusLabel;
 @property (nonatomic, strong) UIButton *importButton;
 @property (nonatomic, strong) UIButton *launchButton;
+@property (nonatomic, strong) UIButton *languageButton;
 @property (nonatomic, strong) UIButton *diagnosticsButton;
 @property (nonatomic, strong) UIActivityIndicatorView *importSpinner;
 @property (nonatomic, strong) UIVisualEffectView *panelView;
@@ -136,6 +210,16 @@ static NSURL *S2ApplicationSupportDirectory(void)
     self.launchButton.enabled = NO;
     [self.launchButton addTarget:self action:@selector(startGame) forControlEvents:UIControlEventTouchUpInside];
 
+    self.languageButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.languageButton.translatesAutoresizingMaskIntoConstraints = NO;
+    self.languageButton.backgroundColor = UIColor.darkGrayColor;
+    [self.languageButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    self.languageButton.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    self.languageButton.layer.cornerRadius = 10.0;
+    self.languageButton.accessibilityLabel = @"Choose game language";
+    [self.languageButton addTarget:self action:@selector(chooseGameLanguage) forControlEvents:UIControlEventTouchUpInside];
+    [self updateGameLanguageButtonTitle];
+
     UILabel *swipeSettingLabel = [[UILabel alloc] init];
     swipeSettingLabel.text = @"UI swipe controls";
     swipeSettingLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
@@ -154,7 +238,7 @@ static NSURL *S2ApplicationSupportDirectory(void)
     self.importSpinner.color = UIColor.whiteColor;
     self.importSpinner.hidesWhenStopped = YES;
 
-    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[title, self.statusLabel, self.importSpinner, self.importButton, self.launchButton, swipeSettingRow]];
+    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[title, self.statusLabel, self.importSpinner, self.importButton, self.launchButton, self.languageButton, swipeSettingRow]];
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     stack.axis = UILayoutConstraintAxisVertical;
     stack.spacing = 14.0;
@@ -170,7 +254,8 @@ static NSURL *S2ApplicationSupportDirectory(void)
         [stack.leadingAnchor constraintEqualToAnchor:panel.contentView.leadingAnchor constant:22],
         [stack.trailingAnchor constraintEqualToAnchor:panel.contentView.trailingAnchor constant:-22],
         [self.importButton.heightAnchor constraintEqualToConstant:48],
-        [self.launchButton.heightAnchor constraintEqualToConstant:48]
+        [self.launchButton.heightAnchor constraintEqualToConstant:48],
+        [self.languageButton.heightAnchor constraintEqualToConstant:44]
     ]];
 
 
@@ -199,6 +284,44 @@ static NSURL *S2ApplicationSupportDirectory(void)
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(gameExited:) name:S2GameExitedNotification object:nil];
 
     [self loadPreviouslyImportedGame];
+}
+
+- (void)updateGameLanguageButtonTitle
+{
+    NSString *selected = S2SelectedGameLanguage();
+    NSString *title = @"System language (English fallback)";
+    for (NSDictionary *choice in S2GameLanguageChoices()) {
+        if ([choice[@"code"] isEqualToString:selected]) {
+            title = choice[@"title"];
+            break;
+        }
+    }
+    [self.languageButton setTitle:[NSString stringWithFormat:@"Game language · %@", title]
+                         forState:UIControlStateNormal];
+}
+
+- (void)chooseGameLanguage
+{
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Game language"
+        message:@"Uses the game's original language selection and localization resources. Changes apply the next time the game starts."
+        preferredStyle:UIAlertControllerStyleActionSheet];
+    NSString *selected = S2SelectedGameLanguage();
+    for (NSDictionary *choice in S2GameLanguageChoices()) {
+        NSString *code = choice[@"code"];
+        NSString *title = choice[@"title"];
+        if ([code isEqualToString:selected]) title = [@"✓ " stringByAppendingString:title];
+        [alert addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault
+            handler:^(__unused UIAlertAction *action) {
+                [NSUserDefaults.standardUserDefaults setObject:code forKey:@"game_language"];
+                [self updateGameLanguageButtonTitle];
+            }]];
+    }
+    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPad) {
+        alert.popoverPresentationController.sourceView = self.languageButton;
+        alert.popoverPresentationController.sourceRect = self.languageButton.bounds;
+    }
+    [self presentViewController:alert animated:YES completion:nil];
 }
 
 - (void)uiSwipeControlsChanged:(UISwitch *)sender
@@ -551,6 +674,18 @@ static NSURL *S2ApplicationSupportDirectory(void)
     setenv("S2_BUILD_UPSTREAM_SHA", buildUpstream.UTF8String ?: "unknown", 1);
     setenv("S2_BUILD_OPT_LEVEL", buildOptimization.UTF8String ?: "unknown", 1);
     setenv("S2_IOS_MAIN_SLICE_NS", buildMainSliceNS.UTF8String ?: "2000000", 1);
+
+    /* Match Android GamePreferences + GameActivity. The native game's existing
+       s2_language_init() consumes PORT_OPTION_GAME_LANGUAGE and resolves
+       "system" through S2_SYSTEM_LANGUAGE; no custom localization engine. */
+    NSString *gameLanguage = S2SelectedGameLanguage();
+    NSString *systemGameLanguage = S2SystemGameLanguage();
+    setenv("S2_STEAM_LANGUAGE", "", 1);
+    setenv("S2_LANGUAGE", "", 1);
+    setenv("S2_SYSTEM_LANGUAGE", systemGameLanguage.UTF8String ?: "english", 1);
+    setenv("PORT_OPTION_GAME_LANGUAGE", gameLanguage.UTF8String ?: "system", 1);
+    NSLog(@"[language] selected=%@ system=%@", gameLanguage, systemGameLanguage);
+
     NSLog(@"[build] source_sha=%@ upstream_sha=%@ opt=%@ main_slice_ns=%@ engine=linked",
           buildCommit, buildUpstream, buildOptimization, buildMainSliceNS);
     self.engineRunning = YES;
