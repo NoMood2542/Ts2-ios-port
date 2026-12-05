@@ -36,12 +36,21 @@ static int fail(const char *what, int code)
 
 int main(void)
 {
-    long page_value = sysconf(_SC_PAGESIZE);
-    if (page_value != 16384) {
-        fprintf(stderr, "FAIL: expected a 16 KiB host page, got %ld\n", page_value);
+    long host_page_value = sysconf(_SC_PAGESIZE);
+    const size_t ios_page_probe_size = 16384;
+    if (host_page_value <= 0 ||
+        ios_page_probe_size % (size_t)host_page_value != 0) {
+        fprintf(stderr, "FAIL: host page size %ld cannot safely exercise a 16 KiB iOS page range\\n",
+                host_page_value);
         return 1;
     }
-    size_t page = (size_t)page_value;
+    /*
+     * Free macOS Intel runners have 4 KiB host pages. Exercise a full
+     * 16 KiB-aligned protection range, but report the host granule separately.
+     * This does NOT prove a 16 KiB physical host page.
+     */
+    size_t page = ios_page_probe_size;
+    size_t host_page = (size_t)host_page_value;
 
     reservation_size = TS2_GUEST_SPAN + TS2_GUEST_GRANULE;
     kern_return_t kr = mach_vm_allocate(
@@ -82,8 +91,8 @@ int main(void)
         return fail("mprotect 16 KiB guest page RO", 8);
     if (*byte != 0x5a) return fail("read-only guest page", 9);
 
-    char resident[1] = {0};
-    if (mincore(mapped, page, resident) != 0)
+    unsigned char resident[(ios_page_probe_size + host_page - 1) / host_page] = {0};
+    if (mincore(mapped, page, (char *)resident) != 0)
         return fail("mincore guest page", 10);
     if (madvise(mapped, page, MADV_DONTNEED) != 0)
         return fail("madvise guest page", 11);
@@ -103,7 +112,8 @@ int main(void)
     printf("GUEST_WINDOW_BASE=0x%llx\n", (unsigned long long)base);
     printf("GUEST_WINDOW_SPAN=%llu\n", (unsigned long long)TS2_GUEST_SPAN);
     printf("RESERVATION_BYTES=%llu\n", (unsigned long long)reservation_size);
-    printf("HOST_PAGE_SIZE=%zu\n", page);
+    printf("HOST_PAGE_SIZE=%zu\\n", host_page);
+    printf("IOS_PAGE_PROBE_SIZE=%zu\\n", page);
     printf("PASS: anywhere Mach reservation, 64 KiB aligned guest window, MAP_FIXED subrange, 16 KiB mprotect, mincore, madvise and deallocation\n");
     return 0;
 }
