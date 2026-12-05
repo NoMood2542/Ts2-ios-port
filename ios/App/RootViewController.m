@@ -543,6 +543,11 @@ static NSURL *S2ApplicationSupportDirectory(void)
 {
 #if defined(S2_ENGINE_LINKED)
     if (self.engineRunning || !self.gameRootURL) return;
+    NSString *buildCommit = [NSBundle.mainBundle objectForInfoDictionaryKey:@"S2BuildCommitSHA"] ?: @"unknown";
+    NSString *buildUpstream = [NSBundle.mainBundle objectForInfoDictionaryKey:@"S2BuildUpstreamSHA"] ?: @"unknown";
+    NSString *buildOptimization = [NSBundle.mainBundle objectForInfoDictionaryKey:@"S2BuildOptLevel"] ?: @"unknown";
+    NSLog(@"[build] source_sha=%@ upstream_sha=%@ opt=%@ engine=linked",
+          buildCommit, buildUpstream, buildOptimization);
     self.engineRunning = YES;
     self.launchButton.enabled = NO;
     self.importButton.enabled = NO;
@@ -625,7 +630,9 @@ static NSURL *S2ApplicationSupportDirectory(void)
             });
             dispatch_resume(textureProgressTimer);
         }
+        NSLog(@"[texcache] launcher prepare begin game=%@", game);
         int textureCacheResult = s2r_ios_prepare_texture_cache(game.UTF8String, 2);
+        NSLog(@"[texcache] launcher prepare result=%d game=%@", textureCacheResult, game);
         if (textureProgressTimer) dispatch_source_cancel(textureProgressTimer);
         if (textureCacheResult < 0) {
             NSLog(@"[Sims2] texture cache unavailable; renderer will use its RGBA8 fallback");
