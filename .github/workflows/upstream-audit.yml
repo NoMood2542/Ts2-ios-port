@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - work/ios-renderer-link-audit
+      - work/ios-upstream-041-compat-audit
   workflow_dispatch:
     inputs:
       generate_private_source:
@@ -36,7 +37,7 @@ jobs:
       # rebuilding all MoltenVK dependencies on every commit.
       - name: Checkout pinned upstream renderer sources
         env:
-          UPSTREAM_SHA: 3bebe11e1067af564a3e43e3b943a6a8ed82413b
+          UPSTREAM_SHA: 7721ffd150492ee2b8126e9c7ff0e85763afaf42
         run: |
           set -euo pipefail
           git init upstream
@@ -334,7 +335,7 @@ jobs:
 
       - name: Checkout pinned upstream source
         env:
-          UPSTREAM_SHA: 3bebe11e1067af564a3e43e3b943a6a8ed82413b
+          UPSTREAM_SHA: 7721ffd150492ee2b8126e9c7ff0e85763afaf42
         run: |
           set -euo pipefail
           git init upstream
@@ -409,7 +410,7 @@ jobs:
           import json
           from pathlib import Path
           manifest = json.loads(Path("ios-source-manifest.json").read_text())
-          assert manifest["upstream_commit"] == "3bebe11e1067af564a3e43e3b943a6a8ed82413b"
+          assert manifest["upstream_commit"] == "7721ffd150492ee2b8126e9c7ff0e85763afaf42"
           assert manifest["counts"]["exclude"] >= 1
           assert any(
               row["path"] == "android/host/android_main.c"
@@ -511,11 +512,11 @@ jobs:
           mkdir -p build/upstream-runtime upstream/original
           if [ ! -s build/upstream-runtime/runtime.zip ]; then
             curl -fsSL --retry 3 \
-              https://github.com/phys-winner/pc_decomp_ts2/releases/download/0.4-dev/sims2-0.4-dev-3bebe11e.apk \
-              -o build/upstream-runtime/sims2-0.4-dev.apk
-            echo "83aa6d8c6fcf02f201a17ae74f298c7bc7f156b4cc47385aa03b2479f198aea4  build/upstream-runtime/sims2-0.4-dev.apk" | shasum -a 256 -c -
-            unzip -p build/upstream-runtime/sims2-0.4-dev.apk assets/runtime.zip > build/upstream-runtime/runtime.zip
-            unzip -p build/upstream-runtime/sims2-0.4-dev.apk assets/runtime.version > build/upstream-runtime/runtime.version
+              https://github.com/phys-winner/pc_decomp_ts2/releases/download/0.4.1-dev/sims2-0.4.1-dev-7721ffd1.apk \
+              -o build/upstream-runtime/sims2-0.4.1-dev.apk
+            echo "36fe44065edf9c4ecbec049ee6dbdb8f1d4b28b9bc39f0b02d93ef52d5053949  build/upstream-runtime/sims2-0.4.1-dev.apk" | shasum -a 256 -c -
+            unzip -p build/upstream-runtime/sims2-0.4.1-dev.apk assets/runtime.zip > build/upstream-runtime/runtime.zip
+            unzip -p build/upstream-runtime/sims2-0.4.1-dev.apk assets/runtime.version > build/upstream-runtime/runtime.version
           fi
           unzip -p build/upstream-runtime/runtime.zip overlay/EP9/TSBin/Sims2EP9.exe > upstream/original/Sims2EP9.exe
           unzip -p build/upstream-runtime/runtime.zip overlay/EP9/TSBin/ijl15.dll > upstream/original/ijl15.dll
@@ -575,11 +576,11 @@ jobs:
           # remains a separate runtime import performed inside the app.
           mkdir -p ios/App/RuntimeResources build/upstream-runtime
           curl -fsSL --retry 3 \
-            https://github.com/phys-winner/pc_decomp_ts2/releases/download/0.4-dev/sims2-0.4-dev-3bebe11e.apk \
-            -o build/upstream-runtime/sims2-0.4-dev.apk
-          echo "83aa6d8c6fcf02f201a17ae74f298c7bc7f156b4cc47385aa03b2479f198aea4  build/upstream-runtime/sims2-0.4-dev.apk" | shasum -a 256 -c -
-          unzip -p build/upstream-runtime/sims2-0.4-dev.apk assets/runtime.zip > ios/App/RuntimeResources/runtime.zip
-          unzip -p build/upstream-runtime/sims2-0.4-dev.apk assets/runtime.version > ios/App/RuntimeResources/runtime.version
+            https://github.com/phys-winner/pc_decomp_ts2/releases/download/0.4.1-dev/sims2-0.4.1-dev-7721ffd1.apk \
+            -o build/upstream-runtime/sims2-0.4.1-dev.apk
+          echo "36fe44065edf9c4ecbec049ee6dbdb8f1d4b28b9bc39f0b02d93ef52d5053949  build/upstream-runtime/sims2-0.4.1-dev.apk" | shasum -a 256 -c -
+          unzip -p build/upstream-runtime/sims2-0.4.1-dev.apk assets/runtime.zip > ios/App/RuntimeResources/runtime.zip
+          unzip -p build/upstream-runtime/sims2-0.4.1-dev.apk assets/runtime.version > ios/App/RuntimeResources/runtime.version
           test -s ios/App/RuntimeResources/runtime.zip
           test -s ios/App/RuntimeResources/runtime.version
           EXPECTED_RUNTIME_SHA="$(tr -d '\r\n' < ios/App/RuntimeResources/runtime.version)"
@@ -587,7 +588,7 @@ jobs:
           test "$EXPECTED_RUNTIME_SHA" = "$ACTUAL_RUNTIME_SHA"
           unzip -l ios/App/RuntimeResources/runtime.zip | grep -F 'overlay/EP9/TSBin/Sims2EP9.exe'
           unzip -l ios/App/RuntimeResources/runtime.zip | grep -F 'overlay/EP9/TSBin/ijl15.dll'
-          rm -f build/upstream-runtime/sims2-0.4-dev.apk
+          rm -f build/upstream-runtime/sims2-0.4.1-dev.apk
 
           brew install xcodegen
           xcodegen generate --spec ios/App/project.yml --project ios/App
