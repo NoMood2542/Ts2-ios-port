@@ -247,6 +247,8 @@ test -s "$MOLTENVK_STATIC"
 echo "== Apply remaining iOS host, renderer and audio patches =="
 python tools/ios_patch_main.py
 python tools/ios_patch_renderer.py
+python tools/ios_patch_ff_renderer_parity.py
+python tools/check_ios_ff_renderer_parity.py
 python tools/check_ios_process_context.py
 python tools/ios_patch_texture_cache.py
 python tools/ios_patch_audio.py
