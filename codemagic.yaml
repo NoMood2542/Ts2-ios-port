@@ -225,6 +225,8 @@ workflows:
           include: true
         - pattern: work/ios-apk-touch-port
           include: true
+        - pattern: work/ios-nonblocking-touch
+          include: true
 
     cache:
       cache_paths:
