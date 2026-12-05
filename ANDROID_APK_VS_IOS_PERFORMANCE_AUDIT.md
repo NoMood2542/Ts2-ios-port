@@ -148,3 +148,23 @@ Therefore the observed renderer cache miss remains real, but the reason it occur
 GitHub Actions [iOS Touch Objective-C Syntax #47462248812](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/47462248812) passed on branch commit 37e685401f25f4163a5102f981de1a6dbd1617e5. It applied the upstream diagnostic patches, passed their regression checks, and syntax-compiled the patched input pump, touch barrier, startup logger, machine-wait code, guest-memory runtime and iOS Objective-C touch bridge/overlay for the iOS SDK.
 
 This remains static verification, not a full generated-engine link or an iPhone runtime benchmark. No FPS improvement is claimed.
+
+
+### Machine handoff profile and iOS-only A/B control
+
+The same runtime log contains 57 ten-second machine handoff summaries: median 5,227 handoffs/10 s (~523/s), P90 10,616 and maximum 12,467. The slowest handoff has median 1.3 ms, P90 11.9 ms and maximum 18.1 ms. This makes the 2 ms upstream main-thread slice a reasonable A/B variable, but the correlation is not proof that a longer slice will improve frame pacing.
+
+The branch now exposes S2_IOS_MAIN_SLICE_NS for builds, accepted only from 1,000,000 to 10,000,000 ns. It is applied only to a non-urgent main guest thread. Urgent audio/worker handoffs retain the upstream 2 ms behavior; Android is untouched; the iOS default remains 2,000,000 ns. Build validation rejects nonnumeric, oversized and out-of-range values before embedding the selected value in Info.plist. The engine logs the effective slice value at initialization.
+
+A/B acceptance is explicitly same-device/same-scene:
+- A: S2_IOS_MAIN_SLICE_NS=2000000, S2_IOS_OPT_LEVEL=-O2
+- B: S2_IOS_MAIN_SLICE_NS=4000000, S2_IOS_OPT_LEVEL=-O2
+
+Compare median/P90/P95 frame cadence, game CPU, main/all-thread machine wait, handoff count and tail, touch latency, audio underruns/response, and physical memory. Do not promote B if it improves median frame cadence but worsens tail latency, input response or audio stability.
+
+### Updated verification
+
+- [iOS Touch Objective-C Syntax #47462925083](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/47462925083) — PASS on 5f87dab72f4475c32d3ffc2eb42b24eb1172cb95. This applies the touch-query, early-startup-log, machine-wait and main-slice patches and compiles the changed C translation units for iOS ARM64 plus the Objective-C touch overlay.
+- [iOS Touch Gesture Parity #47463025869](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/47463025869) — PASS on d53b918d91a0011fb2d6d403248fb5d19899ce8e. This includes touch regression, build identity/cache trace checks and build-script syntax validation after adding the oversized-input guard.
+
+The above do not constitute a full generated-engine link or an installed-device performance comparison.
