@@ -78,6 +78,9 @@ static const unsigned S2TouchSwipeTimeState=1024u;
 @property (nonatomic,assign) unsigned previewContext;
 @property (nonatomic,assign) uint64_t previewTool,previewSize,previewEpoch;
 @property (nonatomic,assign) unsigned pendingCommandSerial;
+@property (nonatomic,assign) unsigned pendingControllerKeys;
+@property (nonatomic,assign) BOOL townLotPlacePending,pickupAnchorValid;
+@property (nonatomic,assign) CGPoint pickupAnchorPoint;
 @property (nonatomic,assign) uint32_t pendingPickSerial;
 @property (nonatomic,assign) CFTimeInterval pendingPickDeadline;
 @property (nonatomic,assign) BOOL pendingPrimaryEnded;
@@ -134,9 +137,22 @@ static const unsigned S2TouchSwipeTimeState=1024u;
 }
 - (void)sendControllerKey:(unsigned)key {
     if(!key||![self originStillValid])return;
+    self.pendingControllerKeys++;
     s2i_touch_key(key,1);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.09*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
         s2i_touch_key(key,0);
+        if(self.pendingControllerKeys)self.pendingControllerKeys--;
+        [self refreshObjectControls];
+    });
+}
+- (void)sendCurrentStateKey:(unsigned)key {
+    if(!key||![self townLotControlsVisible])return;
+    self.pendingControllerKeys++;
+    s2i_touch_key(key,1);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.09*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+        s2i_touch_key(key,0);
+        if(self.pendingControllerKeys)self.pendingControllerKeys--;
+        [self refreshObjectControls];
     });
 }
 - (BOOL)tryStartFloorSwipeWithTouch:(UITouch *)third {
@@ -470,7 +486,7 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     self.uiPanActive=self.objectTwistActive=self.sliderCapture=self.heldWorldCapture=NO;
     self.widgetSwipe=self.chooserPaged=NO;self.swipeRemainder=self.accumulatedScroll=0;
     self.pairScrollRemainder=self.objectTurnRemainder=0;
-    self.previewActive=self.fillArmed=self.catalogDrag=self.catalogPressStarted=NO;
+    self.previewActive=self.fillArmed=self.catalogDrag=self.catalogPressStarted=NO;self.pickupAnchorValid=NO;
     self.timeSpeedVisible=NO;self.timeSwipeIndicator.hidden=YES;
     if(self.swipeFeedbackLink){[self.swipeFeedbackLink invalidate];self.swipeFeedbackLink=nil;}
 }
@@ -673,6 +689,23 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     }
 }
 - (BOOL)buildBuyContext:(unsigned)c { return c==256u||c==512u; }
+- (BOOL)townLotControlsVisible {
+    unsigned context=s2i_touch_context();
+    return context==S2TouchTown&&(uint32_t)s2i_touch_tool_token()==7u;
+}
+- (BOOL)townLotReady {
+    return [self townLotControlsVisible]&&!self.primary&&!self.secondary&&!self.tertiary&&
+        !self.pendingPickSerial&&!self.pendingSecondaryPickSerial&&!self.pendingCommandSerial&&
+        !self.pendingControllerKeys&&!self.heldPress&&!self.heldButton&&!self.catalogPressStarted&&
+        !self.targetMenu&&!self.townLotPlacePending;
+}
+- (BOOL)canPlaceTownLot { return [self townLotReady]; }
+- (BOOL)canCancelTownLot {
+    return [self townLotControlsVisible]&&!self.primary&&!self.secondary&&!self.tertiary&&
+        !self.pendingPickSerial&&!self.pendingSecondaryPickSerial&&!self.pendingCommandSerial&&
+        !self.pendingControllerKeys&&!self.heldPress&&!self.heldButton&&!self.catalogPressStarted&&
+        !self.targetMenu;
+}
 - (BOOL)uiSwipeControlsEnabled {
     id saved=[NSUserDefaults.standardUserDefaults objectForKey:@"ui_swipe_controls"];
     return saved ? [saved boolValue] : YES;
@@ -684,23 +717,38 @@ static const unsigned S2TouchSwipeTimeState=1024u;
       self.bounds.size.width>0&&self.bounds.size.height>0;
 }
 - (void)refreshObjectControls {
-    BOOL visible=[self buildBuyContext:s2i_touch_context()]&&s2i_touch_tool_token()==2&&
-      !self.targetMenu&&self.bounds.size.width>0&&self.bounds.size.height>0;
-    self.objectCostLabel.hidden=!visible;
+    BOOL objectVisible=[self buildBuyContext:s2i_touch_context()]&&s2i_touch_tool_token()==2&&
+        !self.targetMenu&&self.bounds.size.width>0&&self.bounds.size.height>0;
+    BOOL townLotVisible=[self townLotControlsVisible]&&!self.targetMenu&&
+        self.bounds.size.width>0&&self.bounds.size.height>0;
+    BOOL visible=objectVisible||townLotVisible;
+    self.objectCostLabel.hidden=!objectVisible;
     for(UIView *v in @[self.rotateButton,self.placeButton,self.cancelButton,self.raiseButton,self.lowerButton])v.hidden=!visible;
     if(!visible){[self stopHeightRepeat];self.previewActive=NO;self.pendingCommandSerial=0;return;}
-    int cost=s2i_touch_object_cost();
-    self.objectCostLabel.text=cost>=0?[NSString stringWithFormat:@"§ %d",cost]:@"";
-    self.rotateButton.enabled=self.previewActive&&[self previewStillValid]&&self.pendingCommandSerial==0;
-    self.placeButton.enabled=self.rotateButton.enabled;
-    BOOL heightVisible=[self prefBool:@"object_height_buttons" fallback:YES]&&
+    if(objectVisible){
+        int cost=s2i_touch_object_cost();
+        self.objectCostLabel.text=cost>=0?[NSString stringWithFormat:@"§ %d",cost]:@"";
+    }else{
+        self.previewActive=NO;self.objectCostLabel.text=@"";
+    }
+    BOOL objectReady=objectVisible&&self.previewActive&&[self previewStillValid]&&
+        self.pendingCommandSerial==0&&!self.primary&&!self.heldPress&&!self.pendingPickSerial;
+    BOOL lotReady=townLotVisible&&[self townLotReady];
+    BOOL objectCancelReady=objectVisible&&self.pendingCommandSerial==0&&!self.primary&&
+        !self.heldPress&&!self.pendingPickSerial&&!self.pendingSecondaryPickSerial&&!self.pendingControllerKeys;
+    self.rotateButton.accessibilityLabel=townLotVisible?@"Rotate lot":@"Rotate object";
+    self.placeButton.accessibilityLabel=townLotVisible?@"Place lot":@"Place object";
+    self.cancelButton.accessibilityLabel=townLotVisible?@"Cancel lot placement":@"Cancel object placement";
+    self.rotateButton.enabled=objectReady||lotReady;
+    self.placeButton.enabled=objectReady||lotReady;
+    BOOL heightVisible=objectVisible&&[self prefBool:@"object_height_buttons" fallback:YES]&&
         s2i_touch_object_height_capable(s2i_touch_tool_token());
-    BOOL heightReady=self.previewActive&&[self previewStillValid]&&heightVisible&&self.pendingCommandSerial==0;
+    BOOL heightReady=objectReady&&heightVisible;
     self.raiseButton.hidden=!heightVisible;self.lowerButton.hidden=!heightVisible;
     if(!heightVisible)[self stopHeightRepeat];
     self.raiseButton.enabled=heightReady;
-    self.lowerButton.enabled=self.raiseButton.enabled;
-    self.cancelButton.enabled=self.pendingCommandSerial==0;
+    self.lowerButton.enabled=heightReady;
+    self.cancelButton.enabled=objectCancelReady||(townLotVisible&&[self canCancelTownLot]);
 }
 - (void)scheduleObjectControlRefresh:(unsigned)attempts {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.12*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
@@ -728,6 +776,15 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     unsigned context=s2i_touch_context();uint64_t tool=s2i_touch_tool_token();
     uint64_t size=s2i_touch_game_size(),epoch=s2i_touch_layout_epoch();
     if(![self buildBuyContext:context]||tool!=2||!size||!s2i_touch_object_preview(tool))return;
+    /* Android Click retains its pickupAnchor aimX/aimY while the catalog tool token changes.
+       Replay that anchor before the current drag sample so the native preview starts at the
+       same cursor point, then follows the active finger exactly as Android does. */
+    if(self.pickupAnchorValid){
+        CGPoint anchor=self.pickupAnchorPoint;
+        s2i_touch_mouse_warp((float)(anchor.x/self.bounds.size.width),(float)(anchor.y/self.bounds.size.height),
+                             (float)self.bounds.size.width,(float)self.bounds.size.height);
+        self.pickupAnchorValid=NO;
+    }
     s2i_touch_mouse_warp((float)(p.x/self.bounds.size.width),(float)(p.y/self.bounds.size.height),
                          (float)self.bounds.size.width,(float)self.bounds.size.height);
     self.previewActive=YES;self.previewPoint=p;self.previewContext=context;
@@ -764,9 +821,34 @@ static const unsigned S2TouchSwipeTimeState=1024u;
         (float)self.bounds.size.width,(float)self.bounds.size.height,self.previewTool,self.previewContext,self.previewSize,(unsigned)self.previewEpoch,direction<0?-1:1);
     [self sendObjectCommand:r kind:1];
 }
-- (void)rotateObject { [self changeObjectRotationDirection:-1]; }
-- (void)placeObject { [self sendPlacementClick]; }
+- (void)placeTownLot {
+    if(![self canPlaceTownLot])return;
+    self.townLotPlacePending=YES;
+    /* Android places the lot at the cursor left by the lot-drag gesture; do not warp it. */
+    s2i_touch_mouse_button(0,1);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.09*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+        s2i_touch_mouse_button(0,0);self.townLotPlacePending=NO;[self refreshObjectControls];
+    });
+}
+- (void)cancelTownLot {
+    if(![self canCancelTownLot])return;
+    [self cancelGestureState];
+    [self sendCurrentStateKey:0x1Bu];
+    [self refreshObjectControls];
+}
+- (void)rotateObject {
+    if([self townLotControlsVisible]){
+        if([self townLotReady])[self sendCurrentStateKey:0xBCu];
+        return;
+    }
+    [self changeObjectRotationDirection:-1];
+}
+- (void)placeObject {
+    if([self townLotControlsVisible]){[self placeTownLot];return;}
+    [self sendPlacementClick];
+}
 - (void)cancelObject {
+    if([self townLotControlsVisible]){[self cancelTownLot];return;}
     if(![self buildBuyContext:s2i_touch_context()]||s2i_touch_tool_token()!=2||self.pendingCommandSerial)return;
     s2i_touch_mouse_button(0,0);s2i_touch_key(0x1B,1);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.09*NSEC_PER_SEC)),dispatch_get_main_queue(),^{s2i_touch_key(0x1B,0);});
@@ -810,6 +892,7 @@ static const unsigned S2TouchSwipeTimeState=1024u;
 - (void)startCatalogClickAt:(CGPoint)p {
     if(self.catalogPressStarted)return;
     self.catalogPressStarted=YES;
+    self.pickupAnchorPoint=p;self.pickupAnchorValid=YES;
     s2i_touch_mouse_warp((float)(p.x/self.bounds.size.width),(float)(p.y/self.bounds.size.height),
                          (float)self.bounds.size.width,(float)self.bounds.size.height);
     s2i_touch_mouse_button(0,1);
@@ -1534,8 +1617,15 @@ static const unsigned S2TouchSwipeTimeState=1024u;
         });
     });
 }
+- (BOOL)sloppyButtonAtPoint:(CGPoint)point {
+    return (self.hitKind&S2TouchHoldButton)!=0&&
+        (self.hitKind&(4u|8u|16u|S2TouchSwipeHorizontal|S2TouchSwipeVertical))==0&&
+        hypot(point.x-self.downPoint.x,point.y-self.downPoint.y)<=24.0;
+}
 - (BOOL)finishTap {
-    if(!self.validOrigin||![self originStillValid]||self.moved||self.multi||self.longPressed||self.hitKind==0)return NO;
+    CGPoint endPoint=self.primary?[self.primary locationInView:self]:self.lastPoint;
+    BOOL sloppyButton=[self sloppyButtonAtPoint:endPoint];
+    if(!self.validOrigin||![self originStillValid]||(self.moved&&!sloppyButton)||self.multi||self.longPressed||self.hitKind==0)return NO;
     [self endCameraContact];
     if((self.hitKind&16u)!=0){[self tapNativeTextFieldAtPoint:self.pickedPoint];return YES;}
     /* World-target selection owns its delayed mouse-up (Android uses 90 ms).
@@ -1616,7 +1706,7 @@ static const unsigned S2TouchSwipeTimeState=1024u;
         BOOL startedFling=NO;
         if(self.moved&&!self.multi&&!hadHeldPress&&!self.widgetSwipe&&(self.hitKind&9)==9&&(self.hitKind&(4|64))==0)
             startedFling=[self startFling];
-        self.primary=nil;if(!self.targetMenu&&!startedFling)self.validOrigin=NO;self.multi=self.pairGestureActive=self.singleCameraContinuation=NO;self.widgetSwipe=NO;self.chordPossible=NO;self.timeSpeedVisible=NO;self.timeSwipeIndicator.hidden=YES;self.catalogDrag=self.catalogPressStarted=NO;[self refreshObjectControls];[self scheduleObjectControlRefresh:4];
+        self.primary=nil;if(!self.targetMenu&&!startedFling)self.validOrigin=NO;self.multi=self.pairGestureActive=self.singleCameraContinuation=NO;self.widgetSwipe=NO;self.chordPossible=NO;self.timeSpeedVisible=NO;self.timeSwipeIndicator.hidden=YES;self.catalogDrag=self.catalogPressStarted=NO;self.pickupAnchorValid=NO;[self refreshObjectControls];[self scheduleObjectControlRefresh:4];
     }
 }
 - (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {(void)touches;(void)event;[self cancelActiveTouches];}
