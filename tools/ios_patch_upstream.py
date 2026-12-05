@@ -893,7 +893,7 @@ int void_vm_snapshot_safe(uint32_t address)
 
 access_addition_041 = access_addition.replace(
     "static int vm_cached_range_access",
-    snapshot_helper + "\\n\\nstatic int vm_cached_range_access",
+    snapshot_helper + "\n\nstatic int vm_cached_range_access",
     1,
 )
 if source.count(access_anchor) == 1:
