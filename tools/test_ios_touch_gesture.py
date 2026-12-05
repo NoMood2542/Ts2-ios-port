@@ -55,9 +55,10 @@ def check(source: str) -> None:
     if missing:
         raise AssertionError("Missing iOS touch-scroll parity elements: " + ", ".join(missing))
 
-    began = source.index("- (void)touchesBegan:")
-    moved = source.index("- (void)touchesMoved:")
-    ended = source.index("- (void)touchesEnded:")
+    implementation = source.index("@implementation S2TouchOverlay")
+    began = source.index("- (void)touchesBegan:", implementation)
+    moved = source.index("- (void)touchesMoved:", implementation)
+    ended = source.index("- (void)touchesEnded:", implementation)
     move_body = source[moved:ended]
     catalog_gate = move_body.index("BOOL catalogOrigin=")
     pick_calls = [i for i in range(len(move_body)) if move_body.startswith("s2i_touch_ui_pick(", i)]
@@ -86,6 +87,16 @@ def check(source: str) -> None:
         if token not in end_body:
             raise AssertionError("touchesEnded is missing fling lifecycle guard: " + token)
 
+    secondary_start = source.index("}else if(!self.secondary){", began)
+    secondary_end = source.index("}else if(!self.tertiary){", secondary_start)
+    secondary_body = source[secondary_start:secondary_end]
+    if "s2i_touch_ui_pick(" in secondary_body:
+        raise AssertionError("Second-finger hit-testing must not block UIKit")
+    for token in ("s2i_touch_ui_pick_start(", "self.pendingSecondaryPickSerial=serial",
+                  "self.pendingSecondaryPickDeadline=CACurrentMediaTime()+2.0",
+                  "s2i_touch_ui_pick_poll(serial", "[self cancelPendingSecondaryPick]"):
+        if token not in secondary_body + source:
+            raise AssertionError("Missing asynchronous secondary-pick lifecycle: " + token)
     if began > moved or moved > ended:
         raise AssertionError("Touch lifecycle methods are out of order")
     print("PASS: iOS captures Android scroll owner, coalesced velocity, and submits/cancels native fling")
