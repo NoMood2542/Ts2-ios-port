@@ -90,10 +90,21 @@ These values are high enough to warrant a memory-profile pass, but the log does 
 3. **Instrument game/guest CPU hotspots and machine wait** at stable gameplay, separately from neighborhood/lot loading. Do not assume that lowering render scale fixes this.
 4. **Re-run an identical iOS scenario** and compare frame CPU, machine wait, render/GPU time, texture-upload bytes, physical footprint and cache hit/miss data.
 
+## Source-level performance work now present on the isolated iOS branch
+
+The following changes are source implementations, not yet a measured performance win:
+
+1. **ETC2 cache preparation:** the iOS launcher calls `s2r_ios_prepare_texture_cache(game_dir, 2)` before `void_game_main`. The bridge reuses upstream `s2texconv`, generates the persistent ETC2 cache, validates the full package-set signature, caps A14-class devices to one conversion worker, and logs warm/cold scan and conversion timings. The earlier user log still explicitly showed no cache; only a new run can prove the IPA contains this code and the cache commits successfully.
+2. **Guest-memory hot path:** the Darwin patch previously routed every lifted scalar/vector memory operation through a checked helper that acquired the global `vm_lock` and walked page metadata. That was a substantial source-level overhead risk. The current isolated branch replaces the common single-page path with a thread-local 64-entry page-permission cache and an epoch-based reader gate. VM writers close the gate, drain active readers, mutate mappings/page metadata, increment the epoch, and reopen it. Cross-page accesses retain the exact range validator. This preserves the 4 KiB guest-page checks needed on 16 KiB Apple host pages while removing the mutex and page-table walk from cache-hit accesses.
+3. **Engine scheduling:** the guest loop now runs on a dedicated `QOS_CLASS_USER_INTERACTIVE` serial queue, with an explicit engine thread name and QoS setting, instead of a generic global user-initiated worker.
+
+These are isolated on `work/ios-apk-touch-port`; they have not been merged to `main`. The guest-memory fast path must pass the iOS ARM64 compile and runtime stress tests before it is accepted.
+
 ## Evidence boundary
 
-- Android performance numbers: **UNKNOWN** — not present in the previously audited Android source reports.
-- iOS performance numbers: **observed** in the user-supplied runtime log.
-- Texture-cache availability on this iOS run: **missing**, explicitly reported by the log.
-- Texture cache as the sole cause of all frame drops: **not established**.
-- A performance optimization has not yet been implemented or accepted from this audit.
+- Android performance numbers: **UNKNOWN** — no Android device frame-time trace was present in the source audit.
+- iOS performance numbers: **observed** in the earlier user-supplied runtime log.
+- Texture-cache availability in that earlier iOS run: **missing**, explicitly reported by the log.
+- The checked guest-memory mutex was a **confirmed source-level hot-path cost**, but its share of the measured frame time is not yet quantified.
+- ETC2 cache preparation, cached guest-memory accesses, and interactive engine QoS are now **implemented in source on the isolated branch**; no device speedup is claimed.
+- Required acceptance: full-engine build/link, new runtime log proving ETC2 cache hit/commit, checked-memory stress test, and same-scene before/after iPhone frame-time + memory comparison.
