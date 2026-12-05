@@ -9,6 +9,10 @@ on:
       - "ios/renderer/S2TouchOverlay.m"
       - "ios/renderer/S2NativeTouchBridge.h"
       - "tools/test_ios_touch_gesture.py"
+      - "tools/check_ios_build_identity.py"
+      - "tools/ios_build_generated_engine.py"
+      - "ios/App/RootViewController.m"
+      - "ios/renderer/texture_cache_bridge.c"
       - "tools/codemagic_full_engine_build.sh"
       - ".github/workflows/ios-touch-gesture.yml"
   workflow_dispatch:
@@ -24,5 +28,7 @@ jobs:
         uses: actions/checkout@v4
       - name: Verify Android-equivalent touch scroll lifecycle
         run: python tools/test_ios_touch_gesture.py
+      - name: Verify build identity and texture-cache launch trace
+        run: python tools/check_ios_build_identity.py
       - name: Validate full-engine build script syntax
         run: bash -n tools/codemagic_full_engine_build.sh
