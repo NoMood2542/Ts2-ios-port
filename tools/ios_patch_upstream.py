@@ -78,6 +78,8 @@ changes.append("Guard Linux-only sys/prctl.h include")
 
 anchor = "#include <sys/mman.h>\n"
 addition = """#include <sys/mman.h>
+#include <sched.h>
+#include <stdatomic.h>
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
 #include <mach/mach.h>
@@ -97,6 +99,61 @@ if source.count(anchor) != 1:
     raise SystemExit("memory.c: expected exactly one sys/mman.h include")
 source = source.replace(anchor, addition, 1)
 changes.append("Define MAP_NORESERVE as a no-op when the platform does not provide it")
+
+# Replace the exclusive VM mutex on guest-memory transfers with a reader gate.
+# VM writers close the gate and drain in-flight readers before changing page
+# metadata or mappings. Fast readers use a per-thread page cache keyed by epoch.
+vm_lock_anchor = "static pthread_mutex_t vm_lock = PTHREAD_MUTEX_INITIALIZER;"
+vm_lock_count = source.count("pthread_mutex_lock(&vm_lock);")
+vm_unlock_count = source.count("pthread_mutex_unlock(&vm_lock);")
+if vm_lock_count != 10 or vm_unlock_count != 26:
+    raise SystemExit(f"memory.c: unexpected VM lock sites {vm_lock_count}/{vm_unlock_count}")
+source = source.replace("pthread_mutex_lock(&vm_lock);", "vm_write_lock();")
+source = source.replace("pthread_mutex_unlock(&vm_lock);", "vm_write_unlock();")
+vm_lock_replacement = """static pthread_mutex_t vm_lock = PTHREAD_MUTEX_INITIALIZER;
+
+/* Gate checked guest accesses against VM mapping/protection mutations. */
+typedef struct {
+    uint32_t page;
+    uint64_t epoch;
+    uint16_t protect;
+    uint8_t state;
+} vm_access_cache_entry;
+static __thread vm_access_cache_entry vm_access_cache[64];
+static _Atomic int vm_access_open = 1;
+static _Atomic unsigned vm_access_readers;
+static _Atomic uint64_t vm_access_epoch = 1;
+
+static int vm_access_enter(void)
+{
+    if (!atomic_load_explicit(&vm_access_open, memory_order_seq_cst)) return 0;
+    atomic_fetch_add_explicit(&vm_access_readers, 1, memory_order_seq_cst);
+    if (!atomic_load_explicit(&vm_access_open, memory_order_seq_cst)) {
+        atomic_fetch_sub_explicit(&vm_access_readers, 1, memory_order_seq_cst);
+        return 0;
+    }
+    return 1;
+}
+static void vm_access_leave(void)
+{
+    atomic_fetch_sub_explicit(&vm_access_readers, 1, memory_order_seq_cst);
+}
+static void vm_write_lock(void)
+{
+    pthread_mutex_lock(&vm_lock);
+    atomic_store_explicit(&vm_access_open, 0, memory_order_seq_cst);
+    while (atomic_load_explicit(&vm_access_readers, memory_order_seq_cst)) sched_yield();
+}
+static void vm_write_unlock(void)
+{
+    atomic_fetch_add_explicit(&vm_access_epoch, 1, memory_order_seq_cst);
+    atomic_store_explicit(&vm_access_open, 1, memory_order_seq_cst);
+    pthread_mutex_unlock(&vm_lock);
+}"""
+if source.count(vm_lock_anchor) != 1:
+    raise SystemExit("memory.c: VM lock declaration anchor changed")
+source = source.replace(vm_lock_anchor, vm_lock_replacement, 1)
+changes.append("Gate VM mutations against fast guest accesses and invalidate thread-local page caches by epoch")
 
 old_reserve = """    void *want = (void *)(uintptr_t)VOID_GUEST_BASE;
     void *got = mmap(want, VOID_GUEST_SPAN, PROT_NONE,
