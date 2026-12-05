@@ -98,7 +98,11 @@ The following changes are source implementations, not yet a measured performance
 2. **Guest-memory hot path:** the Darwin patch previously routed every lifted scalar/vector memory operation through a checked helper that acquired the global `vm_lock` and walked page metadata. That was a substantial source-level overhead risk. The current isolated branch replaces the common single-page path with a thread-local 64-entry page-permission cache and an epoch-based reader gate. VM writers close the gate, drain active readers, mutate mappings/page metadata, increment the epoch, and reopen it. Cross-page accesses retain the exact range validator. This preserves the 4 KiB guest-page checks needed on 16 KiB Apple host pages while removing the mutex and page-table walk from cache-hit accesses.
 3. **Engine scheduling:** the guest loop now runs on a dedicated `QOS_CLASS_USER_INTERACTIVE` serial queue, with an explicit engine thread name and QoS setting, instead of a generic global user-initiated worker.
 
-These are isolated on `work/ios-apk-touch-port`; they have not been merged to `main`. The guest-memory fast path must pass the iOS ARM64 compile and runtime stress tests before it is accepted.
+These are isolated on `work/ios-apk-touch-port`; they have not been merged to `main`.
+
+**Compile evidence:** GitHub Actions run [#28](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/47451602951) passed the fast-path invariant gate and iOS ARM64 SDK syntax compilation of the patched `memory.c`. This is compile-time evidence only; it is not a full engine link or runtime stress test.
+
+The guest-memory fast path remains unaccepted until the full generated engine links, concurrency/range stress tests pass, and an iPhone benchmark confirms a measurable improvement. No numerical speedup is claimed.
 
 ## Evidence boundary
 
