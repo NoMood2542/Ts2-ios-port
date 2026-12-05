@@ -173,6 +173,15 @@ def check_apk_touch_port(overlay: str, bridge: str, header: str) -> None:
         "APK target radius value persisted": 'forKey:@"world_target_radius"',
         "APK world target tap uses selected radius": "(int)[self targetRadiusValue]",
         "APK photo control mode visibility": "BOOL photo=mode==S2TouchLive&&s2i_touch_photo();",
+        "Android sloppy-button hold flag": "S2TouchHoldButton=65536u",
+        "Android sloppy-button gesture threshold": "hypot(point.x-self.downPoint.x,point.y-self.downPoint.y)<=24.0",
+        "Android sloppy-button excludes drag/scroll/text flags": "(self.hitKind&(4u|8u|16u|S2TouchSwipeHorizontal|S2TouchSwipeVertical))==0",
+        "Android town-lot controls use native town context and tool 7": "return context==S2TouchTown&&(uint32_t)s2i_touch_tool_token()==7u;",
+        "Android town-lot ready state": "!self.pendingPickSerial&&!self.pendingSecondaryPickSerial&&!self.pendingCommandSerial&&",
+        "Android town-lot rotate key": "if([self townLotReady])[self sendCurrentStateKey:0xBCu];",
+        "Android catalog pickup anchor coordinates": "self.pickupAnchorPoint=p;self.pickupAnchorValid=YES;",
+        "Android catalog pickup anchor replay": "if(self.pickupAnchorValid){",
+        "Android town-lot UI button state": "BOOL townLotVisible=[self townLotControlsVisible]",
         "APK height controls hidden when object controls not active": "if(!visible){[self stopHeightRepeat];self.previewActive=NO;",
     }
     missing = [label for label, token in overlay_required.items() if token not in overlay]
@@ -211,6 +220,16 @@ def check_apk_touch_port(overlay: str, bridge: str, header: str) -> None:
     missing = [token for token in header_required if token not in header]
     if missing:
         raise AssertionError("Missing APK native touch declarations: " + ", ".join(missing))
+    place_start = source.index("- (void)placeTownLot")
+    place_end = source.index("- (void)cancelTownLot", place_start)
+    place_body = source[place_start:place_end]
+    if "s2i_touch_mouse_button(0,1);" not in place_body or "s2i_touch_mouse_warp(" in place_body:
+        raise AssertionError("town-lot placement must click at the cursor left by the drag, without warping")
+    cancel_start = source.index("- (void)cancelTownLot")
+    cancel_end = source.index("- (void)rotateObject", cancel_start)
+    cancel_body = source[cancel_start:cancel_end]
+    if "[self cancelGestureState];" not in cancel_body or "[self sendCurrentStateKey:0x1Bu];" not in cancel_body:
+        raise AssertionError("town-lot cancel must release active input and send Escape")
     print("PASS: Android APK pie, drag, CAS, object-twist and pointer-capture semantics are represented")
     print("PASS: Android APK settings, radius UI, photo controls, radial tools and text editor are bridged")
     print("PASS: full-engine native APIs and launcher stubs expose matching iOS touch contracts")
