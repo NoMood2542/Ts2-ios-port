@@ -12,6 +12,7 @@ required = [
     "pick_serial != serial || (!pick_pending && pick_running != serial)", "camera_queue_trace_logs",
     "[touch-ui-async] queued", "[touch-ui-async] complete", "[camera-queue]", "[camera-apply]", "touch_camera_apply(camera_dx",
 ]
+required += ["\"S2_IOS_ASYNC_PICK_SLOT_GUARDS\"","\"!pick_running && (!pick_pending || ui_command_kind == S2_UI_CAMERA)\"","\"!pick_pending && !pick_running\"","\"pick_running || (pick_pending && !ui_command_kind)\"","\"pick_pending || pick_running\"","\"reason=queryBusy\""]
 for token in required:
     if token not in header + touch:
         raise SystemExit("FAIL: missing async touch/camera diagnostic token: " + token)

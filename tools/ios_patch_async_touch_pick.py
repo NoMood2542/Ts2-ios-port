@@ -177,6 +177,92 @@ if "[touch-ui-async] queued" not in touch:
         "async touch-pick result trace",
     )
 
+# All producers share one pick serial/result slot. Do not let another query or
+# queued UI command overwrite a UIKit async request while it is pending/in flight.
+if "S2_IOS_ASYNC_PICK_SLOT_GUARDS" not in touch:
+    touch = replace_once(
+        touch,
+        """        (kind >= S2_UI_TEXT_READ && ui_command_kind) ||
+        (kind == S2_UI_CAS_PAN && ui_command_kind == S2_UI_SCALE)) {""",
+        """        pick_running || (pick_pending && !ui_command_kind) ||
+        (kind >= S2_UI_TEXT_READ && ui_command_kind) ||
+        (kind == S2_UI_CAS_PAN && ui_command_kind == S2_UI_SCALE)) {""",
+        "prevent plain UI commands from stealing async pick slot",
+    )
+    touch = replace_once(
+        touch,
+        """    if ((!ui_command_started || ui_command_started == S2_UI_CAMERA) && slider_state != SLIDER_QUEUED && slider_state != SLIDER_STARTED &&
+        (!pick_pending || ui_command_kind == S2_UI_CAMERA)) {""",
+        """    if ((!ui_command_started || ui_command_started == S2_UI_CAMERA) && slider_state != SLIDER_QUEUED && slider_state != SLIDER_STARTED &&
+        !pick_running && (!pick_pending || ui_command_kind == S2_UI_CAMERA)) {""",
+        "prevent camera queue from replacing in-flight async pick",
+    )
+    touch = replace_once(
+        touch,
+        """    if (!ui_command_started && slider_state != SLIDER_QUEUED && slider_state != SLIDER_STARTED && !pick_pending) {""",
+        """    if (!ui_command_started && slider_state != SLIDER_QUEUED && slider_state != SLIDER_STARTED &&
+        !pick_pending && !pick_running) {""",
+        "prevent camera pose from replacing in-flight async pick",
+    )
+    touch = replace_once(
+        touch,
+        """    if (!ui_command_started && slider_state != SLIDER_QUEUED && slider_state != SLIDER_STARTED &&
+        (!pick_pending || (ui_command_kind == S2_UI_CATALOG && (info == 0 || info == 3) && catalog_request.info == info &&""",
+        """    if (!ui_command_started && !pick_running && slider_state != SLIDER_QUEUED && slider_state != SLIDER_STARTED &&
+        (!pick_pending || (ui_command_kind == S2_UI_CATALOG && (info == 0 || info == 3) && catalog_request.info == info &&""",
+        "prevent catalog queue from replacing in-flight async pick",
+    )
+    touch = replace_once(
+        touch,
+        """    if (slider_state == SLIDER_QUEUED || slider_state == SLIDER_STARTED || ui_command_kind || ui_command_started) { pthread_mutex_unlock(&pick_lock); return S2_SLIDER_BUSY; }""",
+        """    if (slider_state == SLIDER_QUEUED || slider_state == SLIDER_STARTED || ui_command_kind ||
+        ui_command_started || pick_pending || pick_running) { pthread_mutex_unlock(&pick_lock); return S2_SLIDER_BUSY; }""",
+        "prevent slider command from replacing async pick",
+    )
+    touch = replace_once(
+        touch,
+        """    if (slider_state == SLIDER_QUEUED || slider_state == SLIDER_STARTED || ui_command_kind || ui_command_started) { pthread_mutex_unlock(&pick_lock); return; }
+    pick_x = x; pick_y = y; pick_radius = 0;""",
+        """    if (slider_state == SLIDER_QUEUED || slider_state == SLIDER_STARTED || ui_command_kind ||
+        ui_command_started || pick_pending || pick_running) { pthread_mutex_unlock(&pick_lock); return; }
+    pick_x = x; pick_y = y; pick_radius = 0;""",
+        "prevent diagnostic pick from replacing async request",
+    )
+    query_anchor = """    if (slider_state == SLIDER_QUEUED || slider_state == SLIDER_STARTED || ui_command_kind || ui_command_started) {
+        int trace = query_zero_logs < 16;
+        if (trace) ++query_zero_logs;
+        unsigned busy = slider_serial;
+        pthread_mutex_unlock(&pick_lock);
+        if (trace) void_log("[touch-query] zero reason=sliderBusy point=%d,%d sliderSerial=%u", x, y, busy);
+        return 0;
+    }
+    unsigned serial = ++pick_serial;"""
+    query_replacement = """    if (slider_state == SLIDER_QUEUED || slider_state == SLIDER_STARTED || ui_command_kind || ui_command_started) {
+        int trace = query_zero_logs < 16;
+        if (trace) ++query_zero_logs;
+        unsigned busy = slider_serial;
+        pthread_mutex_unlock(&pick_lock);
+        if (trace) void_log("[touch-query] zero reason=sliderBusy point=%d,%d sliderSerial=%u", x, y, busy);
+        return 0;
+    }
+    if (pick_pending || pick_running) {
+        int trace = query_zero_logs < 16;
+        if (trace) ++query_zero_logs;
+        unsigned pending = pick_serial;
+        pthread_mutex_unlock(&pick_lock);
+        if (trace) void_log("[touch-query] zero reason=queryBusy point=%d,%d serial=%u", x, y, pending);
+        return 0;
+    }
+    unsigned serial = ++pick_serial;"""
+    touch = replace_once(touch, query_anchor, query_replacement,
+                         "serialize synchronous and asynchronous touch queries")
+    touch = replace_once(
+        touch,
+        "/* Read-only UI picks and explicit native commands on the game's pump thread. */",
+        "/* S2_IOS_ASYNC_PICK_SLOT_GUARDS */\n/* Read-only UI picks and explicit native commands on the game's pump thread. */",
+        "mark async pick slot guards",
+    )
+
 # Capture why native camera commands are accepted/rejected without changing queue behavior.
 if "camera_queue_trace_logs" not in touch:
     touch = replace_once(
