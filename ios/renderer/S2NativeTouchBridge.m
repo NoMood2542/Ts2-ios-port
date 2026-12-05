@@ -28,6 +28,11 @@ int s2i_touch_fling(float x,float y,float w,float h,int a,unsigned c,uint64_t s,
 { (void)x;(void)y;(void)w;(void)h;(void)a;(void)c;(void)s;(void)e;(void)o;return 0; }
 int s2i_touch_ui_pick(float x,float y,float d,float w,float h,int *k,float *px,float *py)
 { (void)x;(void)y;(void)d;(void)w;(void)h;(void)k;(void)px;(void)py;return 0; }
+int s2i_touch_ui_pick_start(float x,float y,float d,float w,float h,uint32_t *serial,int *k,float *px,float *py)
+{ (void)x;(void)y;(void)d;(void)w;(void)h;if(serial)*serial=0;if(k)*k=0;if(px)*px=0;if(py)*py=0;return -1; }
+int s2i_touch_ui_pick_poll(uint32_t serial,float w,float h,int *k,float *px,float *py)
+{ (void)serial;(void)w;(void)h;if(k)*k=0;if(px)*px=0;if(py)*py=0;return -1; }
+void s2i_touch_ui_pick_cancel(uint32_t serial) { (void)serial; }
 int s2i_touch_rewards(void) { return 0; }
 int s2i_touch_photo(void) { return 0; }
 int s2i_touch_floor_button_used(void) { return 0; }
