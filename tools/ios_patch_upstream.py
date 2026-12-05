@@ -412,11 +412,16 @@ new_memory_sample = '''    const double mb = 1048576.0;
 if iostat.count(old_memory_sample) != 1:
     raise SystemExit("iostat.c: expected one original memory sample for Darwin telemetry")
 iostat = iostat.replace(old_memory_sample, new_memory_sample, 1)
-args_old = '        proc_kb("/proc/self/status", "VmRSS:") / 1024.0, proc_kb("/proc/self/status", "VmSwap:") / 1024.0,\n        committed / mb, resident / mb, heaps, footprint / mb, peak / mb, released / mb, host_malloc_mb,'
-args_new = '        rss_mb, phys_footprint_mb, phys_footprint_valid ? "" : " (unavailable)", swap_mb,\n        committed / mb, resident / mb, heaps, footprint / mb, peak / mb, released / mb, host_malloc_mb,'
-if iostat.count(args_old) != 1:
-    raise SystemExit("iostat.c: expected one original memory argument list")
-iostat = iostat.replace(args_old, args_new, 1)
+args_old = '        proc_kb("/proc/self/status", "VmRSS:") / 1024.0, proc_kb("/proc/self/status", "VmSwap:") / 1024.0,\\n        committed / mb, resident / mb, heaps, footprint / mb, peak / mb, released / mb, host_malloc_mb,'
+args_new = '        rss_mb, phys_footprint_mb, phys_footprint_valid ? "" : " (unavailable)", swap_mb,\\n        committed / mb, resident / mb, heaps, footprint / mb, peak / mb, released / mb, host_malloc_mb,'
+args_old_041 = '        proc_kb("/proc/self/status", "VmRSS:") / 1024.0, proc_kb("/proc/self/status", "VmSwap:") / 1024.0,\\n        committed / mb, resident / mb, heaps, footprint / mb, peak / mb, released / mb, live_bytes / mb, (unsigned long long)live_blocks, (double)host.uordblks / mb,\\n        (unsigned long long)gpu.textures, gpu.texture_bytes / mb, (unsigned long long)gpu.surfaces, gpu.surface_bytes / mb,\\n        (unsigned long long)gpu.buffers, gpu.buffer_bytes / mb, gpu.native_renderer ? "rt_shaders" : "programs", (unsigned long long)gpu.programs,\\n        (unsigned long long)gpu.gles_program_entries, (unsigned long long)gpu.gles_stage_entries,\\n        (unsigned long long)gpu.sampler_entries, (unsigned long long)gpu.sampler_creates,\\n        (unsigned long long)gpu.sampler_deletes, (unsigned long long)gpu.sampler_overflow,\\n        (unsigned long long)gpu.links, gpu.link_ns / 1e9, (unsigned long long)gpu.compiles, gpu.compile_ns / 1e9,\\n        (unsigned long long)hits, (unsigned long long)misses, stored / mb);'
+args_new_041 = '        rss_mb, phys_footprint_mb, phys_footprint_valid ? "" : " (unavailable)", swap_mb,\\n        committed / mb, resident / mb, heaps, footprint / mb, peak / mb, released / mb, live_bytes / mb, (unsigned long long)live_blocks, host_malloc_mb,\\n        (unsigned long long)gpu.textures, gpu.texture_bytes / mb, (unsigned long long)gpu.surfaces, gpu.surface_bytes / mb,\\n        (unsigned long long)gpu.buffers, gpu.buffer_bytes / mb, gpu.native_renderer ? "rt_shaders" : "programs", (unsigned long long)gpu.programs,\\n        (unsigned long long)gpu.gles_program_entries, (unsigned long long)gpu.gles_stage_entries,\\n        (unsigned long long)gpu.sampler_entries, (unsigned long long)gpu.sampler_creates,\\n        (unsigned long long)gpu.sampler_deletes, (unsigned long long)gpu.sampler_overflow,\\n        (unsigned long long)gpu.links, gpu.link_ns / 1e9, (unsigned long long)gpu.compiles, gpu.compile_ns / 1e9,\\n        (unsigned long long)hits, (unsigned long long)misses, stored / mb);'
+if iostat.count(args_old) == 1:
+    iostat = iostat.replace(args_old, args_new, 1)
+elif iostat.count(args_old_041) == 1:
+    iostat = iostat.replace(args_old_041, args_new_041, 1)
+else:
+    raise SystemExit("iostat.c: expected one supported original memory argument list (0.4-dev or 0.4.1-dev)")
 iostat = iostat.replace('"host malloc %.0f MB | gl textures', '"host malloc %.0f MB (glibc only) | gl textures', 1)
 if "phys_footprint" not in iostat:
     raise SystemExit("iostat.c: Darwin physical-footprint telemetry was not applied")
