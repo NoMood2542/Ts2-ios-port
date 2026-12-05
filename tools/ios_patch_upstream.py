@@ -872,10 +872,16 @@ changes.append("Declare checked guest-memory transfer API for host runtime and g
 access_impl_anchor = """int void_vm_fill_checked(uint32_t destination, int value, uint32_t size)
 {
     if (!size) return 1;
-    pthread_mutex_lock(&vm_lock);
-    int ok = range_access(destination, size, 1);
+    if (!vm_access_enter()) {
+        pthread_mutex_lock(&vm_lock);
+        int ok = range_access(destination, size, 1);
+        if (ok) memset(GPTR(destination), value, size);
+        pthread_mutex_unlock(&vm_lock);
+        return ok;
+    }
+    int ok = vm_cached_range_access(destination, size, 1);
     if (ok) memset(GPTR(destination), value, size);
-    pthread_mutex_unlock(&vm_lock);
+    vm_access_leave();
     return ok;
 }"""
 access_impl_addition = access_impl_anchor + """
