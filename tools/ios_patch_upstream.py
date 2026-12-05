@@ -476,14 +476,14 @@ if heap_old in heaptrack:
     heaptrack = heaptrack.replace(heap_old, heap_new, 1)
 elif "struct timespec delay = { 300, 0 };" not in heaptrack:
     raise SystemExit("heaptrack.inc: unsupported reporter timer implementation")
-heaptrack_path.write_text(heaptrack, encoding="utf-8", newline="\\n")
+heaptrack_path.write_text(heaptrack, encoding="utf-8", newline="\n")
 changes.append("Use Darwin nanosleep for the optional heaptrack reporter while retaining Android absolute CLOCK_MONOTONIC timing")
 
 memdiag_path = root / "android/host/memdiag.inc"
 memdiag = memdiag_path.read_text(encoding="utf-8")
 if "#include <malloc.h>" in memdiag:
-    memdiag = memdiag.replace("#include <malloc.h>", "#if !defined(__APPLE__)\\n#include <malloc.h>\\n#endif", 1)
-elif "#if !defined(__APPLE__)\\n#include <malloc.h>\\n#endif" not in memdiag:
+    memdiag = memdiag.replace("#include <malloc.h>", "#if !defined(__APPLE__)\n#include <malloc.h>\n#endif", 1)
+elif "#if !defined(__APPLE__)\n#include <malloc.h>\n#endif" not in memdiag:
     raise SystemExit("memdiag.inc: unsupported malloc header include")
 mallinfo_old = """    struct mallinfo info = mallinfo();
     void_log("[memdiag] host subsystem=all_malloc allocated_bytes=%llu diag_table_bytes=%zu heaptrack_table_bytes=%zu",
@@ -519,7 +519,7 @@ if mem_old in memdiag:
     memdiag = memdiag.replace(mem_old, mem_new, 1)
 elif "struct timespec delay = { 60, 0 };" not in memdiag:
     raise SystemExit("memdiag.inc: unsupported reporter timer implementation")
-memdiag_path.write_text(memdiag, encoding="utf-8", newline="\\n")
+memdiag_path.write_text(memdiag, encoding="utf-8", newline="\n")
 changes.append("Guard glibc mallinfo on Apple and use nanosleep for the optional memory-diagnostic reporter")
 
 replace_once(root / "android/host/sims2_fast.c",
