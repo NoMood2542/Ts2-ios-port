@@ -37,11 +37,26 @@ cleanup() {
 trap cleanup EXIT
 
 echo "== Toolchain and prerequisites =="
-brew install git-lfs cmake ninja xcodegen python@3.13
+brew install git-lfs cmake ninja xcodegen
 git lfs version
 xcodebuild -version
 xcrun --sdk iphoneos --show-sdk-version
 mkdir -p build/upstream-runtime build/ios-ipa
+
+# Prefer the runner-provided Python 3.13. Some GitHub macOS images already
+# install Python.framework in /usr/local, which conflicts with Homebrew linking
+# python@3.13. Fall back to Homebrew only when no usable 3.13 interpreter exists.
+PYTHON_BIN="$(command -v python3.13 || true)"
+if [[ -z "$PYTHON_BIN" || ! -x "$PYTHON_BIN" ]]; then
+  PYTHON_FRAMEWORK_BIN="/Library/Frameworks/Python.framework/Versions/3.13/bin/python3.13"
+  if [[ -x "$PYTHON_FRAMEWORK_BIN" ]]; then
+    PYTHON_BIN="$PYTHON_FRAMEWORK_BIN"
+  else
+    brew install python@3.13
+    PYTHON_BIN="$(brew --prefix python@3.13)/bin/python3.13"
+  fi
+fi
+"$PYTHON_BIN" --version
 
 echo "== Fail-fast Darwin anywhere guest-window probe =="
 clang -std=c11 -O2 -Wall -Wextra -Werror \
@@ -60,7 +75,7 @@ test "$(git -C upstream rev-parse HEAD)" = "$UPSTREAM_SHA"
 git -C upstream submodule update --init --recursive
 
 echo "== Prepare an isolated Python environment =="
-"$(brew --prefix python@3.13)/bin/python3.13" -m venv .venv
+"$PYTHON_BIN" -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install -r upstream/requirements.txt
