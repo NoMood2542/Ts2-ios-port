@@ -220,14 +220,14 @@ def check_apk_touch_port(overlay: str, bridge: str, header: str) -> None:
     missing = [token for token in header_required if token not in header]
     if missing:
         raise AssertionError("Missing APK native touch declarations: " + ", ".join(missing))
-    place_start = source.index("- (void)placeTownLot")
-    place_end = source.index("- (void)cancelTownLot", place_start)
-    place_body = source[place_start:place_end]
+    place_start = overlay.index("- (void)placeTownLot")
+    place_end = overlay.index("- (void)cancelTownLot", place_start)
+    place_body = overlay[place_start:place_end]
     if "s2i_touch_mouse_button(0,1);" not in place_body or "s2i_touch_mouse_warp(" in place_body:
         raise AssertionError("town-lot placement must click at the cursor left by the drag, without warping")
-    cancel_start = source.index("- (void)cancelTownLot")
-    cancel_end = source.index("- (void)rotateObject", cancel_start)
-    cancel_body = source[cancel_start:cancel_end]
+    cancel_start = overlay.index("- (void)cancelTownLot")
+    cancel_end = overlay.index("- (void)rotateObject", cancel_start)
+    cancel_body = overlay[cancel_start:cancel_end]
     if "[self cancelGestureState];" not in cancel_body or "[self sendCurrentStateKey:0x1Bu];" not in cancel_body:
         raise AssertionError("town-lot cancel must release active input and send Escape")
     print("PASS: Android APK pie, drag, CAS, object-twist and pointer-capture semantics are represented")
