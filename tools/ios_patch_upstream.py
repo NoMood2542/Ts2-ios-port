@@ -721,25 +721,76 @@ int s2_cheats_row_native(unsigned serial, unsigned index, char *out, size_t capa
 #endif""")
     cheat_header.write_text(header, encoding="utf-8", newline="\n")
 
-# Checked guest-memory transfer primitives. These reuse the authoritative 4 KiB
-# page metadata and hold vm_lock across validation + transfer so VirtualProtect,
-# decommit, release and file-map replacement cannot race the access.
-access_anchor = """int void_vm_readable(uint32_t address, uint32_t size) { return range_access(address, size, 0); }
-int void_vm_writable(uint32_t address, uint32_t size) { return range_access(address, size, 1); }"""
-access_addition = access_anchor + """
+# Checked guest-memory transfers use a gate plus a per-thread page cache.
+# The gate prevents VM writers from changing mappings/protections while a fast
+# access is in flight; cached metadata avoids a mutex and page-table walk on the
+# common single-page path. Cross-page accesses retain the exact slow validator.
+access_anchor = """static int range_access(uint32_t address, uint32_t size, int write)
+{
+    if (!size) return 1;
+    uint64_t end = (uint64_t)address + size;
+    if (end > 0x100000000ull) return 0;
+    for (uint32_t p = address >> 12; p <= (uint32_t)((end - 1) >> 12); ++p) {
+        if (page_state[p] != ST_COMMIT) return 0;
+        int prot = host_prot(page_protect[p]);
+        if (!(prot & PROT_READ) || (write && !(prot & PROT_WRITE))) return 0;
+    }
+    return 1;
+}
 
-/* Checked guest transfers for the 16 KiB-host / 4 KiB-guest case. The host
- * PTE may expose the union of sibling permissions; these functions enforce
- * the exact guest-page metadata before touching bytes. vm_lock serializes the
- * check+transfer with every VM mapping/protection mutation. */
+int void_vm_readable(uint32_t address, uint32_t size) { return range_access(address, size, 0); }
+int void_vm_writable(uint32_t address, uint32_t size) { return range_access(address, size, 1); }"""
+access_addition = """static int vm_cached_range_access(uint32_t address, uint32_t size, int write)
+{
+    if (!size) return 1;
+    uint64_t end = (uint64_t)address + size;
+    if (end > 0x100000000ull) return 0;
+    uint32_t page = address >> 12;
+    if (((end - 1) >> 12) != page) return range_access(address, size, write);
+
+    uint64_t epoch = atomic_load_explicit(&vm_access_epoch, memory_order_acquire);
+    vm_access_cache_entry *entry = &vm_access_cache[page & 63u];
+    if (entry->page != page || entry->epoch != epoch) {
+        entry->state = page_state[page];
+        entry->protect = page_protect[page];
+        entry->page = page;
+        entry->epoch = epoch;
+    }
+    if (entry->state != ST_COMMIT) return 0;
+    int prot = host_prot(entry->protect);
+    return (prot & PROT_READ) && (!write || (prot & PROT_WRITE));
+}
+
+static int vm_range_checked(uint32_t address, uint32_t size, int write)
+{
+    if (!vm_access_enter()) {
+        pthread_mutex_lock(&vm_lock);
+        int ok = range_access(address, size, write);
+        pthread_mutex_unlock(&vm_lock);
+        return ok;
+    }
+    int ok = vm_cached_range_access(address, size, write);
+    vm_access_leave();
+    return ok;
+}
+
+int void_vm_readable(uint32_t address, uint32_t size) { return vm_range_checked(address, size, 0); }
+int void_vm_writable(uint32_t address, uint32_t size) { return vm_range_checked(address, size, 1); }
+
 int void_vm_read_checked(uint32_t address, void *out, uint32_t size)
 {
     if (!size) return 1;
     if (!out) return 0;
-    pthread_mutex_lock(&vm_lock);
-    int ok = range_access(address, size, 0);
+    if (!vm_access_enter()) {
+        pthread_mutex_lock(&vm_lock);
+        int ok = range_access(address, size, 0);
+        if (ok) memcpy(out, GPTR(address), size);
+        pthread_mutex_unlock(&vm_lock);
+        return ok;
+    }
+    int ok = vm_cached_range_access(address, size, 0);
     if (ok) memcpy(out, GPTR(address), size);
-    pthread_mutex_unlock(&vm_lock);
+    vm_access_leave();
     return ok;
 }
 
@@ -747,36 +798,55 @@ int void_vm_write_checked(uint32_t address, const void *data, uint32_t size)
 {
     if (!size) return 1;
     if (!data) return 0;
-    pthread_mutex_lock(&vm_lock);
-    int ok = range_access(address, size, 1);
+    if (!vm_access_enter()) {
+        pthread_mutex_lock(&vm_lock);
+        int ok = range_access(address, size, 1);
+        if (ok) memcpy(GPTR(address), data, size);
+        pthread_mutex_unlock(&vm_lock);
+        return ok;
+    }
+    int ok = vm_cached_range_access(address, size, 1);
     if (ok) memcpy(GPTR(address), data, size);
-    pthread_mutex_unlock(&vm_lock);
+    vm_access_leave();
     return ok;
 }
 
 int void_vm_move_checked(uint32_t destination, uint32_t source, uint32_t size)
 {
     if (!size) return 1;
-    pthread_mutex_lock(&vm_lock);
-    int ok = range_access(source, size, 0) && range_access(destination, size, 1);
+    if (!vm_access_enter()) {
+        pthread_mutex_lock(&vm_lock);
+        int ok = range_access(source, size, 0) && range_access(destination, size, 1);
+        if (ok) memmove(GPTR(destination), GPTR(source), size);
+        pthread_mutex_unlock(&vm_lock);
+        return ok;
+    }
+    int ok = vm_cached_range_access(source, size, 0) &&
+        vm_cached_range_access(destination, size, 1);
     if (ok) memmove(GPTR(destination), GPTR(source), size);
-    pthread_mutex_unlock(&vm_lock);
+    vm_access_leave();
     return ok;
 }
 
 int void_vm_fill_checked(uint32_t destination, int value, uint32_t size)
 {
     if (!size) return 1;
-    pthread_mutex_lock(&vm_lock);
-    int ok = range_access(destination, size, 1);
+    if (!vm_access_enter()) {
+        pthread_mutex_lock(&vm_lock);
+        int ok = range_access(destination, size, 1);
+        if (ok) memset(GPTR(destination), value, size);
+        pthread_mutex_unlock(&vm_lock);
+        return ok;
+    }
+    int ok = vm_cached_range_access(destination, size, 1);
     if (ok) memset(GPTR(destination), value, size);
-    pthread_mutex_unlock(&vm_lock);
+    vm_access_leave();
     return ok;
 }"""
-if source.count(access_anchor) != 1:
-    raise SystemExit("memory.c: expected exact guest access metadata wrapper anchor")
+if (source.count(access_anchor) != 1):
+    raise SystemExit("memory.c: expected exact guest range_access and query wrapper block")
 source = source.replace(access_anchor, access_addition, 1)
-changes.append("Add VM-locked checked guest read/write/move/fill primitives using existing 4 KiB page metadata")
+changes.append("Replace per-guest-access VM mutex/page-table walks with a gate-protected thread-local page cache; VM writers drain readers and invalidate caches by epoch")
 
 host_path = root / "android/host/host.h"
 host = host_path.read_text(encoding="utf-8")
