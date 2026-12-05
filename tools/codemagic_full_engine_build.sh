@@ -103,8 +103,9 @@ python3 -m py_compile \
   tools/ios_patch_upstream.py \
   tools/ios_guest_cleanup_instrumentation.py \
   tools/ios_extract_guest_function_diagnostic.py \
-  tools/ios_prepare_generated_bundle.py
-  tools/check_ios_game_language.py
+  tools/ios_prepare_generated_bundle.py \
+  tools/check_ios_game_language.py \
+  tools/check_ios_jit_free.py
 test -s tools/ios_cleanup_runtime_diag.c
 clang -std=gnu11 -O2 -Wall -Wextra -Werror -pthread \
   tools/test_ios_cleanup_runtime_diag.c \
@@ -249,6 +250,7 @@ test -s "$MOLTENVK_STATIC"
 echo "== Apply remaining iOS host, renderer and audio patches =="
 python tools/ios_patch_main.py
 python tools/ios_patch_renderer.py
+python tools/check_ios_jit_free.py
 python tools/check_ios_process_context.py
 python tools/ios_patch_texture_cache.py
 python tools/ios_patch_audio.py
