@@ -37,6 +37,8 @@ jobs:
         run: git -C upstream submodule update --init reference/pcrecomp
       - name: Apply the same pinned Android-to-iOS host patches used by the IPA build
         run: python3 tools/ios_patch_upstream.py upstream
+      - name: Verify cached guest-memory fast path invariants
+        run: python3 tools/check_ios_vm_fast_access.py
       - name: Compile gameplay touch overlay against iOS 16 SDK
         run: |
           SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
