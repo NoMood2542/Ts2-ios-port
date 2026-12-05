@@ -414,7 +414,7 @@ if iostat.count(old_memory_sample) != 1:
 iostat = iostat.replace(old_memory_sample, new_memory_sample, 1)
 args_old = '        proc_kb("/proc/self/status", "VmRSS:") / 1024.0, proc_kb("/proc/self/status", "VmSwap:") / 1024.0,\n        committed / mb, resident / mb, heaps, footprint / mb, peak / mb, released / mb, host_malloc_mb,'
 args_new = '        rss_mb, phys_footprint_mb, phys_footprint_valid ? "" : " (unavailable)", swap_mb,\n        committed / mb, resident / mb, heaps, footprint / mb, peak / mb, released / mb, host_malloc_mb,'
-args_old_041 = '        proc_kb("/proc/self/status", "VmRSS:") / 1024.0, proc_kb("/proc/self/status", "VmSwap:") / 1024.0,\n        committed / mb, resident / mb, heaps, footprint / mb, peak / mb, released / mb, live_bytes / mb, (unsigned long long)live_blocks, (double)host.uordblks / mb,'
+args_old_041 = '        proc_kb("/proc/self/status", "VmRSS:") / 1024.0, proc_kb("/proc/self/status", "VmSwap:") / 1024.0,\n        committed / mb, resident / mb, heaps, footprint / mb, peak / mb, released / mb, live_bytes / mb, (unsigned long long)live_blocks, host_malloc_mb,'
 args_new_041 = '        rss_mb, phys_footprint_mb, phys_footprint_valid ? "" : " (unavailable)", swap_mb,\n        committed / mb, resident / mb, heaps, footprint / mb, peak / mb, released / mb, live_bytes / mb, (unsigned long long)live_blocks, host_malloc_mb,'
 if iostat.count(args_old) == 1:
     iostat = iostat.replace(args_old, args_new, 1)
