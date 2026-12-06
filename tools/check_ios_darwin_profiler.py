@@ -4,6 +4,7 @@ from pathlib import Path
 
 patch = Path("tools/ios_patch_upstream.py").read_text(encoding="utf-8")
 host = Path("tools/ios_build_host_objects.py").read_text(encoding="utf-8")
+slice_tuning = Path("tools/ios_main_slice_tuning.py").read_text(encoding="utf-8")
 build = Path("tools/codemagic_full_engine_build.sh").read_text(encoding="utf-8")
 
 checks = {
@@ -15,7 +16,7 @@ checks = {
     "periodic sampler captures interrupted ARM64 PC": "uc->uc_mcontext->__ss.__pc" in patch and "ios_cpu_sample_pc" in patch,
     "periodic sampler requests samples at 10 ms intervals": "tv_nsec = 10000000L" in patch,
     "periodic sampler aggregates symbols outside signal handler": "dladdr((void *)pc, &info)" in patch and "top%u" in patch,
-    "periodic sampler starts from void_threads_init": "ios_cpu_sample_start();" in patch,
+    "periodic sampler starts from void_threads_init": "ios_cpu_sample_start();" in slice_tuning,
     "Darwin ARM64 PC comes from ucontext": "uc->uc_mcontext->__ss.__pc" in patch,
     "Darwin ARM64 LR comes from x30": "uc->uc_mcontext->__ss.__x[30]" in patch,
     "Darwin ARM64 frame pointer comes from FP": "uc->uc_mcontext->__ss.__fp" in patch,
