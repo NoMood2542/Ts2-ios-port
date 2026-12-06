@@ -322,6 +322,7 @@ replacement = """#if !defined(__APPLE__)
 #define IOS_HOLD_SAMPLE_SIGNAL SIGUSR2
 #define HOLD_FRAMES 6
 enum { HOLD_IDLE, HOLD_ASKED, HOLD_RECORDING, HOLD_RECORDED };
+static _Atomic int hold_sample_state, hold_sampler;
 static _Atomic uintptr_t holder_stack_lo, holder_stack_hi;
 static __thread uintptr_t t_stack_lo, t_stack_hi;
 static _Atomic uintptr_t ios_holder_pthread;

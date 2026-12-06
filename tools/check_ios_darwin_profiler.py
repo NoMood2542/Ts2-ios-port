@@ -7,6 +7,7 @@ host = Path("tools/ios_build_host_objects.py").read_text(encoding="utf-8")
 build = Path("tools/codemagic_full_engine_build.sh").read_text(encoding="utf-8")
 
 checks = {
+    "Darwin ARM64 sampler state is defined in Apple branch": "static _Atomic int hold_sample_state, hold_sampler;" in patch and "#if defined(__aarch64__)" in patch,
     "Darwin ARM64 sampler uses pthread_kill": "pthread_kill(target, IOS_HOLD_SAMPLE_SIGNAL)" in patch,
     "Darwin ARM64 sampler uses SIGUSR2": "IOS_HOLD_SAMPLE_SIGNAL SIGUSR2" in patch,
     "Darwin ARM64 PC comes from ucontext": "uc->uc_mcontext->__ss.__pc" in patch,
