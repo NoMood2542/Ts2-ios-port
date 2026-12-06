@@ -84,6 +84,18 @@ def main():
                 "no_llvm_profile_runtime_import": "___llvm_profile_write_file" not in symbols,
             }
             success = nm.returncode == 0 and all(symbol_check.values())
+        if success and row["path"] == "android/host/threads.c":
+            nm = subprocess.run(["xcrun", "nm", "-a", str(object_path)],
+                text=True, capture_output=True)
+            undefined = subprocess.run(["xcrun", "nm", "-u", str(object_path)],
+                text=True, capture_output=True)
+            symbol_check = {
+                "darwin_signal_handler_compiled": "_ios_hold_sample_handler" in nm.stdout,
+                "pthread_kill_imported": "_pthread_kill" in undefined.stdout,
+                "darwin_stack_bounds_imported": "_pthread_get_stackaddr_np" in undefined.stdout and
+                                                "_pthread_get_stacksize_np" in undefined.stdout,
+            }
+            success = nm.returncode == 0 and undefined.returncode == 0 and all(symbol_check.values())
         if success and row["path"] == "android/host/iostat.c":
             nm = subprocess.run(["xcrun", "nm", "-g", str(object_path)],
                 text=True, capture_output=True)

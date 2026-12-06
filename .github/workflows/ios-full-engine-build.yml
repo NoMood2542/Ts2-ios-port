@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - work/ios-upstream-041-compat-audit
+      - work/darwin-arm64-cpu-profiler
     paths:
       - .github/workflows/ios-full-engine-build.yml
       - codemagic.yaml

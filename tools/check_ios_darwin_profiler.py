@@ -1,0 +1,25 @@
+#!/usr/bin/env python3
+"""Fail-closed static checks for the Darwin ARM64 urgent-holder CPU sampler."""
+from pathlib import Path
+
+patch = Path("tools/ios_patch_upstream.py").read_text(encoding="utf-8")
+host = Path("tools/ios_build_host_objects.py").read_text(encoding="utf-8")
+build = Path("tools/codemagic_full_engine_build.sh").read_text(encoding="utf-8")
+
+checks = {
+    "Darwin ARM64 sampler uses pthread_kill": "pthread_kill(target, IOS_HOLD_SAMPLE_SIGNAL)" in patch,
+    "Darwin ARM64 sampler uses SIGUSR2": "IOS_HOLD_SAMPLE_SIGNAL SIGUSR2" in patch,
+    "Darwin ARM64 PC comes from ucontext": "uc->uc_mcontext->__ss.__pc" in patch,
+    "Darwin ARM64 LR comes from x30": "uc->uc_mcontext->__ss.__x[30]" in patch,
+    "Darwin ARM64 frame pointer comes from FP": "uc->uc_mcontext->__ss.__fp" in patch,
+    "Darwin stack bounds use pthread APIs": "pthread_get_stackaddr_np(self)" in patch and "pthread_get_stacksize_np(self)" in patch,
+    "Linux tgkill path remains guarded": "#if !defined(__APPLE__)" in patch and "SYS_tgkill" in patch,
+    "machine-lock operations remain outside sampler replacement": "machine_acquire(void)" in patch and "machine_release(void)" in patch,
+    "host object build checks handler symbol": '"_ios_hold_sample_handler" in nm.stdout' in host,
+    "host object build checks pthread_kill import": '"_pthread_kill" in undefined.stdout' in host,
+    "full build runs Darwin profiler static gate": "python tools/check_ios_darwin_profiler.py" in build,
+}
+missing = [name for name, ok in checks.items() if not ok]
+if missing:
+    raise SystemExit("FAIL: " + "; ".join(missing))
+print("PASS: Darwin ARM64 urgent-holder sampler patch and compile gates are wired")

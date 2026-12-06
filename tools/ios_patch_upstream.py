@@ -311,11 +311,113 @@ if "static void hold_sample_request(void)" not in sampler or "static void hold_s
     raise SystemExit("threads.c: diagnostic sampler block does not contain expected functions")
 replacement = """#if !defined(__APPLE__)
 """ + sampler + """#else
-/* Diagnostic host-PC sampling is unavailable on iOS. This is deliberately
- * a no-op: it does not participate in the guest machine lock or scheduling. */
+/*
+ * Darwin ARM64 equivalent of the Linux diagnostic sampler. The requester
+ * signals the currently published holder pthread; the handler reads only
+ * the interrupted register context and writes fixed-size atomic samples.
+ * This is diagnostic-only and does not acquire, release, or alter mlock.
+ */
+#if defined(__aarch64__)
+#define IOS_HOLD_SAMPLE_SIGNAL SIGUSR2
+static _Atomic uintptr_t ios_holder_pthread;
+static _Atomic uintptr_t ios_hold_pc, ios_hold_lr, ios_hold_x8, ios_hold_frames[HOLD_FRAMES];
+
+static void ios_hold_sample_handler(int signo, siginfo_t *info, void *context)
+{
+    (void)signo; (void)info;
+    int asked = HOLD_ASKED;
+    if (!atomic_compare_exchange_strong(&hold_sample_state, &asked, HOLD_RECORDING)) return;
+    const ucontext_t *uc = (const ucontext_t *)context;
+    if (!uc || !uc->uc_mcontext) {
+        atomic_store(&hold_sample_state, HOLD_IDLE);
+        return;
+    }
+    atomic_store(&ios_hold_pc, (uintptr_t)uc->uc_mcontext->__ss.__pc);
+    atomic_store(&ios_hold_lr, (uintptr_t)uc->uc_mcontext->__ss.__x[30]);
+    atomic_store(&ios_hold_x8, (uintptr_t)uc->uc_mcontext->__ss.__x[8]);
+    uintptr_t fp = (uintptr_t)uc->uc_mcontext->__ss.__fp;
+    uintptr_t lo = atomic_load(&holder_stack_lo), hi = atomic_load(&holder_stack_hi);
+    for (int i = 0; i < HOLD_FRAMES; ++i) {
+        uintptr_t ret = 0;
+        if (lo && fp >= lo && hi >= (uintptr_t)(2 * sizeof(uintptr_t)) &&
+            fp <= hi - 2 * sizeof(uintptr_t) && !(fp & 7u)) {
+            const uintptr_t *record = (const uintptr_t *)fp;
+            ret = record[1];
+            fp = record[0] > fp ? record[0] : 0;
+        } else {
+            fp = 0;
+        }
+        atomic_store(&ios_hold_frames[i], ret);
+    }
+    atomic_store(&hold_sample_state, HOLD_RECORDED);
+}
+
+static void holder_stack_publish(void)
+{
+    pthread_t self = pthread_self();
+    atomic_store_explicit(&ios_holder_pthread, (uintptr_t)self, memory_order_relaxed);
+    if (!t_stack_hi) {
+        uintptr_t hi = (uintptr_t)pthread_get_stackaddr_np(self);
+        size_t size = pthread_get_stacksize_np(self);
+        if (hi && size && hi >= size) {
+            t_stack_hi = hi;
+            t_stack_lo = hi - size;
+        }
+    }
+    atomic_store_explicit(&holder_stack_lo, t_stack_lo, memory_order_relaxed);
+    atomic_store_explicit(&holder_stack_hi, t_stack_hi, memory_order_relaxed);
+}
+
+static void hold_sample_request(void)
+{
+    int ready = atomic_load(&hold_sampler);
+    if (!ready) {
+        struct sigaction old, action;
+        memset(&action, 0, sizeof action);
+        int free_signal = !sigaction(IOS_HOLD_SAMPLE_SIGNAL, NULL, &old) &&
+                         !(old.sa_flags & SA_SIGINFO) && old.sa_handler == SIG_DFL;
+        action.sa_sigaction = ios_hold_sample_handler;
+        action.sa_flags = SA_SIGINFO | SA_RESTART;
+        sigemptyset(&action.sa_mask);
+        ready = free_signal && !sigaction(IOS_HOLD_SAMPLE_SIGNAL, &action, NULL) ? 1 : -1;
+        atomic_store(&hold_sampler, ready);
+    }
+    int idle = HOLD_IDLE;
+    pthread_t target = (pthread_t)atomic_load(&ios_holder_pthread);
+    if (ready < 0 || !target ||
+        !atomic_compare_exchange_strong(&hold_sample_state, &idle, HOLD_ASKED)) return;
+    if (pthread_kill(target, IOS_HOLD_SAMPLE_SIGNAL))
+        atomic_store(&hold_sample_state, HOLD_IDLE);
+}
+
+static void hold_sample_text(char *out, size_t size)
+{
+    if (!size) return;
+    out[0] = 0;
+    int state = atomic_load(&hold_sample_state);
+    if (state == HOLD_RECORDED) {
+        size_t used = (size_t)snprintf(out, size, "; host pc");
+        hold_address_text(out + used, size - used, atomic_load(&ios_hold_pc));
+        used = strlen(out);
+        used += (size_t)snprintf(out + used, size - used, " x8 %lu lr",
+            (unsigned long)atomic_load(&ios_hold_x8));
+        hold_address_text(out + used, size - used, atomic_load(&ios_hold_lr));
+        used = strlen(out);
+        used += (size_t)snprintf(out + used, size - used, " frames");
+        for (int i = 0; i < HOLD_FRAMES && used + 40 < size; ++i) {
+            uintptr_t frame = atomic_load(&ios_hold_frames[i]);
+            if (!frame) break;
+            hold_address_text(out + used, size - used, frame);
+            used = strlen(out);
+        }
+    }
+    if (state != HOLD_RECORDING) atomic_store(&hold_sample_state, HOLD_IDLE);
+}
+#else
 static void hold_sample_request(void) {}
 static void hold_sample_text(char *out, size_t size) { if (size) out[0] = 0; }
 static void holder_stack_publish(void) {}
+#endif
 #endif
 
 """
@@ -323,11 +425,14 @@ threads = threads[:start] + replacement + threads[end:]
 # Guard the Linux-only includes that exist solely for the diagnostic sampler.
 for old_inc, new_inc in [
     ("#include <sys/syscall.h>\n", "#if !defined(__APPLE__)\n#include <sys/syscall.h>\n#endif\n"),
-    ("#include <ucontext.h>\n", "#if !defined(__APPLE__)\n#include <ucontext.h>\n#endif\n"),
 ]:
     if threads.count(old_inc) != 1:
         raise SystemExit(f"threads.c: expected exactly one {old_inc.strip()} include")
     threads = threads.replace(old_inc, new_inc, 1)
+# Darwin's signal handler reads ARM64 registers from ucontext_t too.
+if threads.count("#include <ucontext.h>\\n") != 1:
+    raise SystemExit("threads.c: expected exactly one ucontext.h include")
+
 # gettid is only used to address the Linux diagnostic sampler; retain stores
 # on Linux and omit them on Apple.
 old_tid_store = "    atomic_store_explicit(&holder_host_tid, gettid(), memory_order_relaxed);"
@@ -363,7 +468,7 @@ int void_helper_cores(void *cpu_set_out) { (void)cpu_set_out; return 0; }
 threads = threads[:a0] + affinity_replacement + threads[a1:]
 thread_path.write_text(threads, encoding="utf-8", newline="\n")
 changes.extend([
-    "Compile out Linux diagnostic signal sampling on Apple while preserving no-op diagnostic call sites and unchanged machine-lock logic",
+    "Use a Darwin ARM64 pthread_kill/ucontext sampler for urgent holder PC/LR/FP diagnostics while leaving machine-lock scheduling unchanged",
     "Disable optional Linux CPU-affinity tuning on Apple while preserving main guest-thread identification and no-op affinity APIs",
 ])
 
