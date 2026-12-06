@@ -469,64 +469,10 @@ static NSString *S2SystemGameLanguage(void)
 
 - (void)importGameFolder
 {
-    /* UIKit presentation must originate on the main thread. LiveContainer can
-       host this app inside another presentation stack, so resolve the active
-       presenter and surface failures instead of silently doing nothing. */
-    if (![NSThread isMainThread]) {
-        dispatch_async(dispatch_get_main_queue(), ^{ [self importGameFolder]; });
-        return;
-    }
-
-    if (!self.isViewLoaded || !self.view.window) {
-        self.statusLabel.text = @"Cannot open Files: the app screen is not active. Return to the app and try again.";
-        NSLog(@"[import-picker] abort: root view has no window");
-        return;
-    }
-
-    UIViewController *presenter = self;
-    while (presenter.presentedViewController &&
-           !presenter.presentedViewController.isBeingDismissed) {
-        presenter = presenter.presentedViewController;
-    }
-    if (presenter.isBeingDismissed || presenter.isBeingPresented) {
-        self.statusLabel.text = @"Cannot open Files while another screen is transitioning. Try again.";
-        NSLog(@"[import-picker] abort: presenter transition in progress (%@)", presenter);
-        return;
-    }
-
-    UIDocumentPickerViewController *picker =
-        [[UIDocumentPickerViewController alloc]
-            initForOpeningContentTypes:@[UTTypeFolder, UTType.zip]
-            asCopy:NO];
+    UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeFolder, [UTType typeWithFilenameExtension:@"zip"]] asCopy:NO];
     picker.delegate = self;
     picker.allowsMultipleSelection = NO;
-    picker.modalPresentationStyle = UIModalPresentationFormSheet;
-
-    self.statusLabel.text = @"Opening Files…";
-    self.importButton.enabled = NO;
-    NSLog(@"[import-picker] present begin presenter=%@ window=%@",
-          NSStringFromClass(presenter.class), self.view.window);
-
-    [presenter presentViewController:picker animated:YES completion:^{
-        NSLog(@"[import-picker] present completed presented=%@",
-              NSStringFromClass(presenter.presentedViewController.class));
-        self.importButton.enabled = YES;
-        if ([presenter.presentedViewController isKindOfClass:UIDocumentPickerViewController.class]) {
-            self.statusLabel.text = @"Choose your Sims 2 game folder or ZIP in Files.";
-        } else {
-            self.statusLabel.text = @"Files did not open. Try installing the IPA outside LiveContainer.";
-        }
-    }];
-}
-
-- (void)documentPickerWasCancelled:(UIDocumentPickerViewController *)controller
-{
-    (void)controller;
-    self.importButton.enabled = YES;
-    self.statusLabel.text = self.gameRootURL
-        ? @"Import cancelled. Your existing game data is unchanged."
-        : @"Import cancelled. Select a game data folder or ZIP to continue.";
-    NSLog(@"[import-picker] user cancelled document picker");
+    [self presentViewController:picker animated:YES completion:nil];
 }
 
 - (unsigned long long)directoryBytesAtURL:(NSURL *)url
