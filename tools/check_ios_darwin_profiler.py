@@ -14,7 +14,7 @@ checks = {
     "Darwin ARM64 frame pointer comes from FP": "uc->uc_mcontext->__ss.__fp" in patch,
     "Darwin stack bounds use pthread APIs": "pthread_get_stackaddr_np(self)" in patch and "pthread_get_stacksize_np(self)" in patch,
     "Linux tgkill path remains guarded": "#if !defined(__APPLE__)" in patch and "SYS_tgkill" in patch,
-    "machine-lock operations remain outside sampler replacement": "machine_acquire(void)" in patch and "machine_release(void)" in patch,
+    "sampler replacement ends before machine ticket-lock implementation": 'old_sampler_end = "static int park_ticket(uint64_t ticket)"' in patch and "threads = threads[:start] + replacement + threads[end:]" in patch,
     "host object build checks handler symbol": '"_ios_hold_sample_handler" in nm.stdout' in host,
     "host object build checks pthread_kill import": '"_pthread_kill" in undefined.stdout' in host,
     "full build runs Darwin profiler static gate": "python tools/check_ios_darwin_profiler.py" in build,

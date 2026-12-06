@@ -295,8 +295,9 @@ thread_path = root / "android/host/threads.c"
 threads = thread_path.read_text(encoding="utf-8")
 old_tid_decl = "static _Atomic int holder_host_tid, hold_sample_state, hold_sampler;   /* hold_sampler: 1 ready, -1 unavailable */"
 new_tid_decl = """#if !defined(__APPLE__)
-static _Atomic int holder_host_tid, hold_sample_state, hold_sampler;   /* hold_sampler: 1 ready, -1 unavailable */
-#endif"""
+static _Atomic int holder_host_tid;
+#endif
+static _Atomic int hold_sample_state, hold_sampler;   /* hold_sampler: 1 ready, -1 unavailable */"""
 if threads.count(old_tid_decl) != 1:
     raise SystemExit("threads.c: expected exactly one holder_host_tid declaration")
 threads = threads.replace(old_tid_decl, new_tid_decl, 1)
@@ -319,6 +320,10 @@ replacement = """#if !defined(__APPLE__)
  */
 #if defined(__aarch64__)
 #define IOS_HOLD_SAMPLE_SIGNAL SIGUSR2
+#define HOLD_FRAMES 6
+enum { HOLD_IDLE, HOLD_ASKED, HOLD_RECORDING, HOLD_RECORDED };
+static _Atomic uintptr_t holder_stack_lo, holder_stack_hi;
+static __thread uintptr_t t_stack_lo, t_stack_hi;
 static _Atomic uintptr_t ios_holder_pthread;
 static _Atomic uintptr_t ios_hold_pc, ios_hold_lr, ios_hold_x8, ios_hold_frames[HOLD_FRAMES];
 
@@ -390,6 +395,18 @@ static void hold_sample_request(void)
         atomic_store(&hold_sample_state, HOLD_IDLE);
 }
 
+static void ios_hold_address_text(char *out, size_t size, uintptr_t address)
+{
+    Dl_info info;
+    if (address && dladdr((void *)address, &info) && info.dli_fbase) {
+        const char *name = strrchr(info.dli_fname, '/');
+        snprintf(out, size, " %s+0x%lx", name ? name + 1 : info.dli_fname,
+            (unsigned long)(address - (uintptr_t)info.dli_fbase));
+    } else {
+        snprintf(out, size, " %#lx", (unsigned long)address);
+    }
+}
+
 static void hold_sample_text(char *out, size_t size)
 {
     if (!size) return;
@@ -397,17 +414,17 @@ static void hold_sample_text(char *out, size_t size)
     int state = atomic_load(&hold_sample_state);
     if (state == HOLD_RECORDED) {
         size_t used = (size_t)snprintf(out, size, "; host pc");
-        hold_address_text(out + used, size - used, atomic_load(&ios_hold_pc));
+        ios_hold_address_text(out + used, size - used, atomic_load(&ios_hold_pc));
         used = strlen(out);
         used += (size_t)snprintf(out + used, size - used, " x8 %lu lr",
             (unsigned long)atomic_load(&ios_hold_x8));
-        hold_address_text(out + used, size - used, atomic_load(&ios_hold_lr));
+        ios_hold_address_text(out + used, size - used, atomic_load(&ios_hold_lr));
         used = strlen(out);
         used += (size_t)snprintf(out + used, size - used, " frames");
         for (int i = 0; i < HOLD_FRAMES && used + 40 < size; ++i) {
             uintptr_t frame = atomic_load(&ios_hold_frames[i]);
             if (!frame) break;
-            hold_address_text(out + used, size - used, frame);
+            ios_hold_address_text(out + used, size - used, frame);
             used = strlen(out);
         }
     }
@@ -430,7 +447,7 @@ for old_inc, new_inc in [
         raise SystemExit(f"threads.c: expected exactly one {old_inc.strip()} include")
     threads = threads.replace(old_inc, new_inc, 1)
 # Darwin's signal handler reads ARM64 registers from ucontext_t too.
-if threads.count("#include <ucontext.h>\\n") != 1:
+if threads.count("#include <ucontext.h>\n") != 1:
     raise SystemExit("threads.c: expected exactly one ucontext.h include")
 
 # gettid is only used to address the Linux diagnostic sampler; retain stores
