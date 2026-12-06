@@ -57,7 +57,7 @@ def main():
     for index, row in enumerate(candidates):
         source = UPSTREAM / row["path"]
         object_path = OUT / f"{index:03d}_{source.stem}.o"
-        source_command = command + (["-D_XOPEN_SOURCE=700"] if row["path"] == "android/host/threads.c" else [])
+        source_command = command + (["-D_DARWIN_C_SOURCE=1"] if row["path"] == "android/host/threads.c" else [])
         proc = subprocess.run(
             source_command + ["-c", str(source), "-o", str(object_path)],
             text=True, capture_output=True
