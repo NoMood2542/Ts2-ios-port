@@ -92,6 +92,8 @@ def main():
                 text=True, capture_output=True)
             symbol_check = {
                 "darwin_signal_handler_compiled": "_ios_hold_sample_handler" in nm.stdout,
+                "periodic_cpu_signal_handler_compiled": "_ios_cpu_sample_handler" in nm.stdout,
+                "periodic_cpu_worker_compiled": "_ios_cpu_sample_worker" in nm.stdout,
                 "pthread_kill_imported": "_pthread_kill" in undefined.stdout,
                 "darwin_stack_bounds_imported": "_pthread_get_stackaddr_np" in undefined.stdout and
                                                 "_pthread_get_stacksize_np" in undefined.stdout,
