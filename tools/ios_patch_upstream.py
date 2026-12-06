@@ -447,7 +447,7 @@ for old_inc, new_inc in [
         raise SystemExit(f"threads.c: expected exactly one {old_inc.strip()} include")
     threads = threads.replace(old_inc, new_inc, 1)
 # Darwin's signal handler reads ARM64 registers from ucontext_t too.
-if threads.count("#include <ucontext.h>\n") != 1:
+if threads.splitlines().count("#include <ucontext.h>") != 1:
     raise SystemExit("threads.c: expected exactly one ucontext.h include")
 
 # gettid is only used to address the Linux diagnostic sampler; retain stores
