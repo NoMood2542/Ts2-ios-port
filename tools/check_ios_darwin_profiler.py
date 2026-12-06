@@ -5,6 +5,7 @@ from pathlib import Path
 patch = Path("tools/ios_patch_upstream.py").read_text(encoding="utf-8")
 host = Path("tools/ios_build_host_objects.py").read_text(encoding="utf-8")
 slice_tuning = Path("tools/ios_main_slice_tuning.py").read_text(encoding="utf-8")
+slice_tuning = Path("tools/ios_main_slice_tuning.py").read_text(encoding="utf-8")
 build = Path("tools/codemagic_full_engine_build.sh").read_text(encoding="utf-8")
 
 checks = {

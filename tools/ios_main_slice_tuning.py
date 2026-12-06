@@ -67,15 +67,15 @@ static void yield_hook(void)""",
     replace_once(
         """void void_threads_init(void)
 {
-#if defined(__APPLE__) && defined(__aarch64__)
-    ios_cpu_sample_start();
-#endif
     recomp_yield_hook = yield_hook;
 }""",
         """void void_threads_init(void)
 {
 #if defined(__APPLE__)
     ios_configure_main_slice();
+#if defined(__aarch64__)
+    ios_cpu_sample_start();
+#endif
 #endif
     recomp_yield_hook = yield_hook;
 }""",
