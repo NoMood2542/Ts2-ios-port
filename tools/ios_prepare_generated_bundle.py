@@ -108,9 +108,8 @@ def main() -> int:
     # Record every generated no-op instruction and every hard lifter trap.
     # These are distinct: UNIMPLEMENTED comments are emitted as no-op C;
     # void_lift_trap sites are fail-fast runtime traps.
-    unimplemented_pattern = re.compile(
-        r"/\\*\\s*UNIMPLEMENTED:\\s*([A-Za-z0-9_.]+)(?:\\s+([^*]*?))?\\s*\\*/"
-    )
+    unimplemented_counts = Counter()
+    unimplemented_samples = []
     unimplemented_counts = Counter()
     unimplemented_samples = []
     static_trap_reports = {}
@@ -129,20 +128,20 @@ def main() -> int:
     # Verify that the guest CPU contract disables instruction families that
     # the pinned lifter intentionally does not implement (3DNow!/AVX).
     core_source = (upstream / "android/host/core.c").read_text(encoding="utf-8")
-    table_match = re.search(
-        r"static const uint32_t cpuid_table\\[\\]\\[5\\]\\s*=\\s*\\{(.*?)\\};",
-        core_source, re.DOTALL
-    )
-    if not table_match:
+    table_marker = "static const uint32_t cpuid_table[][5] = {"
+    table_start = core_source.find(table_marker)
+    table_end = core_source.find("};", table_start) if table_start >= 0 else -1
+    if table_start < 0 or table_end < 0:
         raise SystemExit("core.c: fixed guest CPUID table is missing")
     cpuid_rows = {}
-    for row in re.findall(
-        r"\\{\\s*(0x[0-9A-Fa-f]+)u,\\s*(0x[0-9A-Fa-f]+)u,\\s*"
-        r"(0x[0-9A-Fa-f]+)u,\\s*(0x[0-9A-Fa-f]+)u,\\s*(0x[0-9A-Fa-f]+)u\\s*\\}",
-        table_match.group(1)
-    ):
-        values = [int(value, 16) for value in row]
-        cpuid_rows[values[0]] = values[1:]
+    for line in core_source[table_start:table_end].splitlines():
+        line = line.strip()
+        if not line.startswith("{") or "}" not in line:
+            continue
+        values = [int(value.strip().rstrip("u"), 16)
+                  for value in line[1:line.index("}")].split(",")]
+        if len(values) == 5:
+            cpuid_rows[values[0]] = values[1:]
     if 0 not in cpuid_rows or 1 not in cpuid_rows or 0x80000001 not in cpuid_rows:
         raise SystemExit("core.c: required guest CPUID leaves are missing")
     basic_max = cpuid_rows[0][0]
@@ -194,13 +193,18 @@ def main() -> int:
                 f"type={type(compiled).__name__} value={compiled!r}"
             )
         compiled_text = compiled.read_text(encoding="utf-8", errors="replace")
-        for match in unimplemented_pattern.finditer(compiled_text):
-            mnemonic = match.group(1).lower()
+        for line in compiled_text.splitlines():
+            if "UNIMPLEMENTED:" not in line:
+                continue
+            instruction = line.split("UNIMPLEMENTED:", 1)[1].split("*/", 1)[0].strip()
+            if not instruction:
+                continue
+            mnemonic = instruction.split()[0].lower()
             unimplemented_counts[mnemonic] += 1
             if len(unimplemented_samples) < 100:
                 unimplemented_samples.append({
                     "source": source.relative_to(upstream).as_posix(),
-                    "instruction": match.group(0),
+                    "instruction": instruction,
                 })
         compiled_text, call_site_vas = instrument_direct_callers(compiled_text)
         verified_call_text, verified_call_sites = instrument_direct_callers(compiled_text)
