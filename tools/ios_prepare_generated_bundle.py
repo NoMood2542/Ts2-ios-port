@@ -149,10 +149,14 @@ def main() -> int:
         "basic_max_leaf": basic_max,
         "sse2": bool(leaf1_edx & (1 << 26)),
         "sse3": bool(leaf1_ecx & 1),
-        "avx": bool(leaf1_ecx & (1 << 28)) and basic_max >= 7,
+        "osxsave": bool(leaf1_ecx & (1 << 27)),
+        # AVX is CPUID.1:ECX[28]. Do not gate this bit on leaf 7, which is
+        # relevant to later feature families such as AVX2, not base AVX.
+        "avx": bool(leaf1_ecx & (1 << 28)),
         "3dnow": bool(ext1_edx & ((1 << 31) | (1 << 30))),
     }
-    if not cpuid_contract["sse2"] or not cpuid_contract["sse3"] or cpuid_contract["avx"] or cpuid_contract["3dnow"]:
+    if (not cpuid_contract["sse2"] or not cpuid_contract["sse3"] or
+            cpuid_contract["osxsave"] or cpuid_contract["avx"] or cpuid_contract["3dnow"]):
         raise SystemExit(f"core.c: guest CPU feature contract changed: {cpuid_contract}")
     print("GUEST_CPUID_CONTRACT=PASS " + json.dumps(cpuid_contract, sort_keys=True), flush=True)
 
@@ -280,6 +284,10 @@ def main() -> int:
         "module_reports": module_reports,
         "guest_cpuid_contract": cpuid_contract,
         "static_lift_traps": static_trap_reports,
+        "static_lift_trap_reachability": {
+            "status": "NOT_ASSESSED",
+            "scope": "Static emitted-trap inventory only; no CFG, call-graph, CPUID-dominance or runtime-hit classification is performed by this bundle builder.",
+        },
         "unimplemented_instruction_report": {
             "count": sum(unimplemented_counts.values()),
             "by_mnemonic": dict(sorted(unimplemented_counts.items())),
@@ -331,6 +339,7 @@ def main() -> int:
     print("GENERATED_MODULES=sims2,ijl15")
     print(f"GENERATED_SOURCE_COUNT={len(records)}")
     print("STATIC_LIFT_TRAPS=" + json.dumps(static_trap_reports, sort_keys=True))
+    print("STATIC_LIFT_TRAP_REACHABILITY=NOT_ASSESSED")
     print("UNIMPLEMENTED_INSTRUCTIONS=" + json.dumps({
         "count": sum(unimplemented_counts.values()),
         "by_mnemonic": dict(sorted(unimplemented_counts.items())),

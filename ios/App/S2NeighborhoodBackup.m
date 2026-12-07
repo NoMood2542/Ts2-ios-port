@@ -79,10 +79,12 @@ static NSArray<NSString *> *S2NBInventory(NSURL *root, NSError **error)
         return nil;
     }
     NSMutableArray<NSString *> *items = [NSMutableArray array];
+    __block NSError *enumerationError = nil;
     NSDirectoryEnumerator<NSURL *> *enumerator = [fm enumeratorAtURL:root
         includingPropertiesForKeys:@[NSURLIsDirectoryKey, NSURLIsSymbolicLinkKey, NSURLFileSizeKey, NSURLContentModificationDateKey]
         options:0 errorHandler:^BOOL(NSURL *url, NSError *failure) {
-            if (error) *error = failure;
+            (void)url;
+            enumerationError = failure;
             return NO;
         }];
     for (NSURL *url in enumerator) {
@@ -110,6 +112,10 @@ static NSArray<NSString *> *S2NBInventory(NSURL *root, NSError **error)
             [items addObject:[NSString stringWithFormat:@"F:%@:%llu:%.0f", relative,
                 size.unsignedLongLongValue, modified.timeIntervalSince1970 * 1000.0]];
         }
+    }
+    if (enumerationError) {
+        if (error) *error = enumerationError;
+        return nil;
     }
     if (error && *error) return nil;
     [items sortUsingSelector:@selector(compare:)];

@@ -241,7 +241,7 @@ report = {
     "upstream_commit": "7721ffd150492ee2b8126e9c7ff0e85763afaf42",
     "contains_original_game_binaries": False,
     "loose_original_pe_inputs_removed": True,
-    "storage": "ephemeral Codemagic build workspace; not uploaded to public artifacts",
+    "storage": "ephemeral GitHub Actions build workspace; proprietary bundle not uploaded as a public artifact",
 }
 Path("ios-private-source-report.json").write_text(json.dumps(report, indent=2) + "\n")
 print(json.dumps(report, indent=2))
@@ -346,6 +346,53 @@ test -s "$APP/Info.plist"
 /usr/libexec/PlistBuddy -c "Add :S2BuildMainSliceNS string $S2_IOS_MAIN_SLICE_NS" "$APP/Info.plist"
 echo "[build] embedded identity in app Info.plist"
 
+echo "== Restore and validate app-owned Info.plist capabilities =="
+python3 - <<'PY'
+import plistlib
+from pathlib import Path
+
+template_path = Path("ios/App/Info.plist")
+app_path = Path("build/ios-native-app/Build/Products/Release-iphoneos/Sims2iOS.app/Info.plist")
+template = plistlib.loads(template_path.read_bytes())
+app = plistlib.loads(app_path.read_bytes())
+required = (
+    "UIApplicationSupportsIndirectInputEvents",
+    "UILaunchScreen",
+    "UIRequiresFullScreen",
+    "UISupportedInterfaceOrientations",
+    "UISupportedInterfaceOrientations~ipad",
+    "UIViewControllerBasedStatusBarAppearance",
+    "UIFileSharingEnabled",
+    "LSSupportsOpeningDocumentsInPlace",
+)
+missing = [key for key in required if key not in template]
+if missing:
+    raise SystemExit("Info.plist template is missing required app keys: " + ", ".join(missing))
+for key in required:
+    app[key] = template[key]
+
+landscape = [
+    "UIInterfaceOrientationLandscapeLeft",
+    "UIInterfaceOrientationLandscapeRight",
+]
+if app.get("UIRequiresFullScreen") is not True:
+    raise SystemExit("built Info.plist must require full-screen presentation")
+for key in ("UISupportedInterfaceOrientations", "UISupportedInterfaceOrientations~ipad"):
+    if app.get(key) != landscape:
+        raise SystemExit(f"built Info.plist has unexpected {key}: {app.get(key)!r}")
+if not isinstance(app.get("UILaunchScreen"), dict):
+    raise SystemExit("built Info.plist is missing its launch-screen configuration")
+
+app_path.write_bytes(plistlib.dumps(app, fmt=plistlib.FMT_BINARY, sort_keys=False))
+verified = plistlib.loads(app_path.read_bytes())
+for key in required:
+    if verified.get(key) != template[key]:
+        raise SystemExit(f"Info.plist merge did not preserve {key}")
+print("PASS: app Info.plist retains full-screen, landscape, launch-screen and document capability keys")
+PY
+plutil -lint "$APP/Info.plist"
+echo "PASS: built application Info.plist is valid"
+
 echo "== Verify runtime resources in the actual app bundle =="
 # XcodeGen may preserve a resource's source-group path depending on project
 # generation. The runtime loader intentionally looks up both files at the
@@ -378,6 +425,8 @@ p = Path("ios-engine-link-boundary.json")
 report = json.loads(p.read_text())
 report["final_app_link"] = "PASS"
 report["app_path"] = "build/ios-native-app/Build/Products/Release-iphoneos/Sims2iOS.app"
+report["scope"] = "Generated Sims2/ijl15 source compilation and static aggregation, final UIKit app executable link, and unsigned IPA packaging; this does not assert device runtime or gameplay correctness."
+report["caveat"] = "Physical iPhone installation, gameplay, save/load, device-specific page-size and performance validation remain open."
 p.write_text(json.dumps(report, indent=2) + "\n")
 PY
 
@@ -391,5 +440,35 @@ unzip -Z1 build/Sims2iOS-unsigned.ipa | grep -Fx "Payload/Sims2iOS.app/runtime.v
 unzip -p build/Sims2iOS-unsigned.ipa Payload/Sims2iOS.app/runtime.version > build/ipa-runtime.version
 unzip -p build/Sims2iOS-unsigned.ipa Payload/Sims2iOS.app/runtime.zip > build/ipa-runtime.zip
 test "$(tr -d '\\r\\n' < build/ipa-runtime.version)" = "$(shasum -a 256 build/ipa-runtime.zip | awk '{print $1}')"
+unzip -p build/Sims2iOS-unsigned.ipa Payload/Sims2iOS.app/Info.plist > build/ipa-Info.plist
+plutil -lint build/ipa-Info.plist
+python3 - <<'PY'
+import plistlib
+from pathlib import Path
+
+info = plistlib.loads(Path("build/ipa-Info.plist").read_bytes())
+required = (
+    "UIRequiresFullScreen",
+    "UISupportedInterfaceOrientations",
+    "UISupportedInterfaceOrientations~ipad",
+    "UILaunchScreen",
+    "S2BuildCommitSHA",
+    "S2BuildUpstreamSHA",
+)
+missing = [key for key in required if key not in info]
+if missing:
+    raise SystemExit("final IPA Info.plist is missing required keys: " + ", ".join(missing))
+landscape = [
+    "UIInterfaceOrientationLandscapeLeft",
+    "UIInterfaceOrientationLandscapeRight",
+]
+if info["UIRequiresFullScreen"] is not True:
+    raise SystemExit("final IPA does not declare UIRequiresFullScreen=true")
+if info["UISupportedInterfaceOrientations"] != landscape:
+    raise SystemExit("final IPA iPhone orientation list is not landscape-only")
+if info["UISupportedInterfaceOrientations~ipad"] != landscape:
+    raise SystemExit("final IPA iPad orientation list is not landscape-only")
+print("PASS: final IPA Info.plist preserves full-screen, landscape and build identity metadata")
+PY
 echo "PASS: final IPA contains both pinned runtime resources with matching SHA-256"
 echo "UNSIGNED_IPA=build/Sims2iOS-unsigned.ipa"
