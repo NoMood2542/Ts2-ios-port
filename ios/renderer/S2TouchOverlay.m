@@ -249,6 +249,7 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     self.targetRadiusSlider.transform=CGAffineTransformMakeRotation(-M_PI_2);
     self.targetRadiusSlider.accessibilityLabel=@"World target area radius";
     [self.targetRadiusSlider addTarget:self action:@selector(targetRadiusChanged:) forControlEvents:UIControlEventValueChanged];
+    [self.targetRadiusSlider addTarget:self action:@selector(markNeighborhoodInput:) forControlEvents:UIControlEventTouchDown];
     self.targetRadiusSlider.hidden=YES;[self addSubview:self.targetRadiusSlider];
     self.targetRadiusTitleLabel=[[UILabel alloc]initWithFrame:CGRectZero];
     self.targetRadiusTitleLabel.text=@"Target area";self.targetRadiusTitleLabel.textColor=[UIColor colorWithRed:.14 green:.24 blue:.44 alpha:1];
@@ -470,6 +471,7 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     [stack addArrangedSubview:self.uiScaleValueLabel];
     UISlider *scale=[[UISlider alloc]init];scale.minimumValue=100;scale.maximumValue=300;scale.value=(float)MAX(100,MIN(300,s2i_touch_ui_scale()));
     [scale addTarget:self action:@selector(uiScaleChanged:) forControlEvents:UIControlEventValueChanged];
+    [scale addTarget:self action:@selector(markNeighborhoodInput:) forControlEvents:UIControlEventTouchDown];
     [scale addTarget:self action:@selector(uiScaleFinished:) forControlEvents:UIControlEventTouchUpInside|UIControlEventTouchUpOutside|UIControlEventTouchCancel];
     scale.accessibilityLabel=@"UI scale";[stack addArrangedSubview:scale];
     UIButton *close=[self controlButton:@"Close" accessibility:@"Close interface settings" action:@selector(closeTouchSettings)];
@@ -506,8 +508,8 @@ toggle.translatesAutoresizingMaskIntoConstraints=NO;toggle.tag=(NSInteger)[key h
 - (void)cancelGestureState {
     [self cancelPendingPrimaryPick];[self cancelLongPress];[self stopHeightRepeat];[self endCameraContact];[self stopFling];
     if(self.heldWorldCapture){
-        s2i_touch_key(0x1Bu,1);
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.09*NSEC_PER_SEC)),dispatch_get_main_queue(),^{s2i_touch_key(0x1Bu,0);});
+        s2i_touch_key_untracked(0x1Bu,1);
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.09*NSEC_PER_SEC)),dispatch_get_main_queue(),^{s2i_touch_key_untracked(0x1Bu,0);});
     }
     s2i_touch_mouse_button(0,0);
     self.primary=nil;self.secondary=nil;self.tertiary=nil;self.validOrigin=NO;

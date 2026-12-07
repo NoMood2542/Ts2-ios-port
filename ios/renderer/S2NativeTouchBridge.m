@@ -57,6 +57,7 @@ int s2i_touch_cheats_row(unsigned s,unsigned i,char *o,unsigned n)
 { (void)s;(void)i;(void)o;(void)n;return 0; }
 void s2i_touch_key(unsigned k,int d) { (void)k;(void)d; }
 int s2i_touch_neighborhood_input(const char *s) { (void)s; return 1; }
+void s2i_touch_key_untracked(unsigned k,int d) { (void)k;(void)d; }
 int s2i_touch_catalog_info(float x,float y,float w,float h,unsigned c,uint64_t s,unsigned e)
 { (void)x;(void)y;(void)w;(void)h;(void)c;(void)s;(void)e;return 0; }
 int s2i_touch_clear_catalog(void) { return 0; }
@@ -274,6 +275,10 @@ void s2i_touch_key(unsigned key, int down)
 int s2i_touch_neighborhood_input(const char *source)
 {
     return void_neighborhood_input(source);
+}
+void s2i_touch_key_untracked(unsigned key, int down)
+{
+    void_input_key(key, down != 0);
 }
 int s2i_touch_catalog_info(float x, float y, float vw, float vh,
                            unsigned context, uint64_t size, unsigned epoch)

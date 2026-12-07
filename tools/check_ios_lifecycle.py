@@ -19,6 +19,7 @@ checks = {
     "background only marks clean after flush while still backgrounded": "void_neighborhood_background()" in root and "UIApplicationStateBackground" in root,
     "normal game exit flushes and checks save tracker": "game exit flush complete" in root,
     "touch overlay reports first touch and controls": 's2i_touch_neighborhood_input("touch")' in touch and 's2i_touch_neighborhood_input("touch-control")' in touch,
+    "synthetic touch cancellation does not invalidate save state": "s2i_touch_key_untracked(0x1Bu,1)" in touch,
     "native touch bridge invalidates on keys and mouse buttons": 'void_neighborhood_input("key")' in bridge and 'void_neighborhood_input("mouse button")' in bridge,
     "hardware keyboard input is tracked": 's2i_touch_neighborhood_input("hardware-key")' in metal,
     "audio producer is woken on pause transitions": "void_audio_wake();" in audio,
