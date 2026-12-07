@@ -359,6 +359,8 @@ static void ios_hold_sample_handler(int signo, siginfo_t *info, void *context)
     atomic_store(&hold_sample_state, HOLD_RECORDED);
 }
 
+static _Atomic unsigned ios_cpu_sample_unblock_errors;
+
 static void holder_stack_publish(void)
 {
     pthread_t self = pthread_self();
@@ -423,7 +425,6 @@ static _Atomic int ios_cpu_sample_state, ios_cpu_sample_ready;
 static _Atomic uintptr_t ios_cpu_sample_pc;
 static _Atomic unsigned ios_cpu_sample_handler_calls, ios_cpu_sample_bad_state;
 static _Atomic unsigned ios_cpu_sample_send_errors, ios_cpu_sample_timeouts;
-static _Atomic unsigned ios_cpu_sample_unblock_errors;
 enum { IOS_CPU_IDLE, IOS_CPU_ASKED, IOS_CPU_RECORDING, IOS_CPU_RECORDED };
 
 /* Low-rate sampling of the actual main guest pthread. The signal handler only
