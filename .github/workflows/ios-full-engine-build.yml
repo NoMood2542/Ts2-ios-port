@@ -12,6 +12,7 @@ on:
       - tools/ios_build_generated_engine.py
       - tools/ios_build_host_objects.py
       - tools/ios_build_renderer_objects.py
+      - tools/ios_*.py
       - tools/ios_extract_guest_function_diagnostic.py
       - tools/ios_patch_*.py
       - tools/check_ios_*.py
