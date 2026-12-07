@@ -1140,6 +1140,44 @@ access_impl_anchor = """int void_vm_fill_checked(uint32_t destination, int value
 }"""
 access_impl_addition = access_impl_anchor + """
 
+/* Scalar generated-code accesses are frequent. Keep the same VM gate and
+ * 4 KiB guest-page permission cache, but specialize the tiny copies by width.
+ * Constant-size memcpy calls lower to native unaligned ARM64 loads/stores;
+ * the generic checked-copy API remains for host-side bulk transfers. */
+static inline __attribute__((always_inline))
+int void_guest_scalar_copy(uint32_t address, void *buffer, uint32_t width, int write)
+{
+    int ok;
+    if (!vm_access_enter()) {
+        pthread_mutex_lock(&vm_lock);
+        ok = range_access(address, width, write);
+        if (ok) {
+            switch (width) {
+                case 1: if (write) memcpy(GPTR(address), buffer, 1); else memcpy(buffer, GPTR(address), 1); break;
+                case 2: if (write) memcpy(GPTR(address), buffer, 2); else memcpy(buffer, GPTR(address), 2); break;
+                case 4: if (write) memcpy(GPTR(address), buffer, 4); else memcpy(buffer, GPTR(address), 4); break;
+                case 8: if (write) memcpy(GPTR(address), buffer, 8); else memcpy(buffer, GPTR(address), 8); break;
+                default: ok = 0; break;
+            }
+        }
+        pthread_mutex_unlock(&vm_lock);
+        return ok;
+    }
+
+    ok = vm_cached_range_access(address, width, write);
+    if (ok) {
+        switch (width) {
+            case 1: if (write) memcpy(GPTR(address), buffer, 1); else memcpy(buffer, GPTR(address), 1); break;
+            case 2: if (write) memcpy(GPTR(address), buffer, 2); else memcpy(buffer, GPTR(address), 2); break;
+            case 4: if (write) memcpy(GPTR(address), buffer, 4); else memcpy(buffer, GPTR(address), 4); break;
+            case 8: if (write) memcpy(GPTR(address), buffer, 8); else memcpy(buffer, GPTR(address), 8); break;
+            default: ok = 0; break;
+        }
+    }
+    vm_access_leave();
+    return ok;
+}
+
 _Noreturn void void_guest_memory_fault(uint32_t pc, uint32_t address,
                                        uint32_t width, int write)
 {
@@ -1151,7 +1189,7 @@ uint64_t void_guest_load(uint32_t address, uint32_t width, uint32_t pc)
 {
     uint64_t value = 0;
     if ((width != 1 && width != 2 && width != 4 && width != 8) ||
-        !void_vm_read_checked(address, &value, width))
+        !void_guest_scalar_copy(address, &value, width, 0))
         void_guest_memory_fault(pc, address, width, 0);
     return value;
 }
@@ -1159,7 +1197,7 @@ uint64_t void_guest_load(uint32_t address, uint32_t width, uint32_t pc)
 void void_guest_store(uint32_t address, uint64_t value, uint32_t width, uint32_t pc)
 {
     if ((width != 1 && width != 2 && width != 4 && width != 8) ||
-        !void_vm_write_checked(address, &value, width))
+        !void_guest_scalar_copy(address, &value, width, 1))
         void_guest_memory_fault(pc, address, width, 1);
 }"""
 if source.count(access_impl_anchor) != 1:
