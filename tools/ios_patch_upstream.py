@@ -374,6 +374,15 @@ static void holder_stack_publish(void)
     }
     atomic_store_explicit(&holder_stack_lo, t_stack_lo, memory_order_relaxed);
     atomic_store_explicit(&holder_stack_hi, t_stack_hi, memory_order_relaxed);
+    /* Signal masks are per-thread. Make the profiler's private signal
+       deliverable on the main guest pthread before it becomes a target. */
+    if (t_main_thread) {
+        sigset_t sample_set;
+        sigemptyset(&sample_set);
+        sigaddset(&sample_set, SIGUSR1);
+        int mask_error = pthread_sigmask(SIG_UNBLOCK, &sample_set, NULL);
+        if (mask_error) atomic_fetch_add(&ios_cpu_sample_unblock_errors, 1);
+    }
 }
 
 static void hold_sample_request(void)
@@ -412,6 +421,9 @@ static void ios_hold_address_text(char *out, size_t size, uintptr_t address)
 
 static _Atomic int ios_cpu_sample_state, ios_cpu_sample_ready;
 static _Atomic uintptr_t ios_cpu_sample_pc;
+static _Atomic unsigned ios_cpu_sample_handler_calls, ios_cpu_sample_bad_state;
+static _Atomic unsigned ios_cpu_sample_send_errors, ios_cpu_sample_timeouts;
+static _Atomic unsigned ios_cpu_sample_unblock_errors;
 enum { IOS_CPU_IDLE, IOS_CPU_ASKED, IOS_CPU_RECORDING, IOS_CPU_RECORDED };
 
 /* Low-rate sampling of the actual main guest pthread. The signal handler only
@@ -419,8 +431,12 @@ enum { IOS_CPU_IDLE, IOS_CPU_ASKED, IOS_CPU_RECORDING, IOS_CPU_RECORDED };
 static void ios_cpu_sample_handler(int signo, siginfo_t *info, void *context)
 {
     (void)signo; (void)info;
+    atomic_fetch_add_explicit(&ios_cpu_sample_handler_calls, 1, memory_order_relaxed);
     int asked = IOS_CPU_ASKED;
-    if (!atomic_compare_exchange_strong(&ios_cpu_sample_state, &asked, IOS_CPU_RECORDING)) return;
+    if (!atomic_compare_exchange_strong(&ios_cpu_sample_state, &asked, IOS_CPU_RECORDING)) {
+        atomic_fetch_add_explicit(&ios_cpu_sample_bad_state, 1, memory_order_relaxed);
+        return;
+    }
     const ucontext_t *uc = (const ucontext_t *)context;
     if (!uc || !uc->uc_mcontext) {
         atomic_store(&ios_cpu_sample_state, IOS_CPU_IDLE);
@@ -453,7 +469,7 @@ static void *ios_cpu_sample_worker(void *unused)
     unsigned total = 0, missed = 0;
     uint64_t report_at = now_ns();
     const struct timespec interval = { .tv_sec = 0, .tv_nsec = 10000000L };
-    const struct timespec response = { .tv_sec = 0, .tv_nsec = 500000L };
+    const struct timespec poll_delay = { .tv_sec = 0, .tv_nsec = 100000L };
     for (;;) {
         if (atomic_load_explicit(&ios_holder_is_main, memory_order_relaxed) &&
             atomic_load_explicit(&ios_holder_pthread, memory_order_relaxed) &&
@@ -462,9 +478,16 @@ static void *ios_cpu_sample_worker(void *unused)
             int idle = IOS_CPU_IDLE;
             pthread_t target = (pthread_t)atomic_load_explicit(&ios_holder_pthread, memory_order_relaxed);
             if (atomic_compare_exchange_strong(&ios_cpu_sample_state, &idle, IOS_CPU_ASKED)) {
-                if (!pthread_kill(target, SIGUSR1)) {
-                    nanosleep(&response, NULL);
-                    int state = atomic_load(&ios_cpu_sample_state);
+                int send_error = pthread_kill(target, SIGUSR1);
+                if (!send_error) {
+                    uint64_t deadline = now_ns() + 3000000ull;
+                    int state;
+                    do {
+                        state = atomic_load_explicit(&ios_cpu_sample_state, memory_order_acquire);
+                        if (state == IOS_CPU_RECORDED) break;
+                        if (now_ns() >= deadline) break;
+                        nanosleep(&poll_delay, NULL);
+                    } while (1);
                     if (state == IOS_CPU_RECORDED) {
                         uintptr_t pc = atomic_load(&ios_cpu_sample_pc), key = pc;
                         Dl_info info;
@@ -496,9 +519,15 @@ static void *ios_cpu_sample_worker(void *unused)
                             snprintf(hot[slot].name, sizeof hot[slot].name, "%s", label);
                         }
                         ++total;
-                    } else ++missed;
-                } else ++missed;
-                atomic_store(&ios_cpu_sample_state, IOS_CPU_IDLE);
+                    } else {
+                        ++missed;
+                        atomic_fetch_add_explicit(&ios_cpu_sample_timeouts, 1, memory_order_relaxed);
+                    }
+                } else {
+                    ++missed;
+                    atomic_fetch_add_explicit(&ios_cpu_sample_send_errors, 1, memory_order_relaxed);
+                }
+                atomic_store_explicit(&ios_cpu_sample_state, IOS_CPU_IDLE, memory_order_release);
             }
         }
         uint64_t now = now_ns();
@@ -513,7 +542,13 @@ static void *ios_cpu_sample_worker(void *unused)
                 hot[best].count = 0;
                 ++emitted;
             }
-            void_log("[cpu-sample] 5s main-thread samples=%u missed=%u hotspots=%u", total, missed, emitted);
+            unsigned handler_calls = atomic_exchange(&ios_cpu_sample_handler_calls, 0);
+            unsigned bad_state = atomic_exchange(&ios_cpu_sample_bad_state, 0);
+            unsigned send_errors = atomic_exchange(&ios_cpu_sample_send_errors, 0);
+            unsigned timeouts = atomic_exchange(&ios_cpu_sample_timeouts, 0);
+            unsigned unblock_errors = atomic_exchange(&ios_cpu_sample_unblock_errors, 0);
+            void_log("[cpu-sample] 5s main-thread samples=%u missed=%u hotspots=%u handler=%u bad_state=%u send_errors=%u timeouts=%u unblock_errors=%u",
+                total, missed, emitted, handler_calls, bad_state, send_errors, timeouts, unblock_errors);
             memset(hot, 0, sizeof hot);
             total = missed = 0;
             report_at = now;
