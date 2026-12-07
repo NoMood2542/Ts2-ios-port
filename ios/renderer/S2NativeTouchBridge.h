@@ -70,6 +70,7 @@ int s2i_touch_testing_cheats(void);
 int s2i_touch_cheats_rows(unsigned serial, unsigned *count);
 int s2i_touch_cheats_row(unsigned serial, unsigned index, char *out, unsigned capacity);
 void s2i_touch_key(unsigned key, int down);
+int s2i_touch_neighborhood_input(const char *source);
 int s2i_touch_catalog_info(float x, float y, float view_width, float view_height,
                            unsigned context, uint64_t game_size, unsigned epoch);
 int s2i_touch_clear_catalog(void);

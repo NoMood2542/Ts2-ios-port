@@ -56,6 +56,7 @@ int s2i_touch_cheats_rows(unsigned s,unsigned *n) { (void)s;if(n)*n=0;return 0; 
 int s2i_touch_cheats_row(unsigned s,unsigned i,char *o,unsigned n)
 { (void)s;(void)i;(void)o;(void)n;return 0; }
 void s2i_touch_key(unsigned k,int d) { (void)k;(void)d; }
+int s2i_touch_neighborhood_input(const char *s) { (void)s; return 1; }
 int s2i_touch_catalog_info(float x,float y,float w,float h,unsigned c,uint64_t s,unsigned e)
 { (void)x;(void)y;(void)w;(void)h;(void)c;(void)s;(void)e;return 0; }
 int s2i_touch_clear_catalog(void) { return 0; }
@@ -70,6 +71,7 @@ uint64_t s2i_touch_fill_room(float x,float y,float w,float h,uint64_t t,unsigned
 uint64_t s2i_touch_fill_room_status(unsigned s) { (void)s;return 0; }
 #else
 #import <Foundation/Foundation.h>
+extern int void_neighborhood_input(const char *source);
 #include <math.h>
 #include <stdlib.h>
 #include <stdint.h>
@@ -135,6 +137,7 @@ void s2i_touch_mouse_move(float x, float y, float vw, float vh)
 
 void s2i_touch_mouse_button(int button, int down)
 {
+    if (down) (void)void_neighborhood_input("mouse button");
     if (button >= 0 && button <= 7) {
         if (down) s2_touch_camera_pointer_intent();
         void_input_mouse_button(button, down != 0);
@@ -263,7 +266,15 @@ int s2i_touch_object_preview(uint64_t tool)
 }
 int s2i_touch_object_cost(void) { return s2_touch_object_cost(); }
 int s2i_touch_fill_kind(void) { return s2_touch_fill_kind(); }
-void s2i_touch_key(unsigned key, int down) { void_input_key(key, down != 0); }
+void s2i_touch_key(unsigned key, int down)
+{
+    if (down) (void)void_neighborhood_input("key");
+    void_input_key(key, down != 0);
+}
+int s2i_touch_neighborhood_input(const char *source)
+{
+    return void_neighborhood_input(source);
+}
 int s2i_touch_catalog_info(float x, float y, float vw, float vh,
                            unsigned context, uint64_t size, unsigned epoch)
 {

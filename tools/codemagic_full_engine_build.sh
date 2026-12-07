@@ -129,6 +129,7 @@ clang -std=gnu11 -O2 -Wall -Wextra -Werror -pthread \
 ./build/ios-cleanup-runtime-diag-test
 python tools/ios_patch_upstream.py upstream
 python tools/check_ios_darwin_profiler.py
+python tools/check_ios_lifecycle.py
 python tools/ios_touch_query_diagnostics.py
 python tools/check_ios_touch_query_diagnostics.py
 python tools/ios_patch_async_touch_pick.py

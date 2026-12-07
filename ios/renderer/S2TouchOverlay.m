@@ -494,6 +494,7 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     label.translatesAutoresizingMaskIntoConstraints=NO;[row addSubview:label];
     UISwitch *toggle=[[UISwitch alloc]init];toggle.on=[self prefBool:key fallback:fallback];toggle.accessibilityLabel=title;
     toggle.translatesAutoresizingMaskIntoConstraints=NO;toggle.tag=(NSInteger)[key hash];[toggle addTarget:self action:selector forControlEvents:UIControlEventValueChanged];
+toggle.translatesAutoresizingMaskIntoConstraints=NO;toggle.tag=(NSInteger)[key hash];[toggle addTarget:self action:selector forControlEvents:UIControlEventValueChanged];[toggle addTarget:self action:@selector(markNeighborhoodInput:) forControlEvents:UIControlEventTouchDown];
     [row addSubview:toggle];
     [NSLayoutConstraint activateConstraints:@[
         [row.heightAnchor constraintEqualToConstant:38],[label.leadingAnchor constraintEqualToAnchor:row.leadingAnchor],
@@ -682,6 +683,13 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     }
     if(link.timestamp-self.swipeFeedbackStarted>1.0){[link invalidate];self.swipeFeedbackLink=nil;}
 }
+
+- (void)markNeighborhoodInput:(id)sender
+{
+    (void)sender;
+    (void)s2i_touch_neighborhood_input("touch-control");
+}
+
 - (UIButton *)controlButton:(NSString *)title accessibility:(NSString *)label action:(SEL)action {
     UIButton *button=[UIButton buttonWithType:UIButtonTypeSystem];
     [button setTitle:title forState:UIControlStateNormal];
@@ -693,6 +701,7 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     button.layer.borderColor=[UIColor colorWithWhite:1 alpha:.55].CGColor;
     button.accessibilityLabel=label;
     [button addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
+    [button addTarget:self action:@selector(markNeighborhoodInput:) forControlEvents:UIControlEventTouchDown];
     return button;
 }
 - (void)buildObjectControls {
@@ -1333,6 +1342,7 @@ static const unsigned S2TouchSwipeTimeState=1024u;
     [self cancelGestureState];self.longPressed=NO;self.catalogPressStarted=NO;
 }
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    if (!self.primary && touches.count) (void)s2i_touch_neighborhood_input("touch");
     (void)event;if(self.cheatPanel||self.toolMenuPanel||self.settingsPanel||self.textEditPanel)return;
     if(!self.primary){
         [self stopFling];self.scrollOwner=0;self.velocityOriginTime=0;self.touchVelocity=CGPointZero;

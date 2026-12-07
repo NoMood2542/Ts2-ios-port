@@ -2118,11 +2118,93 @@ changes.append("Fall back to the original lifted D3DX normal-map loop when optio
 files_path = root / "android/host/files.c"
 files_source = files_path.read_text(encoding="utf-8")
 files_source, copyfile_changed = patch_copyfile_source(files_source)
-if copyfile_changed:
+lifecycle_changed = False
+if "int void_neighborhood_active(" not in files_source:
+    lifecycle_anchor = "#endif\n\n/* Write the buffered data at the descriptor's position:"
+    lifecycle_code = """#endif
+
+#if defined(VOID_IOS_APP)
+/* iOS lifecycle adapters reuse the Android Activity save-tracker state machine. */
+int void_neighborhood_active(int interaction)
+{
+    if (!__atomic_load_n(&file_handles_ready, __ATOMIC_ACQUIRE)) return 1;
+    void_machine_enter();
+    int ok = !neighborhood_clean || neighborhood_marker("running");
+    if (ok && (interaction || neighborhood_clean)) {
+        neighborhood_clean = neighborhood_saved = 0;
+        neighborhood_last_mutation = neighborhood_millis();
+        snprintf(neighborhood_mutation_path, sizeof neighborhood_mutation_path, "%s",
+            interaction ? "(interaction after save; possible unsaved state)" : "(foreground simulation resumed)");
+    }
+    if (!ok) void_log("[files] cannot rearm neighborhood session before activity resumes");
+    void_machine_leave();
+    return ok;
+}
+
+int void_neighborhood_input(const char *source)
+{
+    if (!__atomic_load_n(&file_handles_ready, __ATOMIC_ACQUIRE)) return 1;
+    if (!source) return 0;
+    void_machine_enter();
+    int candidate = neighborhood_saved || neighborhood_clean;
+    int ok = !neighborhood_clean || neighborhood_marker("running");
+    if (ok) {
+        neighborhood_clean = neighborhood_saved = 0;
+        neighborhood_last_mutation = neighborhood_millis();
+        snprintf(neighborhood_mutation_path, sizeof neighborhood_mutation_path, "player %s", source);
+        if (candidate) void_log("[files] neighborhood player input invalidated save: %s", source);
+    }
+    void_machine_leave();
+    return ok;
+}
+
+int void_neighborhood_background(void)
+{
+    int complete = 0;
+    if (!__atomic_load_n(&file_handles_ready, __ATOMIC_ACQUIRE)) {
+        void_log("[files] neighborhood background: handles not initialized");
+        return 0;
+    }
+    void_machine_enter();
+    int pending = 0, historical = 0, mapped = neighborhood_mapping_count();
+    const char *pending_path = "";
+    for (file_t *f = live_files; f; f = f->file_next) {
+        if (!neighborhood_path(f->host_path) || neighborhood_scratch(f->host_path)) continue;
+        if (f->neighborhood_pending > neighborhood_save_sequence || f->wlen || f->werr) {
+            ++pending;
+            pending_path = f->host_path;
+        } else if (f->neighborhood_pending) ++historical;
+    }
+    if (neighborhood_saved && !mapped && !neighborhood_inflight && !pending) {
+        complete = neighborhood_clean || neighborhood_marker("clean");
+        if (complete && !neighborhood_clean) {
+            neighborhood_clean = 1;
+            void_log("[files] neighborhood session clean on background after completed save");
+        }
+    }
+    void_log("[files] neighborhood background: clean=%d saved=%d last_save_ms=%llu last_mutation_ms=%llu mutation=%s pending=%d pending_path=%s mappings=%d inflight=%d historical=%d save_sequence=%llu sequence=%llu",
+        complete, neighborhood_saved, (unsigned long long)neighborhood_last_save,
+        (unsigned long long)neighborhood_last_mutation, neighborhood_mutation_path,
+        pending, pending_path, mapped, neighborhood_inflight, historical,
+        (unsigned long long)neighborhood_save_sequence, (unsigned long long)neighborhood_sequence);
+    void_machine_leave();
+    return complete;
+}
+#endif
+
+/* Write the buffered data at the descriptor's position:"""
+    if lifecycle_anchor not in files_source:
+        raise SystemExit("files.c: iOS neighborhood lifecycle insertion anchor changed")
+    files_source = files_source.replace(lifecycle_anchor, lifecycle_code, 1)
+    lifecycle_changed = True
+if copyfile_changed or lifecycle_changed:
     files_path.write_text(files_source, encoding="utf-8", newline="\n")
+if copyfile_changed:
     changes.append("Release the guest machine during normal CopyFile host I/O and track in-flight neighborhood copies")
 else:
     changes.append("Normal CopyFile host I/O already releases the guest machine")
+if lifecycle_changed:
+    changes.append("Expose iOS neighborhood active/input/background save-tracker hooks")
 
 path.write_text(source, encoding="utf-8", newline="\n")
 report = {

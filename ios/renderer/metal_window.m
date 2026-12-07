@@ -1,5 +1,6 @@
 #import <UIKit/UIKit.h>
 #import <QuartzCore/CAMetalLayer.h>
+#import "S2NativeTouchBridge.h"
 #include <pthread.h>
 #include <stdint.h>
 #include <math.h>
@@ -93,7 +94,10 @@ static uint32_t s2_vk_from_hid(uint16_t usage)
     for (UIPress *press in presses) {
         if (!press.key || !void_input_key) continue;
         uint32_t vk = s2_vk_from_hid((uint16_t)press.key.keyCode);
-        if (vk) void_input_key(vk, 1);
+        if (vk) {
+            (void)s2i_touch_neighborhood_input("hardware-key");
+            void_input_key(vk, 1);
+        }
     }
     [super pressesBegan:presses withEvent:event];
 }

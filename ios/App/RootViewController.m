@@ -12,6 +12,15 @@
 #import "S2TouchOverlay.h"
 #import "S2GamepadController.h"
 
+#ifndef S2_IOS_LAUNCHER_ONLY
+extern void void_clock_pause(int paused);
+extern void void_files_flush_for_pause(void);
+extern void void_registry_flush(void);
+extern int void_neighborhood_active(int interaction);
+extern int void_neighborhood_background(void);
+#endif
+
+
 
 /* Match the Original launcher's Install.child(): Windows game paths are case-insensitive. */
 static NSURL *S2ChildURL(NSURL *parent, NSString *component)
@@ -145,6 +154,9 @@ static NSString *S2SystemGameLanguage(void)
 @property (nonatomic, strong) NSURL *gameRootURL;
 @property (nonatomic, assign) BOOL engineRunning;
 @property (nonatomic, assign) BOOL rendererHasPresented;
+#ifndef S2_IOS_LAUNCHER_ONLY
+@property (nonatomic, assign) UIBackgroundTaskIdentifier lifecycleFlushTask;
+#endif
 @end
 
 @implementation RootViewController
@@ -170,6 +182,17 @@ static NSString *S2SystemGameLanguage(void)
     self.touchOverlay.hidden = YES;
     [self.view addSubview:self.touchOverlay];
     self.gamepadController = [[S2GamepadController alloc] initWithOverlay:self.touchOverlay];
+
+#ifndef S2_IOS_LAUNCHER_ONLY
+    self.lifecycleFlushTask = UIBackgroundTaskInvalid;
+    NSNotificationCenter *lifecycleNotifications = NSNotificationCenter.defaultCenter;
+    [lifecycleNotifications addObserver:self selector:@selector(applicationWillResignActive:)
+        name:UIApplicationWillResignActiveNotification object:nil];
+    [lifecycleNotifications addObserver:self selector:@selector(applicationDidBecomeActive:)
+        name:UIApplicationDidBecomeActiveNotification object:nil];
+    [lifecycleNotifications addObserver:self selector:@selector(applicationDidEnterBackground:)
+        name:UIApplicationDidEnterBackgroundNotification object:nil];
+#endif
 
     self.panelView = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemChromeMaterialDark]];
     UIVisualEffectView *panel = self.panelView;
@@ -331,8 +354,77 @@ static NSString *S2SystemGameLanguage(void)
         sender.isOn ? @"UI swipe controls enabled." : @"UI swipe controls disabled.");
 }
 
+
+#ifndef S2_IOS_LAUNCHER_ONLY
+- (void)applicationWillResignActive:(NSNotification *)notification
+{
+    (void)notification;
+    if (!self.engineRunning) return;
+    NSLog(@"[lifecycle] pausing Sims 2 clock before inactive state");
+    void_clock_pause(1);
+    [self.touchOverlay cancelActiveTouches];
+}
+
+- (void)applicationDidBecomeActive:(NSNotification *)notification
+{
+    (void)notification;
+    if (!self.engineRunning) return;
+    if (!void_neighborhood_active(0)) {
+        NSLog(@"[lifecycle] ERROR: could not rearm neighborhood save tracker; keeping game clock paused");
+        return;
+    }
+    void_clock_pause(0);
+    [self.touchOverlay cancelActiveTouches];
+    NSLog(@"[lifecycle] Sims 2 clock resumed; neighborhood tracker armed");
+}
+
+- (void)endLifecycleFlushTask
+{
+    UIBackgroundTaskIdentifier task = UIBackgroundTaskInvalid;
+    @synchronized (self) {
+        task = self.lifecycleFlushTask;
+        self.lifecycleFlushTask = UIBackgroundTaskInvalid;
+    }
+    if (task != UIBackgroundTaskInvalid)
+        [UIApplication.sharedApplication endBackgroundTask:task];
+}
+
+- (void)applicationDidEnterBackground:(NSNotification *)notification
+{
+    (void)notification;
+    if (!self.engineRunning) return;
+    UIApplication *application = UIApplication.sharedApplication;
+    @synchronized (self) {
+        if (self.lifecycleFlushTask != UIBackgroundTaskInvalid) return;
+        self.lifecycleFlushTask = [application beginBackgroundTaskWithName:@"Sims2 Neighborhood Save Flush"
+            expirationHandler:^{
+                NSLog(@"[lifecycle] background save flush task expired; keeping session marker conservative");
+                dispatch_async(dispatch_get_main_queue(), ^{ [self endLifecycleFlushTask]; });
+            }];
+    }
+    if (self.lifecycleFlushTask == UIBackgroundTaskInvalid) {
+        NSLog(@"[lifecycle] could not obtain background time for save flush");
+        return;
+    }
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        void_files_flush_for_pause();
+        void_registry_flush();
+        __block int clean = 0;
+        dispatch_sync(dispatch_get_main_queue(), ^{
+            if (UIApplication.sharedApplication.applicationState == UIApplicationStateBackground)
+                clean = void_neighborhood_background();
+        });
+        NSLog(@"[lifecycle] background flush complete; neighborhood clean=%d", clean);
+        dispatch_async(dispatch_get_main_queue(), ^{ [self endLifecycleFlushTask]; });
+    });
+}
+#endif
+
 - (void)dealloc
 {
+#ifndef S2_IOS_LAUNCHER_ONLY
+    [self endLifecycleFlushTask];
+#endif
     [NSNotificationCenter.defaultCenter removeObserver:self];
 }
 
@@ -809,6 +901,12 @@ static NSString *S2SystemGameLanguage(void)
         }
         dispatch_sync(dispatch_get_main_queue(), ^{ [self.gamepadController start]; });
         int result = void_game_main(game.UTF8String, data.UTF8String, images.UTF8String, 0);
+#ifndef S2_IOS_LAUNCHER_ONLY
+        void_files_flush_for_pause();
+        void_registry_flush();
+        int neighborhoodClean = void_neighborhood_background();
+        NSLog(@"[lifecycle] game exit flush complete; neighborhood clean=%d", neighborhoodClean);
+#endif
         [S2NeighborhoodBackup finishSessionAtDataRoot:dataRoot exitCode:result];
         dispatch_async(dispatch_get_main_queue(), ^{
             [self finishGameWithCode:result];

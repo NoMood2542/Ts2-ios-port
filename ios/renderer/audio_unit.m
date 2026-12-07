@@ -3,6 +3,9 @@
 #import <AVFAudio/AVFAudio.h>
 #import <AudioToolbox/AudioToolbox.h>
 #include <stdatomic.h>
+#ifndef S2_IOS_LAUNCHER_ONLY
+extern void void_audio_wake(void);
+#endif
 #include <stdint.h>
 #include <time.h>
 
@@ -23,8 +26,12 @@ static void set_paused(int paused)
         if ((old & 1u) == (uint64_t)(paused != 0)) return;
         uint64_t next = ((old & ~1ull) + 2ull) | (paused ? 1ull : 0ull);
         if (atomic_compare_exchange_weak_explicit(&g_pause_state, &old, next,
-                memory_order_release, memory_order_relaxed))
+                memory_order_release, memory_order_relaxed)) {
+#ifndef S2_IOS_LAUNCHER_ONLY
+            void_audio_wake();
+#endif
             return;
+        }
     }
 }
 
