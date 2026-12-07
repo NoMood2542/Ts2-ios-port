@@ -181,3 +181,19 @@ void void_ios_metal_window_size(void *layer, uint32_t *width, uint32_t *height)
     if (width) *width = size.width > 0 ? (uint32_t)llround(size.width) : 0;
     if (height) *height = size.height > 0 ? (uint32_t)llround(size.height) : 0;
 }
+
+
+/* Shared game settings need the physical drawable dimensions before they
+ * calculate UI scale and input coordinates. Wait until UIKit has published
+ * the actual CAMetalLayer rather than accepting Android's zero-size fallback. */
+void void_ios_screen_size(int *width, int *height)
+{
+    pthread_mutex_lock(&g_window_lock);
+    while (!g_window_layer || g_window_size.width <= 0 || g_window_size.height <= 0)
+        pthread_cond_wait(&g_window_changed, &g_window_lock);
+    CGSize size = g_window_size;
+    pthread_mutex_unlock(&g_window_lock);
+
+    if (width) *width = (int)llround(size.width);
+    if (height) *height = (int)llround(size.height);
+}

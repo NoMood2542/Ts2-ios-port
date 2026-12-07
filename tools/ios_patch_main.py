@@ -15,6 +15,25 @@ def main() -> None:
         raise SystemExit("pinned upstream main.c is missing")
     source = path.read_text(encoding="utf-8")
 
+    source = replace_once(source,
+        "__attribute__((weak)) void void_android_screen_size(int *w, int *h) { *w = 0; *h = 0; }",
+        """#if defined(VOID_IOS_APP)
+extern void void_ios_screen_size(int *w, int *h);
+#else
+__attribute__((weak)) void void_android_screen_size(int *w, int *h) { *w = 0; *h = 0; }
+#endif""",
+        "provide the live iOS drawable-size callback")
+
+    source = replace_once(source,
+        "    else void_android_screen_size(&screen_w, &screen_h);",
+        """#if defined(VOID_IOS_APP)
+    else void_ios_screen_size(&screen_w, &screen_h);
+    void_log("[ios] physical drawable=%dx%d", screen_w, screen_h);
+#else
+    else void_android_screen_size(&screen_w, &screen_h);
+#endif""",
+        "use the actual iPhone drawable for game settings")
+
     source = replace_once(source, "#include <unistd.h>",
         "#include <unistd.h>\n#if defined(VOID_IOS_APP)\n#include <setjmp.h>\n#include <pthread.h>\n#endif",
         "include iOS game-thread exit support")
@@ -91,7 +110,7 @@ static __thread uint32_t ios_game_exit_code;
         "flush guest virtual-memory reservation diagnostics")
 
     path.write_text(source, encoding="utf-8", newline="\n")
-    print("PASS: iOS guest ExitProcess returns to the game-thread boundary; CLI main excluded")
+    print("PASS: iOS guest ExitProcess boundary, live CAMetalLayer screen dimensions, and CLI main exclusion")
 
 if __name__ == "__main__":
     main()
