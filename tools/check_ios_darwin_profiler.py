@@ -23,6 +23,7 @@ checks = {
     "periodic CPU sampler is absent": "ios_cpu_sample_worker" not in patch and "ios_cpu_sample_start" not in slice_tuning,
     "no SIGUSR1 sampling path remains": "SIGUSR1" not in patch,
 }
-missing = [name for name, ok] of Object.entries(checks).filter(([, ok]) => !ok).map(([name]) => name);
-if (missing.length) throw new Error("FAIL: " + missing.join("; "));
+missing = [name for name, ok in checks.items() if not ok]
+if missing:
+    raise SystemExit("FAIL: " + "; ".join(missing))
 print("PASS: on-demand Darwin ARM64 holder diagnostics compile; periodic CPU sampling is disabled");
