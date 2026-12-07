@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+from collections import Counter
 import re
 import subprocess
 import sys
@@ -104,6 +105,60 @@ def main() -> int:
     )
     violations = []
 
+    # Record every generated no-op instruction and every hard lifter trap.
+    # These are distinct: UNIMPLEMENTED comments are emitted as no-op C;
+    # void_lift_trap sites are fail-fast runtime traps.
+    unimplemented_pattern = re.compile(
+        r"/\\*\\s*UNIMPLEMENTED:\\s*([A-Za-z0-9_.]+)(?:\\s+([^*]*?))?\\s*\\*/"
+    )
+    unimplemented_counts = Counter()
+    unimplemented_samples = []
+    static_trap_reports = {}
+    for module in ("sims2", "ijl15"):
+        trap_path = android_builder.GENERATED / f"{module}-x86/static-traps.json"
+        if not trap_path.is_file():
+            raise SystemExit(f"{module}: static trap inventory is missing")
+        trap_rows = json.loads(trap_path.read_text(encoding="utf-8"))
+        trap_counts = Counter(row["instruction"].split()[0] for row in trap_rows)
+        static_trap_reports[module] = {
+            "count": len(trap_rows),
+            "by_mnemonic": dict(sorted(trap_counts.items())),
+            "samples": trap_rows[:100],
+        }
+
+    # Verify that the guest CPU contract disables instruction families that
+    # the pinned lifter intentionally does not implement (3DNow!/AVX).
+    core_source = (upstream / "android/host/core.c").read_text(encoding="utf-8")
+    table_match = re.search(
+        r"static const uint32_t cpuid_table\\[\\]\\[5\\]\\s*=\\s*\\{(.*?)\\};",
+        core_source, re.DOTALL
+    )
+    if not table_match:
+        raise SystemExit("core.c: fixed guest CPUID table is missing")
+    cpuid_rows = {}
+    for row in re.findall(
+        r"\\{\\s*(0x[0-9A-Fa-f]+)u,\\s*(0x[0-9A-Fa-f]+)u,\\s*"
+        r"(0x[0-9A-Fa-f]+)u,\\s*(0x[0-9A-Fa-f]+)u,\\s*(0x[0-9A-Fa-f]+)u\\s*\\}",
+        table_match.group(1)
+    ):
+        values = [int(value, 16) for value in row]
+        cpuid_rows[values[0]] = values[1:]
+    if 0 not in cpuid_rows or 1 not in cpuid_rows or 0x80000001 not in cpuid_rows:
+        raise SystemExit("core.c: required guest CPUID leaves are missing")
+    basic_max = cpuid_rows[0][0]
+    leaf1_ecx, leaf1_edx = cpuid_rows[1][2], cpuid_rows[1][3]
+    ext1_edx = cpuid_rows[0x80000001][3]
+    cpuid_contract = {
+        "basic_max_leaf": basic_max,
+        "sse2": bool(leaf1_edx & (1 << 26)),
+        "sse3": bool(leaf1_ecx & 1),
+        "avx": bool(leaf1_ecx & (1 << 28)) and basic_max >= 7,
+        "3dnow": bool(ext1_edx & ((1 << 31) | (1 << 30))),
+    }
+    if not cpuid_contract["sse2"] or not cpuid_contract["sse3"] or cpuid_contract["avx"] or cpuid_contract["3dnow"]:
+        raise SystemExit(f"core.c: guest CPU feature contract changed: {cpuid_contract}")
+    print("GUEST_CPUID_CONTRACT=PASS " + json.dumps(cpuid_contract, sort_keys=True), flush=True)
+
     records = []
     runtime_diagnostic_sources = []
     runtime_diagnostic_call_sites = []
@@ -139,6 +194,14 @@ def main() -> int:
                 f"type={type(compiled).__name__} value={compiled!r}"
             )
         compiled_text = compiled.read_text(encoding="utf-8", errors="replace")
+        for match in unimplemented_pattern.finditer(compiled_text):
+            mnemonic = match.group(1).lower()
+            unimplemented_counts[mnemonic] += 1
+            if len(unimplemented_samples) < 100:
+                unimplemented_samples.append({
+                    "source": source.relative_to(upstream).as_posix(),
+                    "instruction": match.group(0),
+                })
         compiled_text, call_site_vas = instrument_direct_callers(compiled_text)
         verified_call_text, verified_call_sites = instrument_direct_callers(compiled_text)
         if verified_call_text != compiled_text or verified_call_sites != call_site_vas:
@@ -213,6 +276,13 @@ def main() -> int:
         "contains_original_game_binaries": False,
         "generated_modules": ["sims2", "ijl15"],
         "module_reports": module_reports,
+        "guest_cpuid_contract": cpuid_contract,
+        "static_lift_traps": static_trap_reports,
+        "unimplemented_instruction_report": {
+            "count": sum(unimplemented_counts.values()),
+            "by_mnemonic": dict(sorted(unimplemented_counts.items())),
+            "samples": unimplemented_samples,
+        },
         "runtime_diagnostic_sources": runtime_diagnostic_sources,
         "runtime_diagnostic_call_sites": runtime_diagnostic_call_sites,
         "sources": records,
@@ -258,6 +328,12 @@ def main() -> int:
     print(f"UPSTREAM_COMMIT={PINNED_UPSTREAM}")
     print("GENERATED_MODULES=sims2,ijl15")
     print(f"GENERATED_SOURCE_COUNT={len(records)}")
+    print("STATIC_LIFT_TRAPS=" + json.dumps(static_trap_reports, sort_keys=True))
+    print("UNIMPLEMENTED_INSTRUCTIONS=" + json.dumps({
+        "count": sum(unimplemented_counts.values()),
+        "by_mnemonic": dict(sorted(unimplemented_counts.items())),
+        "samples": unimplemented_samples[:20],
+    }, sort_keys=True))
     print(f"BUNDLE_FILE_COUNT={len(files)}")
     print(f"BUNDLE_BYTES={output.stat().st_size}")
     print(f"BUNDLE_SHA256={sha256(output)}")
