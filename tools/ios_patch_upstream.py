@@ -1546,7 +1546,7 @@ changes.append("Route x87 qword integer, integer arithmetic, status/control word
 byte_anchor = """void void_guest_store(uint32_t address, uint64_t value, uint32_t width, uint32_t pc)
 {
     if ((width != 1 && width != 2 && width != 4 && width != 8) ||
-        !void_vm_write_checked(address, &value, width))
+        !void_guest_scalar_copy(address, &value, width, 1))
         void_guest_memory_fault(pc, address, width, 1);
 }"""
 byte_addition = byte_anchor + """
