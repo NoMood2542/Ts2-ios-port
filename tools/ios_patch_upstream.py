@@ -360,12 +360,12 @@ static void ios_hold_sample_handler(int signo, siginfo_t *info, void *context)
 }
 
 static _Atomic unsigned ios_cpu_sample_unblock_errors;
+static __thread int ios_cpu_signal_unblocked;
 
 static void holder_stack_publish(void)
 {
     pthread_t self = pthread_self();
     atomic_store_explicit(&ios_holder_pthread, (uintptr_t)self, memory_order_relaxed);
-    atomic_store_explicit(&ios_holder_is_main, t_main_thread, memory_order_relaxed);
     if (!t_stack_hi) {
         uintptr_t hi = (uintptr_t)pthread_get_stackaddr_np(self);
         size_t size = pthread_get_stacksize_np(self);
@@ -384,7 +384,11 @@ static void holder_stack_publish(void)
         sigaddset(&sample_set, SIGUSR1);
         int mask_error = pthread_sigmask(SIG_UNBLOCK, &sample_set, NULL);
         if (mask_error) atomic_fetch_add(&ios_cpu_sample_unblock_errors, 1);
+        else ios_cpu_signal_unblocked = 1;
     }
+    /* Publish main-thread eligibility only after its signal mask is ready. */
+    atomic_store_explicit(&ios_holder_is_main,
+        t_main_thread && ios_cpu_signal_unblocked, memory_order_release);
 }
 
 static void hold_sample_request(void)
