@@ -110,8 +110,6 @@ def main() -> int:
     # void_lift_trap sites are fail-fast runtime traps.
     unimplemented_counts = Counter()
     unimplemented_samples = []
-    unimplemented_counts = Counter()
-    unimplemented_samples = []
     static_trap_reports = {}
     for module in ("sims2", "ijl15"):
         trap_path = android_builder.GENERATED / f"{module}-x86/static-traps.json"
