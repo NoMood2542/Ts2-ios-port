@@ -73,9 +73,6 @@ static void yield_hook(void)""",
 {
 #if defined(__APPLE__)
     ios_configure_main_slice();
-#if defined(__aarch64__)
-    ios_cpu_sample_start();
-#endif
 #endif
     recomp_yield_hook = yield_hook;
 }""",

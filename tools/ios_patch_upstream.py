@@ -326,7 +326,6 @@ static _Atomic int hold_sample_state, hold_sampler;
 static _Atomic uintptr_t holder_stack_lo, holder_stack_hi;
 static __thread uintptr_t t_stack_lo, t_stack_hi;
 static _Atomic uintptr_t ios_holder_pthread;
-static _Atomic int ios_holder_is_main;
 static _Atomic uintptr_t ios_hold_pc, ios_hold_lr, ios_hold_x8, ios_hold_frames[HOLD_FRAMES];
 
 static void ios_hold_sample_handler(int signo, siginfo_t *info, void *context)
@@ -359,9 +358,6 @@ static void ios_hold_sample_handler(int signo, siginfo_t *info, void *context)
     atomic_store(&hold_sample_state, HOLD_RECORDED);
 }
 
-static _Atomic unsigned ios_cpu_sample_unblock_errors;
-static __thread int ios_cpu_signal_unblocked;
-
 static void holder_stack_publish(void)
 {
     pthread_t self = pthread_self();
@@ -376,19 +372,6 @@ static void holder_stack_publish(void)
     }
     atomic_store_explicit(&holder_stack_lo, t_stack_lo, memory_order_relaxed);
     atomic_store_explicit(&holder_stack_hi, t_stack_hi, memory_order_relaxed);
-    /* Signal masks are per-thread. Make the profiler's private signal
-       deliverable on the main guest pthread before it becomes a target. */
-    if (t_main_thread) {
-        sigset_t sample_set;
-        sigemptyset(&sample_set);
-        sigaddset(&sample_set, SIGUSR1);
-        int mask_error = pthread_sigmask(SIG_UNBLOCK, &sample_set, NULL);
-        if (mask_error) atomic_fetch_add(&ios_cpu_sample_unblock_errors, 1);
-        else ios_cpu_signal_unblocked = 1;
-    }
-    /* Publish main-thread eligibility only after its signal mask is ready. */
-    atomic_store_explicit(&ios_holder_is_main,
-        t_main_thread && ios_cpu_signal_unblocked, memory_order_release);
 }
 
 static void hold_sample_request(void)
@@ -423,156 +406,6 @@ static void ios_hold_address_text(char *out, size_t size, uintptr_t address)
     } else {
         snprintf(out, size, " %#lx", (unsigned long)address);
     }
-}
-
-static _Atomic int ios_cpu_sample_state, ios_cpu_sample_ready;
-static _Atomic uintptr_t ios_cpu_sample_pc;
-static _Atomic unsigned ios_cpu_sample_handler_calls, ios_cpu_sample_bad_state;
-static _Atomic unsigned ios_cpu_sample_send_errors, ios_cpu_sample_timeouts;
-enum { IOS_CPU_IDLE, IOS_CPU_ASKED, IOS_CPU_RECORDING, IOS_CPU_RECORDED };
-
-/* Low-rate sampling of the actual main guest pthread. The signal handler only
- * copies the interrupted PC; symbol lookup and logging run on this helper. */
-static void ios_cpu_sample_handler(int signo, siginfo_t *info, void *context)
-{
-    (void)signo; (void)info;
-    atomic_fetch_add_explicit(&ios_cpu_sample_handler_calls, 1, memory_order_relaxed);
-    int asked = IOS_CPU_ASKED;
-    if (!atomic_compare_exchange_strong(&ios_cpu_sample_state, &asked, IOS_CPU_RECORDING)) {
-        atomic_fetch_add_explicit(&ios_cpu_sample_bad_state, 1, memory_order_relaxed);
-        return;
-    }
-    const ucontext_t *uc = (const ucontext_t *)context;
-    if (!uc || !uc->uc_mcontext) {
-        atomic_store(&ios_cpu_sample_state, IOS_CPU_IDLE);
-        return;
-    }
-    atomic_store(&ios_cpu_sample_pc, (uintptr_t)uc->uc_mcontext->__ss.__pc);
-    atomic_store(&ios_cpu_sample_state, IOS_CPU_RECORDED);
-}
-
-typedef struct { uintptr_t key; unsigned count; char name[112]; } ios_cpu_hotspot;
-
-static void *ios_cpu_sample_worker(void *unused)
-{
-    (void)unused;
-    struct sigaction old, action;
-    memset(&old, 0, sizeof old);
-    memset(&action, 0, sizeof action);
-    int available = !sigaction(SIGUSR1, NULL, &old) &&
-        !(old.sa_flags & SA_SIGINFO) && old.sa_handler == SIG_DFL;
-    action.sa_sigaction = ios_cpu_sample_handler;
-    action.sa_flags = SA_SIGINFO | SA_RESTART;
-    sigemptyset(&action.sa_mask);
-    if (!available || sigaction(SIGUSR1, &action, NULL)) {
-        void_log("[cpu-sample] disabled: SIGUSR1 is already in use or unavailable");
-        atomic_store(&ios_cpu_sample_ready, -1);
-        return NULL;
-    }
-    atomic_store(&ios_cpu_sample_ready, 1);
-    ios_cpu_hotspot hot[16] = {{0}};
-    unsigned total = 0, missed = 0;
-    uint64_t report_at = now_ns();
-    const struct timespec interval = { .tv_sec = 0, .tv_nsec = 10000000L };
-    const struct timespec poll_delay = { .tv_sec = 0, .tv_nsec = 100000L };
-    for (;;) {
-        if (atomic_load_explicit(&ios_holder_is_main, memory_order_relaxed) &&
-            atomic_load_explicit(&ios_holder_pthread, memory_order_relaxed) &&
-            atomic_load_explicit(&ticket_next, memory_order_relaxed) !=
-                atomic_load_explicit(&ticket_serving, memory_order_relaxed)) {
-            int idle = IOS_CPU_IDLE;
-            pthread_t target = (pthread_t)atomic_load_explicit(&ios_holder_pthread, memory_order_relaxed);
-            if (atomic_compare_exchange_strong(&ios_cpu_sample_state, &idle, IOS_CPU_ASKED)) {
-                int send_error = pthread_kill(target, SIGUSR1);
-                if (!send_error) {
-                    uint64_t deadline = now_ns() + 3000000ull;
-                    int state;
-                    do {
-                        state = atomic_load_explicit(&ios_cpu_sample_state, memory_order_acquire);
-                        if (state == IOS_CPU_RECORDED) break;
-                        if (now_ns() >= deadline) break;
-                        nanosleep(&poll_delay, NULL);
-                    } while (1);
-                    if (state == IOS_CPU_RECORDED) {
-                        uintptr_t pc = atomic_load(&ios_cpu_sample_pc), key = pc;
-                        Dl_info info;
-                        char label[112];
-                        if (pc && dladdr((void *)pc, &info) && info.dli_sname && info.dli_saddr) {
-                            key = (uintptr_t)info.dli_saddr;
-                            snprintf(label, sizeof label, "%s", info.dli_sname);
-                        } else if (pc && dladdr((void *)pc, &info) && info.dli_fname) {
-                            const char *base = strrchr(info.dli_fname, '/');
-                            snprintf(label, sizeof label, "%s+0x%lx",
-                                base ? base + 1 : info.dli_fname,
-                                (unsigned long)(pc - (uintptr_t)info.dli_fbase));
-                        } else {
-                            snprintf(label, sizeof label, "pc:%#lx", (unsigned long)pc);
-                        }
-                        unsigned slot = 16;
-                        for (unsigned i = 0; i < 16; ++i) if (hot[i].key == key) { slot = i; break; }
-                        if (slot == 16) for (unsigned i = 0; i < 16; ++i) if (!hot[i].key) { slot = i; break; }
-                        if (slot == 16) {
-                            slot = 0;
-                            for (unsigned i = 1; i < 16; ++i) if (hot[i].count < hot[slot].count) slot = i;
-                            if (hot[slot].count > 1) {
-                                hot[slot].key = 0; hot[slot].count = 0; hot[slot].name[0] = 0;
-                            } else slot = 16;
-                        }
-                        if (slot < 16) {
-                            hot[slot].key = key;
-                            ++hot[slot].count;
-                            snprintf(hot[slot].name, sizeof hot[slot].name, "%s", label);
-                        }
-                        ++total;
-                    } else {
-                        ++missed;
-                        atomic_fetch_add_explicit(&ios_cpu_sample_timeouts, 1, memory_order_relaxed);
-                    }
-                } else {
-                    ++missed;
-                    atomic_fetch_add_explicit(&ios_cpu_sample_send_errors, 1, memory_order_relaxed);
-                }
-                atomic_store_explicit(&ios_cpu_sample_state, IOS_CPU_IDLE, memory_order_release);
-            }
-        }
-        uint64_t now = now_ns();
-        if (now - report_at >= 5000000000ull) {
-            unsigned emitted = 0;
-            for (unsigned rank = 0; rank < 5; ++rank) {
-                unsigned best = 16;
-                for (unsigned i = 0; i < 16; ++i)
-                    if (hot[i].count && (best == 16 || hot[i].count > hot[best].count)) best = i;
-                if (best == 16) break;
-                void_log("[cpu-sample] top%u %s: %u/%u", rank + 1, hot[best].name, hot[best].count, total);
-                hot[best].count = 0;
-                ++emitted;
-            }
-            unsigned handler_calls = atomic_exchange(&ios_cpu_sample_handler_calls, 0);
-            unsigned bad_state = atomic_exchange(&ios_cpu_sample_bad_state, 0);
-            unsigned send_errors = atomic_exchange(&ios_cpu_sample_send_errors, 0);
-            unsigned timeouts = atomic_exchange(&ios_cpu_sample_timeouts, 0);
-            unsigned unblock_errors = atomic_exchange(&ios_cpu_sample_unblock_errors, 0);
-            void_log("[cpu-sample] 5s main-thread samples=%u missed=%u hotspots=%u handler=%u bad_state=%u send_errors=%u timeouts=%u unblock_errors=%u",
-                total, missed, emitted, handler_calls, bad_state, send_errors, timeouts, unblock_errors);
-            memset(hot, 0, sizeof hot);
-            total = missed = 0;
-            report_at = now;
-        }
-        nanosleep(&interval, NULL);
-    }
-    return NULL;
-}
-
-static void ios_cpu_sample_start(void)
-{
-    pthread_t worker;
-    int result = pthread_create(&worker, NULL, ios_cpu_sample_worker, NULL);
-    if (result) {
-        void_log("[cpu-sample] worker creation failed: %d", result);
-        atomic_store(&ios_cpu_sample_ready, -1);
-        return;
-    }
-    pthread_detach(worker);
 }
 
 static void hold_sample_text(char *out, size_t size)
