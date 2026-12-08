@@ -139,19 +139,19 @@ READCACHE_HARNESS = r"""
 
 static unsigned injected_pwritev_calls;
 static unsigned injected_ftruncate_calls;
+int __real_ftruncate(int fd, off_t length);
+ssize_t __real_pwritev(int fd, const struct iovec *iov, int iovcnt, off_t offset);
 int __wrap_ftruncate(int fd, off_t length)
 {
-    (void)fd; (void)length;
     ++injected_ftruncate_calls;
-    errno = ENOSPC;
-    return -1;
+    if (injected_ftruncate_calls == 1) { errno = ENOSPC; return -1; }
+    return __real_ftruncate(fd, length);
 }
 ssize_t __wrap_pwritev(int fd, const struct iovec *iov, int iovcnt, off_t offset)
 {
-    (void)fd; (void)iov; (void)iovcnt; (void)offset;
     ++injected_pwritev_calls;
-    errno = ENOSPC;
-    return -1;
+    if (injected_pwritev_calls == 1) { errno = ENOSPC; return -1; }
+    return __real_pwritev(fd, iov, iovcnt, offset);
 }
 
 #include "@READCACHE_C@"
@@ -192,23 +192,26 @@ int main(void)
     /* Inject ENOSPC into the real production write_run()->pwritev() call. */
 #ifdef EXPECT_STICKY_WRITEBACK_ERROR
     assert(void_readcache_flush_all() == 0);
-    assert(void_readcache_flush_all() == 0); /* sticky across subsequent flushes */
+    assert(dirty_bytes == sizeof replacement);
+    assert(file_entry(key) != NULL);
+    assert(void_readcache_pread(fd, key, observed, sizeof observed, 123) == (ssize_t)sizeof observed);
+    assert(memcmp(observed, replacement, sizeof observed) == 0);
+    /* Second attempt succeeds physically, but the session remains fail-closed. */
+    assert(void_readcache_flush_all() == 0);
+    assert(injected_pwritev_calls == 2);
+    assert(dirty_bytes == 0 && file_entry(key) == NULL);
+    assert(pread(fd, observed, sizeof observed, 123) == (ssize_t)sizeof observed);
+    assert(memcmp(observed, replacement, sizeof observed) == 0);
+    printf("PASS: patched ReadCache retained 32 dirty bytes after ENOSPC, served them from cache, retried successfully, and kept the session error sticky.\n");
 #else
     void_readcache_flush_all();
-#endif
-
     assert(injected_pwritev_calls == 1);
-    /* Current production code drops dirty blocks and deletes the dirty-file entry. */
     assert(dirty_bytes == 0);
     assert(file_entry(key) == NULL);
     assert(pread(fd, observed, sizeof observed, 123) == (ssize_t)sizeof observed);
     assert(memcmp(observed, original + 123, sizeof observed) == 0);
     assert(memcmp(observed, replacement, sizeof observed) != 0);
-
-#ifdef EXPECT_STICKY_WRITEBACK_ERROR
-    printf("PASS: patched production ReadCache surfaced sticky ENOSPC after discarding dirty data; clean promotion remains blocked.\n");
-#else
-    printf("REPRODUCED: production ReadCache discarded %zu dirty bytes after injected ENOSPC; disk retained old bytes; flush API returned no status.\n",
+    printf("REPRODUCED: baseline ReadCache discarded %zu dirty bytes after ENOSPC; disk retained old bytes; flush API returned no status.\n",
            sizeof replacement);
 #endif
     close(fd);
@@ -229,15 +232,22 @@ int main(void)
     assert(file_entry(size_key) != NULL);
 #ifdef EXPECT_STICKY_WRITEBACK_ERROR
     assert(void_readcache_flush_all() == 0);
+    assert(file_entry(size_key) != NULL);
 #else
     void_readcache_flush_all();
 #endif
     assert(injected_ftruncate_calls == 1);
     struct stat st;
-    assert(!fstat(size_fd, &st) && st.st_size == 64);
+    assert(!fstat(size_fd, &st));
 #ifdef EXPECT_STICKY_WRITEBACK_ERROR
-    assert(writeback_failed == 1);
-    printf("PASS: patched production ReadCache surfaced sticky ENOSPC from ftruncate size commit.\\n");
+    assert(st.st_size == 64 && file_entry(size_key) != NULL);
+    assert(void_readcache_flush_all() == 0); /* retry ftruncate; still sticky */
+    assert(injected_ftruncate_calls == 2);
+    assert(!fstat(size_fd, &st) && st.st_size == 128);
+    assert(file_entry(size_key) == NULL && writeback_failed == 1);
+    printf("PASS: patched ReadCache retained size-commit state after ENOSPC, retried ftruncate, and kept the session error sticky.\\n");
+#else
+    assert(st.st_size == 64 && file_entry(size_key) == NULL);
 #endif
     close(size_fd);
     unlink(size_path);
