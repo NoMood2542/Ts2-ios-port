@@ -334,6 +334,7 @@ def patched_source_audit(workspace: Path) -> None:
     assert "return ok && cache_ok;" in flush_writes
 
     lazy_open = c_function(files, "static int file_open_now(file_t *f, uint32_t h)")
+    assert lazy_open.count("int neighborhood_open = f->host_path &&") == 2
     assert lazy_open.count("if (neighborhood_open) ++neighborhood_inflight;") == 2
     assert lazy_open.count("if (neighborhood_open) --neighborhood_inflight;") == 2
     for begin in [i for i in range(len(lazy_open)) if lazy_open.startswith("if (neighborhood_open) ++neighborhood_inflight;", i)]:
@@ -347,6 +348,10 @@ def patched_source_audit(workspace: Path) -> None:
     assert "if (error) { void_set_last_error(void_errno_to_win32(error)); return 0; }" in flush_file_buffers
     assert "if (saving) ++neighborhood_inflight;" in set_end
     assert "if (saving) --neighborhood_inflight;" in set_end
+    write_file = c_function(files, "WINAPI_EXPORT(K32, WriteFile, 5)")
+    assert write_file.count("neighborhood_mutation(f->host_path, f)") == 2
+    assert "if (size && !neighborhood_mutation(f->host_path, f)) return 0;" in write_file
+    assert set_end.count("neighborhood_mutation(f->host_path, f)") == 2
 
     pause = c_function(files, "void void_files_flush_for_pause(void)")
     assert "int flush_ok = files_flush_writes();" in pause
