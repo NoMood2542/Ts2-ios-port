@@ -134,9 +134,18 @@ READCACHE_HARNESS = r"""
 #include <stdio.h>
 #include <string.h>
 #include <sys/uio.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 static unsigned injected_pwritev_calls;
+static unsigned injected_ftruncate_calls;
+int __wrap_ftruncate(int fd, off_t length)
+{
+    (void)fd; (void)length;
+    ++injected_ftruncate_calls;
+    errno = ENOSPC;
+    return -1;
+}
 ssize_t __wrap_pwritev(int fd, const struct iovec *iov, int iovcnt, off_t offset)
 {
     (void)fd; (void)iov; (void)iovcnt; (void)offset;
@@ -204,6 +213,34 @@ int main(void)
 #endif
     close(fd);
     unlink(path);
+
+#ifdef EXPECT_STICKY_WRITEBACK_ERROR
+    writeback_failed = 0; /* isolate the second injected failure type */
+#endif
+    char size_path[] = "/tmp/s2-readcache-ftruncate-XXXXXX";
+    int size_fd = mkstemp(size_path);
+    assert(size_fd >= 0);
+    unsigned char initial[64];
+    memset(initial, 'C', sizeof initial);
+    assert(write(size_fd, initial, sizeof initial) == (ssize_t)sizeof initial);
+    const uint64_t size_key = 0x5A2A5678u;
+    injected_ftruncate_calls = 0;
+    assert(void_readcache_set_end(size_fd, size_key, size_path, 128) == 0);
+    assert(file_entry(size_key) != NULL);
+#ifdef EXPECT_STICKY_WRITEBACK_ERROR
+    assert(void_readcache_flush_all() == 0);
+#else
+    void_readcache_flush_all();
+#endif
+    assert(injected_ftruncate_calls == 1);
+    struct stat st;
+    assert(!fstat(size_fd, &st) && st.st_size == 64);
+#ifdef EXPECT_STICKY_WRITEBACK_ERROR
+    assert(writeback_failed == 1);
+    printf("PASS: patched production ReadCache surfaced sticky ENOSPC from ftruncate size commit.\\n");
+#endif
+    close(size_fd);
+    unlink(size_path);
     return 0;
 }
 """
@@ -243,6 +280,7 @@ def run_readcache_fault_injection(upstream: Path, readcache_source: Path | None 
             str(source),
             "-Wl,--gc-sections",
             "-Wl,--wrap=pwritev",
+            "-Wl,--wrap=ftruncate",
             "-o",
             str(binary),
         ]
