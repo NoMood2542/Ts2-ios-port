@@ -1,0 +1,44 @@
+name: Neighborhood Save Tracker Regression
+
+on:
+  push:
+    branches:
+      - audit/neighborhood-save-regressions
+    paths:
+      - tools/test_ios_neighborhood_save_audit.py
+      - .github/workflows/ios-neighborhood-save-regression.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  save-tracker-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout iOS port
+        uses: actions/checkout@v4
+
+      - name: Install Clang
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang
+
+      - name: Fetch exact upstream source
+        env:
+          UPSTREAM_SHA: 7721ffd150492ee2b8126e9c7ff0e85763afaf42
+        run: |
+          set -euo pipefail
+          git init /tmp/pc_decomp_ts2
+          git -C /tmp/pc_decomp_ts2 remote add origin https://github.com/phys-winner/pc_decomp_ts2.git
+          git -C /tmp/pc_decomp_ts2 fetch --depth 1 origin "$UPSTREAM_SHA"
+          git -C /tmp/pc_decomp_ts2 checkout --detach FETCH_HEAD
+          test "$(git -C /tmp/pc_decomp_ts2 rev-parse HEAD)" = "$UPSTREAM_SHA"
+          git -C /tmp/pc_decomp_ts2 submodule update --init --recursive
+
+      - name: Audit source ordering and error propagation
+        run: |
+          python3 tools/test_ios_neighborhood_save_audit.py \
+            --upstream-root /tmp/pc_decomp_ts2 \
+            --expected-sha 7721ffd150492ee2b8126e9c7ff0e85763afaf42
