@@ -1,0 +1,247 @@
+#!/usr/bin/env python3
+"""Read-only source audit and fault-injection test for the pinned Sims 2 Save path.
+
+The C harness includes the real upstream android/host/readcache.c. It injects
+ENOSPC at pwritev and observes whether the production cache loses dirty data
+without surfacing an error to the caller. No game assets or save files are used.
+"""
+from __future__ import annotations
+
+import argparse
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+
+def c_function(source: str, signature: str) -> str:
+    start = source.index(signature)
+    brace = source.index("{", start + len(signature))
+    depth = 0
+    state = "code"
+    i = brace
+    while i < len(source):
+        ch = source[i]
+        nxt = source[i + 1] if i + 1 < len(source) else ""
+        if state == "code":
+            if ch == "/" and nxt == "*":
+                state = "block_comment"
+                i += 2
+                continue
+            if ch == "/" and nxt == "/":
+                state = "line_comment"
+                i += 2
+                continue
+            if ch == '"':
+                state = "string"
+            elif ch == "'":
+                state = "char"
+            elif ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    return source[brace : i + 1]
+        elif state == "block_comment":
+            if ch == "*" and nxt == "/":
+                state = "code"
+                i += 2
+                continue
+        elif state == "line_comment":
+            if ch == "\n":
+                state = "code"
+        elif state in ("string", "char"):
+            if ch == "\\":
+                i += 2
+                continue
+            if (state == "string" and ch == '"') or (state == "char" and ch == "'"):
+                state = "code"
+        i += 1
+    raise AssertionError(f"unterminated C function: {signature}")
+
+
+def source_audit(upstream: Path) -> None:
+    files = (upstream / "android/host/files.c").read_text(encoding="utf-8")
+    cache = (upstream / "android/host/readcache.c").read_text(encoding="utf-8")
+    threads = (upstream / "android/host/threads.c").read_text(encoding="utf-8")
+
+    writeback = c_function(cache, "static void writeback(uint64_t key)")
+    cache_flush_all = c_function(cache, "void void_readcache_flush_all(void)")
+    flush_writes = c_function(files, "static int files_flush_writes(void)")
+    save_result = c_function(files, "void void_files_neighborhood_save_result(int success)")
+    assert "if (write_run(e->fd, iov, count, at))" in writeback
+    assert "if (failed) bump(key);" in writeback
+    assert "dirty_bytes -= s->hi - s->lo;" in writeback
+    assert "memset(e, 0, sizeof *e);" in writeback
+    assert "return" not in writeback, "upstream writeback signature/behavior changed"
+    assert "writeback_all();" in cache_flush_all
+    assert "void_readcache_flush_all(void)" in cache
+    assert "void_readcache_flush_all();" in flush_writes
+    assert "return ok;" in flush_writes
+    assert "cache_ok" not in flush_writes
+    assert "int durable = files_flush_writes()" in save_result
+    assert "readcache" not in save_result.lower()
+    print("CONFIRMED: ReadCache writeback failure is not returned through files_flush_writes() to the Save gate.")
+
+    file_destroy = c_function(files, "static void file_destroy(void_object *o)")
+    close_handle = c_function(threads, "int void_handle_close(uint32_t h)")
+    assert file_destroy.index("if (*link == f)") < file_destroy.index("file_flush(f);")
+    assert "file_flush(f);" in file_destroy
+    assert "if (file_flush(f))" not in file_destroy
+    assert "void_object_release(o);" in close_handle
+    assert "return 1;" in close_handle
+    print("CONFIRMED: file_destroy removes the handle from live_files, ignores file_flush() failure, then destroys the object.")
+
+    write_file = c_function(files, "WINAPI_EXPORT(K32, WriteFile, 5)")
+    lazy_open = c_function(files, "static int file_open_now(file_t *f, uint32_t h)")
+    save_sequence = c_function(files, "void void_files_neighborhood_save_result(int success)")
+    set_end = c_function(files, "WINAPI_EXPORT(K32, SetEndOfFile, 1)")
+    blocking_begin = c_function(threads, "void void_blocking_begin(void)")
+    blocking_end = c_function(threads, "void void_blocking_end(void)")
+    assert write_file.index("neighborhood_mutation(f->host_path, f)") < write_file.index("file_open_now(f, h)")
+    assert "void_blocking_begin();" in lazy_open and "void_blocking_end();" in lazy_open
+    assert "neighborhood_inflight" not in lazy_open
+    assert set_end.index("neighborhood_mutation(f->host_path, f)") < set_end.index("file_open_now(f, ARG(0))")
+    assert "machine_release();" in blocking_begin and "machine_acquire();" in blocking_end
+    assert "neighborhood_save_sequence = neighborhood_sequence;" in save_sequence
+    assert "f->neighborhood_pending > neighborhood_save_sequence" not in save_sequence
+    print("CONFIRMED: Lazy-open path has an unguarded machine-release window after mutation stamping.")
+    print("UNVERIFIED: Whether the game's real Save/write workload reaches this interleaving across two guest threads.")
+
+
+READCACHE_HARNESS = r"""
+#define _GNU_SOURCE
+#define RC_SLOTS 8u
+#include <assert.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <stdarg.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/uio.h>
+#include <unistd.h>
+
+static unsigned injected_pwritev_calls;
+ssize_t __wrap_pwritev(int fd, const struct iovec *iov, int iovcnt, off_t offset)
+{
+    (void)fd; (void)iov; (void)iovcnt; (void)offset;
+    ++injected_pwritev_calls;
+    errno = ENOSPC;
+    return -1;
+}
+
+#include "@READCACHE_C@"
+
+const char *void_data_dir(void) { return "/tmp"; }
+uint64_t void_stat_now(void) { static uint64_t tick; return ++tick; }
+void void_stat_add(int kind, uint64_t ns, uint64_t bytes)
+{
+    (void)kind; (void)ns; (void)bytes;
+}
+void dircache_changed(const char *path) { (void)path; }
+void void_blocking_begin(void) {}
+void void_blocking_end(void) {}
+void void_log(const char *format, ...)
+{
+    (void)format;
+}
+
+int main(void)
+{
+    char path[] = "/tmp/s2-readcache-enospc-XXXXXX";
+    int fd = mkstemp(path);
+    assert(fd >= 0);
+    const uint64_t key = 0x5A2A1234u;
+    unsigned char original[RC_BLOCK * 2];
+    unsigned char replacement[32];
+    unsigned char observed[32];
+    memset(original, 'A', sizeof original);
+    memset(replacement, 'B', sizeof replacement);
+    assert(write(fd, original, sizeof original) == (ssize_t)sizeof original);
+
+    rc_state = 1;
+    flusher_started = 1; /* Keep this isolated test deterministic. */
+    assert(void_readcache_pwrite(fd, key, path, replacement, sizeof replacement, 123) == (ssize_t)sizeof replacement);
+    assert(dirty_bytes == sizeof replacement);
+    assert(file_entry(key) != NULL);
+
+    /* Inject ENOSPC into the real production write_run()->pwritev() call. */
+    void_readcache_flush_all();
+
+    assert(injected_pwritev_calls == 1);
+    /* Current production code drops dirty blocks and deletes the dirty-file entry. */
+    assert(dirty_bytes == 0);
+    assert(file_entry(key) == NULL);
+    assert(pread(fd, observed, sizeof observed, 123) == (ssize_t)sizeof observed);
+    assert(memcmp(observed, original + 123, sizeof observed) == 0);
+    assert(memcmp(observed, replacement, sizeof observed) != 0);
+
+    printf("REPRODUCED: production ReadCache discarded %zu dirty bytes after injected ENOSPC; disk retained old bytes; flush API returned no status.\n",
+           sizeof replacement);
+    close(fd);
+    unlink(path);
+    return 0;
+}
+"""
+
+
+def run_readcache_fault_injection(upstream: Path) -> None:
+    compiler = shutil.which("clang") or shutil.which("cc")
+    if not compiler:
+        raise SystemExit("clang or cc is required")
+    readcache = (upstream / "android/host/readcache.c").resolve()
+    harness = READCACHE_HARNESS.replace("@READCACHE_C@", readcache.as_posix())
+    include_dirs = [
+        "android/host",
+        "android/runtime",
+        "android/render",
+        "android/texconv",
+        "reference/mojoshader",
+        "reference/dlmalloc",
+    ]
+    with tempfile.TemporaryDirectory(prefix="s2-save-fault-") as temp:
+        temp_path = Path(temp)
+        source = temp_path / "readcache_enospc.c"
+        binary = temp_path / "readcache_enospc"
+        source.write_text(harness, encoding="utf-8")
+        command = [
+            compiler,
+            "-DVOID_DESKTOP_TEST",
+            "-std=gnu11",
+            "-O1",
+            "-Wall",
+            "-Wextra",
+            "-ffunction-sections",
+            "-fdata-sections",
+            "-pthread",
+            *[f"-I{upstream / item}" for item in include_dirs],
+            str(source),
+            "-Wl,--gc-sections",
+            "-Wl,--wrap=pwritev",
+            "-o",
+            str(binary),
+        ]
+        subprocess.run(command, check=True)
+        subprocess.run([str(binary)], check=True)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--upstream-root", required=True, type=Path)
+    parser.add_argument("--expected-sha", default="7721ffd150492ee2b8126e9c7ff0e85763afaf42")
+    parser.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parents[1])
+    args = parser.parse_args()
+    root = args.upstream_root.resolve()
+    import subprocess as sp
+
+    actual_sha = sp.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
+    if actual_sha != args.expected_sha:
+        raise SystemExit(f"wrong upstream revision: expected {args.expected_sha}, got {actual_sha}")
+    source_audit(root)
+    run_readcache_fault_injection(root)
+    print(f"PASS: pinned source audit and fault injection at upstream {actual_sha}")
+
+
+if __name__ == "__main__":
+    main()
