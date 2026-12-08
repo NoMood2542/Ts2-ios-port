@@ -178,7 +178,7 @@ def patch_files(root: Path) -> bool:
         "file_open_now neighborhood path classification",
     )
     lazy_body = c_function(source, "static int file_open_now(file_t *f, uint32_t h)")
-    if "A lazy Neighborhood handle" not in lazy_body:
+    if "Re-evaluate the handle path" not in lazy_body:
         raise ValueError("file_open_now guard marker missing")
     if lazy_body.count("        void_blocking_begin();") != 2 or lazy_body.count("        void_blocking_end();") != 2:
         raise ValueError("file_open_now: expected exactly two blocking I/O regions")
