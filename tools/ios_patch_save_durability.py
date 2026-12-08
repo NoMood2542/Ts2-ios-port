@@ -280,7 +280,8 @@ def patch_copyfile_cache_flush(root: Path) -> bool:
     new = (
         "    /* Read-cache writeback touches host files and its own rc_lock only;\n"
         "     * protect the stamped destination while this host I/O releases the machine. */\n"
-        "    int cache_saving = neighborhood_path(b) ||\n"
+        "    int cache_saving = neighborhood_path(a) || neighborhood_path(b) ||\n"
+        "        (path_below(a, data_root) && neighborhood_scratch(a)) ||\n"
         "        (path_below(b, data_root) && neighborhood_scratch(b));\n"
         "    if (cache_saving) ++neighborhood_inflight;\n"
         "    void_blocking_begin();\n"
