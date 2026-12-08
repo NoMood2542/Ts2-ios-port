@@ -259,6 +259,56 @@ def patch_files(root: Path) -> bool:
         "pause flush failure invalidates saved state",
     )
 
+
+    source = replace_in_function(
+        source,
+        "int void_neighborhood_background(void)",
+        "    int pending = 0, historical = 0, mapped = neighborhood_mapping_count();\n"
+        "    const char *pending_path = \"\";\n"
+        "    for (file_t *f = live_files; f; f = f->file_next) {\n"
+        "        if (!neighborhood_path(f->host_path) || neighborhood_scratch(f->host_path)) continue;\n"
+        "        if (f->neighborhood_pending > neighborhood_save_sequence || f->wlen || f->werr) {\n"
+        "            ++pending;\n"
+        "            pending_path = f->host_path;\n"
+        "        } else if (f->neighborhood_pending) ++historical;\n"
+        "    }",
+        "    int pending = 0, historical = 0, mapped = neighborhood_mapping_count();\n"
+        "    int nhood_live_total = 0, pend_seq = 0, pend_wlen = 0, pend_werr = 0, first_werr = 0;\n"
+        "    uint64_t pend_wlen_bytes = 0;\n"
+        "    const char *pending_path = \"\";\n"
+        "    for (file_t *f = live_files; f; f = f->file_next) {\n"
+        "        if (!neighborhood_path(f->host_path) || neighborhood_scratch(f->host_path)) continue;\n"
+        "        ++nhood_live_total;\n"
+        "        int seq_pending = f->neighborhood_pending > neighborhood_save_sequence;\n"
+        "        int len_pending = f->wlen != 0;\n"
+        "        int err_pending = f->werr != 0;\n"
+        "        if (seq_pending) ++pend_seq;\n"
+        "        if (len_pending) { ++pend_wlen; pend_wlen_bytes += f->wlen; }\n"
+        "        if (err_pending) { ++pend_werr; if (!first_werr) first_werr = f->werr; }\n"
+        "        if (seq_pending || len_pending || err_pending) {\n"
+        "            ++pending;\n"
+        "            pending_path = f->host_path;\n"
+        "        } else if (f->neighborhood_pending) ++historical;\n"
+        "    }",
+        "background pending predicate diagnostic counters",
+    )
+    source = replace_in_function(
+        source,
+        "int void_neighborhood_background(void)",
+        '    void_log("[files] neighborhood background: clean=%d saved=%d last_save_ms=%llu last_mutation_ms=%llu mutation=%s pending=%d pending_path=%s mappings=%d inflight=%d historical=%d save_sequence=%llu sequence=%llu",\n'
+        "        complete, neighborhood_saved, (unsigned long long)neighborhood_last_save,\n"
+        "        (unsigned long long)neighborhood_last_mutation, neighborhood_mutation_path,\n"
+        "        pending, pending_path, mapped, neighborhood_inflight, historical,\n"
+        "        (unsigned long long)neighborhood_save_sequence, (unsigned long long)neighborhood_sequence);",
+        '    void_log("[files] neighborhood background: clean=%d saved=%d last_save_ms=%llu last_mutation_ms=%llu mutation=%s nhood_live_total=%d pending=%d pend_seq=%d pend_wlen=%d pend_wlen_bytes=%llu pend_werr=%d first_werr=%d pending_path=%s mappings=%d inflight=%d historical=%d save_sequence=%llu sequence=%llu",\n'
+        "        complete, neighborhood_saved, (unsigned long long)neighborhood_last_save,\n"
+        "        (unsigned long long)neighborhood_last_mutation, neighborhood_mutation_path,\n"
+        "        nhood_live_total, pending, pend_seq, pend_wlen, (unsigned long long)pend_wlen_bytes,\n"
+        "        pend_werr, first_werr, pending_path, mapped, neighborhood_inflight, historical,\n"
+        "        (unsigned long long)neighborhood_save_sequence, (unsigned long long)neighborhood_sequence);",
+        "background pending diagnostic log fields",
+    )
+
     source = replace_in_function(
         source,
         "static void file_destroy(void_object *o)",
