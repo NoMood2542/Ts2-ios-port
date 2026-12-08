@@ -2,8 +2,8 @@
 """Read-only source audit and fault-injection test for the pinned Sims 2 Save path.
 
 The C harness includes the real upstream android/host/readcache.c. It injects
-ENOSPC at pwritev and observes whether the production cache loses dirty data
-without surfacing an error to the caller. No game assets or save files are used.
+ENOSPC at pwritev and ftruncate, verifies baseline data loss, then verifies the
+iOS overlay retains dirty cache data for retry while sticky failure blocks Clean. No game assets or save files are used.
 """
 from __future__ import annotations
 
@@ -329,6 +329,11 @@ def patched_source_audit(workspace: Path) -> None:
     assert "int void_readcache_flush_all(void);" in header
     assert "static int writeback_failed;" in cache
     assert "writeback_failed = 1;" in cache
+    writeback = c_function(cache, "static void writeback(uint64_t key)")
+    assert "if (failed)" in writeback and "writeback_failed = 1;" in writeback and "return;" in writeback
+    assert "if (failed) bump(key);" not in writeback
+    take_slot = c_function(cache, "static int take_slot(void)")
+    assert "if (slots[s].key && slots[s].lo < slots[s].hi) return -1;" in take_slot
     flush_all = c_function(cache, "int void_readcache_flush_all(void)")
     assert "return !writeback_failed;" in flush_all
     assert "int ok = !writeback_failed;" in flush_all and "return ok;" in flush_all
