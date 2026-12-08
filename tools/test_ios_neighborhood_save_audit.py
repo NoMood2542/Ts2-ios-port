@@ -127,6 +127,7 @@ READCACHE_HARNESS = r"""
 #include <assert.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <stdlib.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -179,7 +180,12 @@ int main(void)
     assert(file_entry(key) != NULL);
 
     /* Inject ENOSPC into the real production write_run()->pwritev() call. */
+#ifdef EXPECT_STICKY_WRITEBACK_ERROR
+    assert(void_readcache_flush_all() == 0);
+    assert(void_readcache_flush_all() == 0); /* sticky across subsequent flushes */
+#else
     void_readcache_flush_all();
+#endif
 
     assert(injected_pwritev_calls == 1);
     /* Current production code drops dirty blocks and deletes the dirty-file entry. */
@@ -189,8 +195,12 @@ int main(void)
     assert(memcmp(observed, original + 123, sizeof observed) == 0);
     assert(memcmp(observed, replacement, sizeof observed) != 0);
 
+#ifdef EXPECT_STICKY_WRITEBACK_ERROR
+    printf("PASS: patched production ReadCache surfaced sticky ENOSPC after discarding dirty data; clean promotion remains blocked.\n");
+#else
     printf("REPRODUCED: production ReadCache discarded %zu dirty bytes after injected ENOSPC; disk retained old bytes; flush API returned no status.\n",
            sizeof replacement);
+#endif
     close(fd);
     unlink(path);
     return 0;
@@ -198,11 +208,11 @@ int main(void)
 """
 
 
-def run_readcache_fault_injection(upstream: Path) -> None:
+def run_readcache_fault_injection(upstream: Path, readcache_source: Path | None = None, expect_sticky_error: bool = False) -> None:
     compiler = shutil.which("clang") or shutil.which("cc")
     if not compiler:
         raise SystemExit("clang or cc is required")
-    readcache = (upstream / "android/host/readcache.c").resolve()
+    readcache = (readcache_source or (upstream / "android/host/readcache.c")).resolve()
     harness = READCACHE_HARNESS.replace("@READCACHE_C@", readcache.as_posix())
     include_dirs = [
         "android/host",
@@ -220,6 +230,7 @@ def run_readcache_fault_injection(upstream: Path) -> None:
         command = [
             compiler,
             "-DVOID_DESKTOP_TEST",
+            *(["-DEXPECT_STICKY_WRITEBACK_ERROR"] if expect_sticky_error else []),
             "-std=gnu11",
             "-O1",
             "-Wall",
@@ -238,6 +249,110 @@ def run_readcache_fault_injection(upstream: Path) -> None:
         subprocess.run([str(binary)], check=True)
 
 
+
+
+def prepare_patched_checkout(upstream: Path, temp_root: Path) -> Path:
+    """Create a disposable overlay workspace; the pinned upstream checkout stays untouched."""
+    import ios_copyfile_blocking
+    import ios_patch_save_durability
+
+    workspace = temp_root / "patched-upstream"
+    (workspace / "android").mkdir(parents=True)
+    shutil.copytree(upstream / "android/host", workspace / "android/host")
+    for relative in ("android/runtime", "android/render", "android/texconv", "reference"):
+        target = workspace / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.symlink_to((upstream / relative).resolve(), target_is_directory=True)
+
+    files_path = workspace / "android/host/files.c"
+    files_source = files_path.read_text(encoding="utf-8")
+    files_source, copyfile_changed = ios_copyfile_blocking.patch_copyfile_source(files_source)
+    assert copyfile_changed, "iOS CopyFile patch did not apply to disposable upstream"
+    files_path.write_text(files_source, encoding="utf-8")
+
+    changed = ios_patch_save_durability.patch(workspace)
+    assert changed, "Save durability overlay did not apply"
+    assert not ios_patch_save_durability.patch(workspace), "Save durability overlay is not idempotent"
+    print("PASS: iOS CopyFile overlay + Save durability overlay apply once and are idempotent")
+    return workspace
+
+
+def patched_source_audit(workspace: Path) -> None:
+    files = (workspace / "android/host/files.c").read_text(encoding="utf-8")
+    cache = (workspace / "android/host/readcache.c").read_text(encoding="utf-8")
+    header = (workspace / "android/host/readcache.h").read_text(encoding="utf-8")
+
+    assert "int void_readcache_flush_all(void);" in header
+    assert "static int writeback_failed;" in cache
+    assert "writeback_failed = 1;" in cache
+    flush_all = c_function(cache, "int void_readcache_flush_all(void)")
+    assert "return !writeback_failed;" in flush_all
+    assert "int ok = !writeback_failed;" in flush_all and "return ok;" in flush_all
+
+    flush_writes = c_function(files, "static int files_flush_writes(void)")
+    assert "int cache_ok = void_readcache_flush_all();" in flush_writes
+    assert "return ok && cache_ok;" in flush_writes
+
+    lazy_open = c_function(files, "static int file_open_now(file_t *f, uint32_t h)")
+    assert lazy_open.count("if (neighborhood_open) ++neighborhood_inflight;") == 2
+    assert lazy_open.count("if (neighborhood_open) --neighborhood_inflight;") == 2
+    for begin in [i for i in range(len(lazy_open)) if lazy_open.startswith("if (neighborhood_open) ++neighborhood_inflight;", i)]:
+        end = lazy_open.index("if (neighborhood_open) --neighborhood_inflight;", begin)
+        assert lazy_open.index("void_blocking_begin();", begin) < lazy_open.index("void_blocking_end();", begin) < end
+
+    flush_file_buffers = c_function(files, "WINAPI_EXPORT(K32, FlushFileBuffers, 1)")
+    set_end = c_function(files, "WINAPI_EXPORT(K32, SetEndOfFile, 1)")
+    assert "if (saving) ++neighborhood_inflight;" in flush_file_buffers
+    assert "if (saving) --neighborhood_inflight;" in flush_file_buffers
+    assert "if (error) { void_set_last_error(void_errno_to_win32(error)); return 0; }" in flush_file_buffers
+    assert "if (saving) ++neighborhood_inflight;" in set_end
+    assert "if (saving) --neighborhood_inflight;" in set_end
+
+    pause = c_function(files, "void void_files_flush_for_pause(void)")
+    assert "int flush_ok = files_flush_writes();" in pause
+    assert "if (!flush_ok)" in pause and "neighborhood_saved = 0;" in pause
+    destroy = c_function(files, "static void file_destroy(void_object *o)")
+    assert "int close_flush_error = file_flush(f);" in destroy
+    assert "file-close buffered write failure" in destroy
+    assert "++neighborhood_sequence;" in destroy
+
+    assert "int cache_saving = neighborhood_path(a) || neighborhood_path(b) ||" in files
+    assert "if (cache_saving) ++neighborhood_inflight;" in files
+    assert "if (cache_saving) --neighborhood_inflight;" in files
+    assert "S2_SAVE_DURABILITY_PATCH_V1" in files and "S2_SAVE_DURABILITY_PATCH_V1" in cache
+    print("PASS: patched Save/Pause gates, lazy-open, flush/truncate, close error and CopyFile barriers")
+
+
+def run_files_flush_writes_probe(workspace: Path) -> None:
+    compiler = shutil.which("clang") or shutil.which("cc")
+    if not compiler:
+        raise SystemExit("clang or cc is required")
+    files = (workspace / "android/host/files.c").read_text(encoding="utf-8")
+    body = c_function(files, "static int files_flush_writes(void)")
+    fixture = r'''
+#include <assert.h>
+static int wbuf_result = 1;
+static int cache_result = 1;
+static int files_flush_all(void) { return wbuf_result; }
+static int void_readcache_flush_all(void) { return cache_result; }
+static int files_flush_writes(void)
+BODY
+int main(void) {
+    wbuf_result = 1; cache_result = 0; assert(files_flush_writes() == 0);
+    wbuf_result = 0; cache_result = 1; assert(files_flush_writes() == 0);
+    wbuf_result = 1; cache_result = 1; assert(files_flush_writes() == 1);
+    return 0;
+}
+'''.replace("BODY", body)
+    with tempfile.TemporaryDirectory(prefix="s2-flush-gate-") as temp:
+        source = Path(temp) / "flush_gate.c"
+        binary = Path(temp) / "flush_gate"
+        source.write_text(fixture, encoding="utf-8")
+        subprocess.run([compiler, "-std=c11", "-Wall", "-Wextra", "-Werror", str(source), "-o", str(binary)], check=True)
+        subprocess.run([str(binary)], check=True)
+    print("PASS: production files_flush_writes() fails closed on either WBUF or ReadCache flush failure")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--upstream-root", required=True, type=Path)
@@ -252,7 +367,12 @@ def main() -> None:
         raise SystemExit(f"wrong upstream revision: expected {args.expected_sha}, got {actual_sha}")
     source_audit(root)
     run_readcache_fault_injection(root)
-    print(f"PASS: pinned source audit and fault injection at upstream {actual_sha}")
+    with tempfile.TemporaryDirectory(prefix="s2-save-overlay-") as temp:
+        workspace = prepare_patched_checkout(root, Path(temp))
+        patched_source_audit(workspace)
+        run_readcache_fault_injection(workspace, workspace / "android/host/readcache.c", expect_sticky_error=True)
+        run_files_flush_writes_probe(workspace)
+    print(f"PASS: pinned baseline, patched regression suite and ENOSPC fault injection at upstream {actual_sha}")
 
 
 if __name__ == "__main__":
