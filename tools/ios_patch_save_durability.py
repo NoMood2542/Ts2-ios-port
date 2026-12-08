@@ -299,12 +299,29 @@ def patch_copyfile_cache_flush(root: Path) -> bool:
     return True
 
 
+
+def patch_render_declaration(root: Path) -> bool:
+    path = root / "android/render/s2r_core.c"
+    source = path.read_text(encoding="utf-8")
+    marker = f"/* {MARKER}: match the ReadCache flush status API. */"
+    if marker in source:
+        return False
+    old = "void void_readcache_flush_all(void);"
+    new = marker + "\nint void_readcache_flush_all(void);"
+    count = source.count(old)
+    if count != 1:
+        raise ValueError(f"s2r_core.c: expected one ReadCache flush declaration, found {count}")
+    path.write_text(source.replace(old, new, 1), encoding="utf-8", newline="\n")
+    return True
+
+
 def patch(root: Path) -> bool:
     root = root.resolve()
     readcache_changed = patch_readcache(root)
     files_changed = patch_files(root)
     copyfile_changed = patch_copyfile_cache_flush(root)
-    return readcache_changed or files_changed or copyfile_changed
+    render_decl_changed = patch_render_declaration(root)
+    return readcache_changed or files_changed or copyfile_changed or render_decl_changed
 
 
 def main() -> None:
@@ -312,7 +329,7 @@ def main() -> None:
     parser.add_argument("upstream_root", nargs="?", default="upstream", type=Path)
     args = parser.parse_args()
     changed = patch(args.upstream_root)
-    print(("PATCHED" if changed else "ALREADY PATCHED") + ": sticky ReadCache errors, save-gate propagation, lazy-open and pause barriers")
+    print(("PATCHED" if changed else "ALREADY PATCHED") + ": sticky ReadCache errors, matching renderer declaration, save-gate propagation and I/O barriers")
 
 
 if __name__ == "__main__":
