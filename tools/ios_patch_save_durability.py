@@ -112,15 +112,6 @@ def patch_readcache(root: Path) -> bool:
     )
     source = replace_once(
         source,
-        "    if (failed) bump(key);                       /* the loaded blocks no longer match the file */",
-        "    if (failed) {\n"
-        "        writeback_failed = 1;\n"
-        "        bump(key);                       /* the loaded blocks no longer match the file */\n"
-        "    }",
-        "readcache.c sticky writeback error",
-    )
-    source = replace_once(
-        source,
         "    VSTAT_END(start, VS_WRITE, bytes);\n    for (uint32_t i = 0; i < n; ++i) {",
         "    VSTAT_END(start, VS_WRITE, bytes);\n"
         "    if (failed) {\n"
@@ -139,10 +130,10 @@ def patch_readcache(root: Path) -> bool:
     )
     source = replace_once(
         source,
-        "/* Write the dirty blocks of the file to its file, adjacent blocks in one call,\n"
+        "/* Write the dirty blocks of `key` to its file, adjacent blocks in one call,\n"
         " * and make the file as long as SetEndOfFile left it. rc_lock held; the\n"
-        " * machine need not be (it touches no guest state). A failed write is logged\n"
-        " * and its blocks are dropped, like a failed lazy write on Windows. */",
+        " * machine need not be (it touches no guest state). On failure, dirty blocks\n"
+        " * and the duplicated descriptor are retained for a later retry. */",
         "/* Write dirty blocks to the file, adjacent blocks in one call, and make\n"
         " * the file as long as SetEndOfFile left it. rc_lock held; the machine\n"
         " * need not be (it touches no guest state). On failure, retain dirty blocks\n"
