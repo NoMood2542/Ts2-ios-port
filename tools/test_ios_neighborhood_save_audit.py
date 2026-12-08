@@ -292,28 +292,22 @@ def run_readcache_fault_injection(upstream: Path, readcache_source: Path | None 
 
 def prepare_patched_checkout(upstream: Path, temp_root: Path) -> Path:
     """Create a disposable overlay workspace; the pinned upstream checkout stays untouched."""
-    import ios_copyfile_blocking
     import ios_patch_save_durability
 
     workspace = temp_root / "patched-upstream"
-    (workspace / "android").mkdir(parents=True)
-    shutil.copytree(upstream / "android/host", workspace / "android/host")
-    shutil.copytree(upstream / "android/render", workspace / "android/render")
-    for relative in ("android/runtime", "android/texconv", "reference"):
-        target = workspace / relative
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.symlink_to((upstream / relative).resolve(), target_is_directory=True)
-
-    files_path = workspace / "android/host/files.c"
-    files_source = files_path.read_text(encoding="utf-8")
-    files_source, copyfile_changed = ios_copyfile_blocking.patch_copyfile_source(files_source)
-    assert copyfile_changed, "iOS CopyFile patch did not apply to disposable upstream"
-    files_path.write_text(files_source, encoding="utf-8")
+    shutil.copytree(upstream, workspace, ignore=shutil.ignore_patterns(".git", ".DS_Store"))
+    repo_root = Path(__file__).resolve().parents[1]
+    ios_upstream_patcher = repo_root / "tools/ios_patch_upstream.py"
+    subprocess.run(
+        [sys.executable, str(ios_upstream_patcher), str(workspace)],
+        cwd=temp_root,
+        check=True,
+    )
 
     changed = ios_patch_save_durability.patch(workspace)
     assert changed, "Save durability overlay did not apply"
     assert not ios_patch_save_durability.patch(workspace), "Save durability overlay is not idempotent"
-    print("PASS: iOS CopyFile overlay + Save durability overlay apply once and are idempotent")
+    print("PASS: full iOS upstream overlay + Save durability overlay apply once and are idempotent")
     return workspace
 
 
