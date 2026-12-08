@@ -415,6 +415,40 @@ def verify_build_pipeline(repo_root: Path) -> None:
     print("PASS: GitHub Actions iOS build script invokes the durability overlay and passes shell/Python syntax checks")
 
 
+
+
+def run_patched_host_syntax_probe(workspace: Path) -> None:
+    compiler = shutil.which("clang") or shutil.which("cc")
+    if not compiler:
+        raise SystemExit("clang or cc is required")
+    include_dirs = [
+        "android/host",
+        "android/runtime",
+        "android/launcher/native",
+        "android/render",
+        "android/texconv",
+        "reference/mojoshader",
+        "reference/dlmalloc",
+        "reference/etcpak",
+        "reference/astcenc/Source",
+        "reference/xz-embedded",
+    ]
+    flags = [
+        compiler,
+        "-DVOID_DESKTOP_TEST",
+        "-DVOID_IOS_APP=1",
+        "-std=gnu11",
+        "-O1",
+        "-Wno-unused-parameter",
+        "-Wno-unused-function",
+        *[f"-I{workspace / item}" for item in include_dirs],
+        "-fsyntax-only",
+    ]
+    for relative in ("android/host/files.c", "android/host/readcache.c"):
+        subprocess.run([*flags, str(workspace / relative)], check=True)
+    print("PASS: patched iOS files.c and readcache.c pass native C syntax/type checking")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--upstream-root", required=True, type=Path)
@@ -435,7 +469,8 @@ def main() -> None:
         patched_source_audit(workspace)
         run_readcache_fault_injection(workspace, workspace / "android/host/readcache.c", expect_sticky_error=True)
         run_files_flush_writes_probe(workspace)
-    print(f"PASS: pinned baseline, patched regression suite and ENOSPC fault injection at upstream {actual_sha}")
+        run_patched_host_syntax_probe(workspace)
+    print(f"PASS: pinned baseline, patched regression suite, ENOSPC fault injection and host syntax checks at upstream {actual_sha}")
 
 
 if __name__ == "__main__":
