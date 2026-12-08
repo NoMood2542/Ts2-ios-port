@@ -121,6 +121,49 @@ def patch_readcache(root: Path) -> bool:
     )
     source = replace_once(
         source,
+        "    VSTAT_END(start, VS_WRITE, bytes);\n    for (uint32_t i = 0; i < n; ++i) {",
+        "    VSTAT_END(start, VS_WRITE, bytes);\n"
+        "    if (failed) {\n"
+        "        /* Keep dirty blocks and the duplicated descriptor for a later retry. */\n"
+        "        writeback_failed = 1;\n"
+        "        return;\n"
+        "    }\n"
+        "    for (uint32_t i = 0; i < n; ++i) {",
+        "readcache.c retain dirty data after failed writeback",
+    )
+    source = replace_once(
+        source,
+        "    if (failed) bump(key);                       /* the loaded blocks no longer match the file */",
+        "    /* A failed write-back returns above without discarding dirty slots. */",
+        "readcache.c remove dirty-data-dropping failure path",
+    )
+    source = replace_once(
+        source,
+        "/* Write the dirty blocks of the file to its file, adjacent blocks in one call,\n"
+        " * and make the file as long as SetEndOfFile left it. rc_lock held; the\n"
+        " * machine need not be (it touches no guest state). A failed write is logged\n"
+        " * and its blocks are dropped, like a failed lazy write on Windows. */",
+        "/* Write dirty blocks to the file, adjacent blocks in one call, and make\n"
+        " * the file as long as SetEndOfFile left it. rc_lock held; the machine\n"
+        " * need not be (it touches no guest state). On failure, retain dirty blocks\n"
+        " * and the duplicated descriptor so a later flush can retry. */",
+        "readcache.c writeback failure contract comment",
+    )
+    source = replace_once(
+        source,
+        "        if (slots[s].key && slots[s].lo < slots[s].hi) writeback(slots[s].key);\n"
+        "        if (slots[s].key) unindex(s);",
+        "        if (slots[s].key && slots[s].lo < slots[s].hi) {\n"
+        "            writeback(slots[s].key);\n"
+        "            /* Do not evict dirty bytes if host write-back failed. */\n"
+        "            if (slots[s].key && slots[s].lo < slots[s].hi) return -1;\n"
+        "        }\n"
+        "        if (slots[s].key) unindex(s);",
+        "readcache.c prevent eviction after failed writeback",
+    )
+
+    source = replace_once(
+        source,
         "void void_readcache_flush_all(void)\n"
         "{\n"
         "    if (rc_state != 1) return;\n"
