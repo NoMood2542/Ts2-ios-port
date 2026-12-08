@@ -260,7 +260,8 @@ def prepare_patched_checkout(upstream: Path, temp_root: Path) -> Path:
     workspace = temp_root / "patched-upstream"
     (workspace / "android").mkdir(parents=True)
     shutil.copytree(upstream / "android/host", workspace / "android/host")
-    for relative in ("android/runtime", "android/render", "android/texconv", "reference"):
+    shutil.copytree(upstream / "android/render", workspace / "android/render")
+    for relative in ("android/runtime", "android/texconv", "reference"):
         target = workspace / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         target.symlink_to((upstream / relative).resolve(), target_is_directory=True)
@@ -321,7 +322,10 @@ def patched_source_audit(workspace: Path) -> None:
     assert "if (cache_saving) ++neighborhood_inflight;" in files
     assert "if (cache_saving) --neighborhood_inflight;" in files
     assert "S2_SAVE_DURABILITY_PATCH_V1" in files and "S2_SAVE_DURABILITY_PATCH_V1" in cache
-    print("PASS: patched Save/Pause gates, lazy-open, flush/truncate, close error and CopyFile barriers")
+    render_core = (workspace / "android/render/s2r_core.c").read_text(encoding="utf-8")
+    assert "int void_readcache_flush_all(void);" in render_core
+    assert "void void_readcache_flush_all(void);" not in render_core
+    print("PASS: patched Save/Pause gates, lazy-open, flush/truncate, close error, CopyFile barriers and renderer API declaration")
 
 
 def run_files_flush_writes_probe(workspace: Path) -> None:
