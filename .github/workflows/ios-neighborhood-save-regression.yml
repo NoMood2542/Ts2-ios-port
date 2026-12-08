@@ -6,6 +6,9 @@ on:
       - audit/neighborhood-save-regressions
     paths:
       - tools/test_ios_neighborhood_save_audit.py
+      - tools/ios_patch_save_durability.py
+      - tools/ios_copyfile_blocking.py
+      - tools/codemagic_full_engine_build.sh
       - .github/workflows/ios-neighborhood-save-regression.yml
   workflow_dispatch:
 
