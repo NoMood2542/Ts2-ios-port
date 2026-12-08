@@ -172,11 +172,8 @@ def patch_files(root: Path) -> bool:
         "static int file_open_now(file_t *f, uint32_t h)",
         "{\n    while (f->zip_entry) {",
         "{\n"
-        "    /* A lazy Neighborhood handle is a live mutation between its stamp\n"
-        "     * and the eventual host descriptor/write. Keep Save and background\n"
-        "     * checks out of both machine-release windows. */\n"
-        "    int neighborhood_open = f->host_path && (neighborhood_path(f->host_path) ||\n"
-        "        (path_below(f->host_path, data_root) && neighborhood_scratch(f->host_path)));\n"
+        "    /* Re-evaluate the handle path for each blocking attempt: another\n"
+        "     * guest thread may rename the handle while the machine is released. */\n"
         "    while (f->zip_entry) {",
         "file_open_now neighborhood path classification",
     )
@@ -187,7 +184,10 @@ def patch_files(root: Path) -> bool:
         raise ValueError("file_open_now: expected exactly two blocking I/O regions")
     lazy_updated = lazy_body.replace(
         "        void_blocking_begin();",
-        "        if (neighborhood_open) ++neighborhood_inflight;\n        void_blocking_begin();",
+        "        int neighborhood_open = f->host_path && (neighborhood_path(f->host_path) ||\n"
+        "            (path_below(f->host_path, data_root) && neighborhood_scratch(f->host_path)));\n"
+        "        if (neighborhood_open) ++neighborhood_inflight;\n"
+        "        void_blocking_begin();",
     ).replace(
         "        void_blocking_end();",
         "        void_blocking_end();\n        if (neighborhood_open) --neighborhood_inflight;",
@@ -195,6 +195,27 @@ def patch_files(root: Path) -> bool:
     # Idempotency is governed by the function-level marker; the two balanced guards are inserted once.
     if lazy_body.count("if (neighborhood_open) ++neighborhood_inflight;") == 0:
         source = source.replace(lazy_body, lazy_updated, 1)
+
+
+    source = replace_in_function(
+        source,
+        "WINAPI_EXPORT(K32, WriteFile, 5)",
+        "    if (file_open_now(f, h)) { void_set_last_error(void_errno_to_win32(errno)); return 0; }",
+        "    if (file_open_now(f, h)) { void_set_last_error(void_errno_to_win32(errno)); return 0; }\n"
+        "    /* The handle may have been renamed while its lazy open yielded. Stamp\n"
+        "     * the final path again before any payload reaches the host file/cache. */\n"
+        "    if (size && !neighborhood_mutation(f->host_path, f)) return 0;",
+        "WriteFile final-path mutation restamp",
+    )
+    source = replace_in_function(
+        source,
+        "WINAPI_EXPORT(K32, SetEndOfFile, 1)",
+        "    if (file_open_now(f, ARG(0))) { void_set_last_error(void_errno_to_win32(errno)); return 0; }",
+        "    if (file_open_now(f, ARG(0))) { void_set_last_error(void_errno_to_win32(errno)); return 0; }\n"
+        "    /* Re-stamp the post-open path before changing the cached or host size. */\n"
+        "    if (!neighborhood_mutation(f->host_path, f)) return 0;",
+        "SetEndOfFile final-path mutation restamp",
+    )
 
     source = replace_in_function(
         source,
