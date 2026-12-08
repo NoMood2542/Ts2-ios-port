@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -353,6 +354,22 @@ int main(void) {
     print("PASS: production files_flush_writes() fails closed on either WBUF or ReadCache flush failure")
 
 
+
+def verify_build_pipeline(repo_root: Path) -> None:
+    script = repo_root / "tools/codemagic_full_engine_build.sh"
+    content = script.read_text(encoding="utf-8")
+    assert "tools/ios_patch_save_durability.py" in content
+    assert "python tools/ios_patch_save_durability.py upstream" in content
+    subprocess.run(["bash", "-n", str(script)], check=True)
+    subprocess.run(
+        [sys.executable, "-m", "py_compile",
+         str(repo_root / "tools/ios_patch_save_durability.py"),
+         str(repo_root / "tools/test_ios_neighborhood_save_audit.py")],
+        check=True,
+    )
+    print("PASS: GitHub Actions iOS build script invokes the durability overlay and passes shell/Python syntax checks")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--upstream-root", required=True, type=Path)
@@ -365,6 +382,7 @@ def main() -> None:
     actual_sha = sp.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
     if actual_sha != args.expected_sha:
         raise SystemExit(f"wrong upstream revision: expected {args.expected_sha}, got {actual_sha}")
+    verify_build_pipeline(args.repo_root.resolve())
     source_audit(root)
     run_readcache_fault_injection(root)
     with tempfile.TemporaryDirectory(prefix="s2-save-overlay-") as temp:
