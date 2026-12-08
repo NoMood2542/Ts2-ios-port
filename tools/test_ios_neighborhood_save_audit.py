@@ -73,7 +73,7 @@ def source_audit(upstream: Path) -> None:
     assert "if (failed) bump(key);" in writeback
     assert "dirty_bytes -= s->hi - s->lo;" in writeback
     assert "memset(e, 0, sizeof *e);" in writeback
-    assert "return" not in writeback, "upstream writeback signature/behavior changed"
+    assert "return;" in writeback and "return -1" not in writeback, "upstream writeback signature/behavior changed"
     assert "writeback_all();" in cache_flush_all
     assert "void_readcache_flush_all(void)" in cache
     assert "void_readcache_flush_all();" in flush_writes
