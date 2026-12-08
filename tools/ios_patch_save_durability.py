@@ -98,7 +98,7 @@ def patch_readcache(root: Path) -> bool:
     header = replace_once(
         header,
         "void void_readcache_flush_all(void);",
-        f"/* {MARKER}: report sticky write-back failures to callers. */\\n"
+        f"/* {MARKER}: report sticky write-back failures to callers. */\n"
         "int void_readcache_flush_all(void);",
         "readcache.h flush-all declaration",
     )
@@ -181,7 +181,7 @@ def patch_files(root: Path) -> bool:
         "file_open_now neighborhood path classification",
     )
     lazy_body = c_function(source, "static int file_open_now(file_t *f, uint32_t h)")
-    if MARKER not in lazy_body:
+    if "A lazy Neighborhood handle" not in lazy_body:
         raise ValueError("file_open_now guard marker missing")
     if lazy_body.count("        void_blocking_begin();") != 2 or lazy_body.count("        void_blocking_end();") != 2:
         raise ValueError("file_open_now: expected exactly two blocking I/O regions")
