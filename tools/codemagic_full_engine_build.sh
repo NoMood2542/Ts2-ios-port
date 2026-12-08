@@ -116,6 +116,7 @@ PY
 echo "== Apply checked guest-memory and Darwin patches before code generation =="
 python3 -m py_compile \
   tools/ios_patch_upstream.py \
+  tools/ios_patch_save_durability.py \
   tools/ios_guest_cleanup_instrumentation.py \
   tools/ios_extract_guest_function_diagnostic.py \
   tools/ios_prepare_generated_bundle.py \
@@ -128,6 +129,7 @@ clang -std=gnu11 -O2 -Wall -Wextra -Werror -pthread \
   -o build/ios-cleanup-runtime-diag-test
 ./build/ios-cleanup-runtime-diag-test
 python tools/ios_patch_upstream.py upstream
+python tools/ios_patch_save_durability.py upstream
 python tools/check_ios_darwin_profiler.py
 python tools/check_ios_lifecycle.py
 python tools/ios_touch_query_diagnostics.py
