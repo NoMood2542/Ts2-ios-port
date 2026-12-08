@@ -150,7 +150,7 @@ int __wrap_ftruncate(int fd, off_t length)
 ssize_t __wrap_pwritev(int fd, const struct iovec *iov, int iovcnt, off_t offset)
 {
     ++injected_pwritev_calls;
-    if (injected_pwritev_calls == 1) { errno = ENOSPC; return -1; }
+    if (injected_pwritev_calls <= 2) { errno = ENOSPC; return -1; }
     return __real_pwritev(fd, iov, iovcnt, offset);
 }
 
@@ -196,13 +196,24 @@ int main(void)
     assert(file_entry(key) != NULL);
     assert(void_readcache_pread(fd, key, observed, sizeof observed, 123) == (ssize_t)sizeof observed);
     assert(memcmp(observed, replacement, sizeof observed) == 0);
-    /* Second attempt succeeds physically, but the session remains fail-closed. */
-    assert(void_readcache_flush_all() == 0);
+    /* Force CLOCK eviction to select the dirty slot; its retry also fails. */
+    clock_hand = 0;
+    for (uint32_t i = 0; i < RC_SLOTS; ++i) slots[i].referenced = 1;
+    slots[0].referenced = 0;
+    unsigned char second_write[16];
+    memset(second_write, 'D', sizeof second_write);
+    errno = 0;
+    assert(void_readcache_pwrite(fd, key, path, second_write, sizeof second_write, RC_BLOCK + 10) == -1);
+    assert(errno == ENOMEM);
     assert(injected_pwritev_calls == 2);
+    assert(dirty_bytes == sizeof replacement && file_entry(key) != NULL);
+    /* Third attempt succeeds physically, but the session remains fail-closed. */
+    assert(void_readcache_flush_all() == 0);
+    assert(injected_pwritev_calls == 3);
     assert(dirty_bytes == 0 && file_entry(key) == NULL);
     assert(pread(fd, observed, sizeof observed, 123) == (ssize_t)sizeof observed);
     assert(memcmp(observed, replacement, sizeof observed) == 0);
-    printf("PASS: patched ReadCache retained 32 dirty bytes after ENOSPC, served them from cache, retried successfully, and kept the session error sticky.\n");
+    printf("PASS: patched ReadCache retained dirty bytes after ENOSPC, blocked dirty-slot eviction, retried successfully, and kept the session error sticky.\n");
 #else
     void_readcache_flush_all();
     assert(injected_pwritev_calls == 1);
