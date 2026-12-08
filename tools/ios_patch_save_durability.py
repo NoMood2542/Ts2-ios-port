@@ -98,6 +98,7 @@ def patch_readcache(root: Path) -> bool:
     header = replace_once(
         header,
         "void void_readcache_flush_all(void);",
+        f"/* {MARKER}: report sticky write-back failures to callers. */\\n"
         "int void_readcache_flush_all(void);",
         "readcache.h flush-all declaration",
     )
