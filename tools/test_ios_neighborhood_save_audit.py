@@ -15,8 +15,20 @@ from pathlib import Path
 
 
 def c_function(source: str, signature: str) -> str:
-    start = source.index(signature)
-    brace = source.index("{", start + len(signature))
+    search_from = 0
+    start = -1
+    brace = -1
+    while True:
+        candidate = source.find(signature, search_from)
+        if candidate < 0:
+            raise ValueError(f"C function definition not found: {signature}")
+        cursor = candidate + len(signature)
+        while cursor < len(source) and source[cursor].isspace():
+            cursor += 1
+        if cursor < len(source) and source[cursor] == "{":
+            start, brace = candidate, cursor
+            break
+        search_from = candidate + len(signature)
     depth = 0
     state = "code"
     i = brace
