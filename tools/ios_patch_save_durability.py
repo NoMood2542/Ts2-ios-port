@@ -132,8 +132,8 @@ def patch_readcache(root: Path) -> bool:
         source,
         "/* Write the dirty blocks of `key` to its file, adjacent blocks in one call,\n"
         " * and make the file as long as SetEndOfFile left it. rc_lock held; the\n"
-        " * machine need not be (it touches no guest state). On failure, dirty blocks\n"
-        " * and the duplicated descriptor are retained for a later retry. */",
+        " * machine need not be (it touches no guest state). A failed write is logged\n"
+        " * and its blocks are dropped, like a failed lazy write on Windows. */",
         "/* Write dirty blocks to the file, adjacent blocks in one call, and make\n"
         " * the file as long as SetEndOfFile left it. rc_lock held; the machine\n"
         " * need not be (it touches no guest state). On failure, retain dirty blocks\n"
