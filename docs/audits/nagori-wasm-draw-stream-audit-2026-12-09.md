@@ -16,7 +16,7 @@ Status labels:
 - **VERIFIED:** The standalone `sims2_recomp.wasm` is **not present at the inspected path on this re-check**. Its decompressed content hash matches the hash recorded for the user-extracted copy in an earlier inspection; see provenance note below.
 - **VERIFIED:** The page forwards WASM-produced `nagoriDraw` and `nagoriRead` messages to `bridge://h/draw`. Rendering is handed off to the native Nagori app through that custom URL scheme.
 - **NOT FOUND:** No D3D9 renderer source, native `bridge://h/draw` handler source, or DRAW_STREAM specification was present in the extracted tree. The page comments reference `Vendor/xbox/macho/d3d/nd3d_dev.c`, but that source file is absent here.
-- **VERIFIED:** Static WASM disassembly recorded in the prior inspection identifies HEAD/METH/CALL record construction on the output path. The records' complete semantics, D3D9 method mapping, and native consumer behavior remain **UNVERIFIED**.
+- **VERIFIED:** Static WASM disassembly recorded in the prior inspection identifies HEAD/METH/CALL record construction on the output path. The records' complete wire layout and native consumer behavior remain **UNVERIFIED**; follow-up static work recovers the interface tags and D3D9 method-slot mapping.
 - **Implication:** This package does not provide evidence of a portable, standalone iOS renderer. A faithful iOS path needs the native stream consumer or a separately implemented renderer, and the custom-scheme/threaded-memory path still needs an actual WKWebView/iOS device test.
 
 ## Files, sizes, and SHA-256
@@ -365,8 +365,8 @@ These are static findings from the earlier inspection of the compressed module, 
 - **VERIFIED (bytes assembled from the WASM initialization and record-writing code):** HEAD tag bytes `48 45 41 44` (“HEAD”), followed by little-endian length 28 (`1c 00 00 00`). METH tag bytes are `4d 45 54 48` (“METH”), with observed length 1,776 and payload address `0x02131480`.
 - **VERIFIED (record builder bytes):** CALL tag bytes `43 41 4c 4c` (“CALL”). The chunk helper writes an eight-byte tag+length header and pads payload to a four-byte boundary; padding is excluded from the encoded payload length.
 - **VERIFIED (derived reconstruction, not a stored-file hash):** Reconstructed METH payload SHA-256 `f54b2d43c88244e84ca36c4b3c58fe81e859d88353942a35aa17886fe087cb69`; 1,412 explicitly assigned bytes and 364 zero bytes in the 1,776-byte payload.
-- **UNVERIFIED:** Record field semantics, full METH state layout, CALL method meanings, resource lifetime rules, shader mapping, pixel/readback format, and the native consumer's behavior.
-- The CALL helper uses descriptor lookups at `34693456 + 119*arg0 + arg1` and `34688208 + 476*arg0 + 4*arg1`, and dispatches using signature characters. This is evidence of a type/method descriptor table, not proof of D3D9 enum or method mapping. One observed call passes literal `(type=0, method=17)`; assigning it a D3D9 name would be speculation.
+- **UNVERIFIED:** Record field semantics, full METH state layout, CALL argument encoding, resource lifetime rules, shader mapping, pixel/readback format, and the native consumer's behavior.
+- The CALL helper uses descriptor lookups at `34693456 + 119*arg0 + arg1` and `34688208 + 476*arg0 + 4*arg1`, then dispatches using signature characters. Follow-up name-section and wrapper analysis maps `(type=0, method=17)` to `IDirect3DDevice9::Present`; the argument encoding and full descriptor meanings remain **UNVERIFIED**.
 
 The JavaScript exports `g3_rec`, `g3_rec_state`, `g3_rec_size`, `g3_rec_nblocks`, `g3_rec_block`, and `g3_rec_block_len`, but the observed draw marshal copies a contiguous WASM heap range. The presence of those exports alone does not establish the native stream structure.
 
@@ -487,3 +487,60 @@ m_SWAP_0  #2418: 00 41 0a 41 00 10 e5 10 0b
 IMPORTED_FUNCTIONS=80 CODE_FUNCTIONS=93700
 ~~~
 
+
+
+### Extended interface-type and render-method crosswalk
+
+A follow-up parsed all named method wrappers in the WASM `name` section. Each wrapper body pushes a type code and a slot number, then calls `method` (#2149). The first wrapper in each family gives these direct type assignments:
+
+| Type code | WASM wrapper family | Slots | D3D9 interface crosswalk |
+|---:|---|---:|---|
+| 0 | `m_DEV_0..118` | 119 | `IDirect3DDevice9` |
+| 1 | `m_D3D_0..16` | 17 | `IDirect3D9` |
+| 2 | `m_VB_0..13` | 14 | `IDirect3DVertexBuffer9` |
+| 3 | `m_IB_0..13` | 14 | `IDirect3DIndexBuffer9` |
+| 4 | `m_TEX_0..21` | 22 | `IDirect3DTexture9` |
+| 5 | `m_CUBE_0..21` | 22 | `IDirect3DCubeTexture9` |
+| 6 | `m_SURF_0..16` | 17 | `IDirect3DSurface9` |
+| 7 | `m_DECL_0..4` | 5 | `IDirect3DVertexDeclaration9` |
+| 8 | `m_VS_0..4` | 5 | `IDirect3DVertexShader9` |
+| 9 | `m_PS_0..4` | 5 | `IDirect3DPixelShader9` |
+| 10 | `m_SWAP_0..9` | 10 | `IDirect3DSwapChain9` |
+
+**VERIFIED:** The wrapper family names, type constants, slot constants, and counts are directly encoded in the WASM. The same module contains matching `DEV.*`, `D3D.*`, `VB.*`, `IB.*`, `TEX.*`, `CUBE.*`, `SURF.*`, `DECL.*`, `VS.*`, `PS.*`, and `SWAP.*` method-name strings with the same counts.
+
+**VERIFIED by ABI cross-check:** Slot numbers use the standard COM vtable order. For the device interface, the public [D3D9 header mirror](https://chromium.googlesource.com/chromiumos/third_party/mesa/+/refs/heads/factory-samus-6658.B/include/D3D9/d3d9.h#L163-L245) shows `IDirect3DDevice9` inheriting IUnknown and then declares `Present` after the first 14 device methods. This makes slot 17 `IDirect3DDevice9::Present`. The same order maps important draw-state calls as follows:
+
+| Type / slot | D3D9 method |
+|---|---|
+| 0 / 17 | `IDirect3DDevice9::Present` |
+| 0 / 23 | `CreateTexture` |
+| 0 / 26–29 | `CreateVertexBuffer`, `CreateIndexBuffer`, `CreateRenderTarget`, `CreateDepthStencilSurface` |
+| 0 / 37–43 | `SetRenderTarget`, `GetRenderTarget`, `SetDepthStencilSurface`, `GetDepthStencilSurface`, `BeginScene`, `EndScene`, `Clear` |
+| 0 / 47 | `SetViewport` |
+| 0 / 57 | `SetRenderState` |
+| 0 / 65, 69 | `SetTexture`, `SetSamplerState` |
+| 0 / 81–82 | `DrawPrimitive`, `DrawIndexedPrimitive` |
+| 0 / 91–94 | `CreateVertexShader`, `SetVertexShader`, `GetVertexShader`, `SetVertexShaderConstantF` |
+| 0 / 100, 104 | `SetStreamSource`, `SetIndices` |
+| 0 / 106–109 | `CreatePixelShader`, `SetPixelShader`, `GetPixelShader`, `SetPixelShaderConstantF` |
+
+This resolves the previous uncertainty around the observed `(type=0, method=17)` call: it is the device's `Present` slot. It does **not** show that every method wrapper is invoked in gameplay, and it does **not** recover the serialized argument field layout.
+
+Raw wrapper bodies used for the cross-check:
+
+~~~text
+m_DEV_0   #2148: 00 41 00 41 00 10 e5 10 0b
+m_D3D_0   #2268: 00 41 01 41 00 10 e5 10 0b
+m_VB_0    #2285: 00 41 02 41 00 10 e5 10 0b
+m_IB_0    #2299: 00 41 03 41 00 10 e5 10 0b
+m_TEX_0   #2313: 00 41 04 41 00 10 e5 10 0b
+m_CUBE_0  #2335: 00 41 05 41 00 10 e5 10 0b
+m_SURF_0  #2357: 00 41 06 41 00 10 e5 10 0b
+m_DECL_0  #2374: 00 41 07 41 00 10 e5 10 0b
+m_VS_0    #2379: 00 41 08 41 00 10 e5 10 0b
+m_PS_0    #2384: 00 41 09 41 00 10 e5 10 0b
+m_SWAP_0  #2418: 00 41 0a 41 00 10 e5 10 0b
+~~~
+
+The instruction bytes decode as: `00` zero local groups; `41 <type>` signed `i32.const` type; `41 <slot>` signed `i32.const` slot; `10 e5 10` direct `call 2149`; `0b` end. Type-family identification is therefore verified from the WASM, while interface method names are crosschecked against the public D3D9 ABI header.
