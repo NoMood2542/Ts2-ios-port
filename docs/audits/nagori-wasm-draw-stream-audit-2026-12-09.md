@@ -1,7 +1,7 @@
 # Nagori Mac port: WASM and D3D9 host-bridge audit
 
 Audit date: 2026-12-09  
-Inspected directory: `E:\\สำเนาของ sims2-mac.port.short-20-en`  
+Inspected directory: `E:\สำเนาของ sims2-mac.port.short-20-en`  
 Method: read-only inspection in place. The gzip payload was decompressed in memory for hashing and WebAssembly compile-only metadata; no files were written or changed, and no package binaries were uploaded here.
 
 Status labels:
@@ -25,17 +25,17 @@ All paths below are from the inspected E: drive tree. Hashes are lowercase hexad
 
 | Status | Full path | Bytes | SHA-256 |
 |---|---|---:|---|
-| VERIFIED | `E:\\สำเนาของ sims2-mac.port.short-20-en\port.json` | 1,035 | `edc382d015d792556c73f9fbbb79a5cadfb56bc0812e83b14561d6fbb4519849` |
-| VERIFIED | `E:\\สำเนาของ sims2-mac.port.short-20-en\index.html` | 200,272 | `dd28b1d2608a42eae029a48c2045b59c803a329115384429ae965086b7a4f637` |
-| VERIFIED | `E:\\สำเนาของ sims2-mac.port.short-20-en\sims2_recomp.js` | 86,046 | `f62bd17a1686e30279203e20340c64068161c9d3280575798558f003902bd2f7` |
-| VERIFIED | `E:\\สำเนาของ sims2-mac.port.short-20-en\sims2_recomp.wasm.gz` | 22,753,645 | `adfff6b44009ed1dff918defc0201c8315c74edaa92c0ce3608712a70ced0746` |
-| VERIFIED | `E:\\สำเนาของ sims2-mac.port.short-20-en\shrek2-glue.js` | 73,858 | `49803fd83ba217163e565f32b71ba45694725887887cd53a6b9db6cde96834e7` |
-| VERIFIED | `E:\\สำเนาของ sims2-mac.port.short-20-en\nopfs-page.js` | 39,601 | `32b619d29fb7903adca9507cb1b29288e75a602ae3aa16c43e6073cf054ad80b` |
-| VERIFIED | `E:\\สำเนาของ sims2-mac.port.short-20-en\ufront-audio.js` | 7,013 | `8be6d788e15010762885ee420dc2ee6ce3d480c74e0c7dc22049fa054066e5b7` |
-| VERIFIED | `E:\\สำเนาของ sims2-mac.port.short-20-en\Sims2\index.txt` | 86,823 | `85041dcabbc51a729a8d5fdb07d179c2f64be096f4db56777e2b8c62207b6bd8` |
-| VERIFIED | `E:\\สำเนาของ sims2-mac.port.short-20-en\Sims2\The Sims 2.app\Contents\MacOS\The Sims 2` | 30,028,172 | `567b3be52bff57f873b16b9ef47619ceb3631a9628f4c920e597731e6266c814` |
-| VERIFIED | `E:\\สำเนาของ sims2-mac.port.short-20-en\Sims2\The Sims 2.app\Contents\Resources\FishSwimVertexShaderMaterial.bin` | 792 | `5eceb094895b8954eeb56eaf264ecff8b81f28ca780b7d3a7bb23ebf837ae4f1` |
-| VERIFIED | `E:\\สำเนาของ sims2-mac.port.short-20-en\Sims2\The Sims 2.app\Contents\Resources\gatherfragments.bin` | 266,048 | `8514b1963f2ba3872a91a4fcd0ec1a4ef9409f7e36771b69391bedcdee025c6a` |
+| VERIFIED | `E:\สำเนาของ sims2-mac.port.short-20-en\port.json` | 1,035 | `edc382d015d792556c73f9fbbb79a5cadfb56bc0812e83b14561d6fbb4519849` |
+| VERIFIED | `E:\สำเนาของ sims2-mac.port.short-20-en\index.html` | 200,272 | `dd28b1d2608a42eae029a48c2045b59c803a329115384429ae965086b7a4f637` |
+| VERIFIED | `E:\สำเนาของ sims2-mac.port.short-20-en\sims2_recomp.js` | 86,046 | `f62bd17a1686e30279203e20340c64068161c9d3280575798558f003902bd2f7` |
+| VERIFIED | `E:\สำเนาของ sims2-mac.port.short-20-en\sims2_recomp.wasm.gz` | 22,753,645 | `adfff6b44009ed1dff918defc0201c8315c74edaa92c0ce3608712a70ced0746` |
+| VERIFIED | `E:\สำเนาของ sims2-mac.port.short-20-en\shrek2-glue.js` | 73,858 | `49803fd83ba217163e565f32b71ba45694725887887cd53a6b9db6cde96834e7` |
+| VERIFIED | `E:\สำเนาของ sims2-mac.port.short-20-en\nopfs-page.js` | 39,601 | `32b619d29fb7903adca9507cb1b29288e75a602ae3aa16c43e6073cf054ad80b` |
+| VERIFIED | `E:\สำเนาของ sims2-mac.port.short-20-en\ufront-audio.js` | 7,013 | `8be6d788e15010762885ee420dc2ee6ce3d480c74e0c7dc22049fa054066e5b7` |
+| VERIFIED | `E:\สำเนาของ sims2-mac.port.short-20-en\Sims2\index.txt` | 86,823 | `85041dcabbc51a729a8d5fdb07d179c2f64be096f4db56777e2b8c62207b6bd8` |
+| VERIFIED | `E:\สำเนาของ sims2-mac.port.short-20-en\Sims2\The Sims 2.app\Contents\MacOS\The Sims 2` | 30,028,172 | `567b3be52bff57f873b16b9ef47619ceb3631a9628f4c920e597731e6266c814` |
+| VERIFIED | `E:\สำเนาของ sims2-mac.port.short-20-en\Sims2\The Sims 2.app\Contents\Resources\FishSwimVertexShaderMaterial.bin` | 792 | `5eceb094895b8954eeb56eaf264ecff8b81f28ca780b7d3a7bb23ebf837ae4f1` |
+| VERIFIED | `E:\สำเนาของ sims2-mac.port.short-20-en\Sims2\The Sims 2.app\Contents\Resources\gatherfragments.bin` | 266,048 | `8514b1963f2ba3872a91a4fcd0ec1a4ef9409f7e36771b69391bedcdee025c6a` |
 
 **Standalone WASM provenance:** An earlier direct-file inspection of the user-extracted `sims2_recomp.wasm` recorded 115,107,797 bytes and SHA-256 `4db803654e86d0864abac38dfff775482249c40285891eb629c51e2a48eb58c2`. On the current re-check, that file does not exist at the path above. Decompressing the present `.wasm.gz` in memory produced exactly 115,107,797 bytes and the same SHA-256, so the payload identity is verified from the gzip; a standalone file is **NOT FOUND** at the inspected path now.
 
@@ -65,13 +65,13 @@ RENDERER_NAME_CANDIDATE_COUNT=0
 PowerShell size/hash output for top-level runtime files:
 
 ~~~text
-1035|edc382d015d792556c73f9fbbb79a5cadfb56bc0812e83b14561d6fbb4519849|E:\\สำเนาของ sims2-mac.port.short-20-en\port.json
-200272|dd28b1d2608a42eae029a48c2045b59c803a329115384429ae965086b7a4f637|E:\\สำเนาของ sims2-mac.port.short-20-en\index.html
-86046|f62bd17a1686e30279203e20340c64068161c9d3280575798558f003902bd2f7|E:\\สำเนาของ sims2-mac.port.short-20-en\sims2_recomp.js
-73858|49803fd83ba217163e565f32b71ba45694725887887cd53a6b9db6cde96834e7|E:\\สำเนาของ sims2-mac.port.short-20-en\shrek2-glue.js
-39601|32b619d29fb7903adca9507cb1b29288e75a602ae3aa16c43e6073cf054ad80b|E:\\สำเนาของ sims2-mac.port.short-20-en\nopfs-page.js
-7013|8be6d788e15010762885ee420dc2ee6ce3d480c74e0c7dc22049fa054066e5b7|E:\\สำเนาของ sims2-mac.port.short-20-en\ufront-audio.js
-22753645|adfff6b44009ed1dff918defc0201c8315c74edaa92c0ce3608712a70ced0746|E:\\สำเนาของ sims2-mac.port.short-20-en\sims2_recomp.wasm.gz
+1035|edc382d015d792556c73f9fbbb79a5cadfb56bc0812e83b14561d6fbb4519849|E:\สำเนาของ sims2-mac.port.short-20-en\port.json
+200272|dd28b1d2608a42eae029a48c2045b59c803a329115384429ae965086b7a4f637|E:\สำเนาของ sims2-mac.port.short-20-en\index.html
+86046|f62bd17a1686e30279203e20340c64068161c9d3280575798558f003902bd2f7|E:\สำเนาของ sims2-mac.port.short-20-en\sims2_recomp.js
+73858|49803fd83ba217163e565f32b71ba45694725887887cd53a6b9db6cde96834e7|E:\สำเนาของ sims2-mac.port.short-20-en\shrek2-glue.js
+39601|32b619d29fb7903adca9507cb1b29288e75a602ae3aa16c43e6073cf054ad80b|E:\สำเนาของ sims2-mac.port.short-20-en\nopfs-page.js
+7013|8be6d788e15010762885ee420dc2ee6ce3d480c74e0c7dc22049fa054066e5b7|E:\สำเนาของ sims2-mac.port.short-20-en\ufront-audio.js
+22753645|adfff6b44009ed1dff918defc0201c8315c74edaa92c0ce3608712a70ced0746|E:\สำเนาของ sims2-mac.port.short-20-en\sims2_recomp.wasm.gz
 ~~~
 
 Raw Node compile-only and gzip verification output:
@@ -383,7 +383,7 @@ The JavaScript exports `g3_rec`, `g3_rec_state`, `g3_rec_size`, `g3_rec_nblocks`
 Read-only commands used on the Windows host included:
 
 ~~~powershell
-$root = 'E:\\สำเนาของ sims2-mac.port.short-20-en'
+$root = 'E:\สำเนาของ sims2-mac.port.short-20-en'
 Get-ChildItem -LiteralPath $root -File -Recurse
 Get-FileHash -LiteralPath <relevant-path> -Algorithm SHA256
 ~~~
