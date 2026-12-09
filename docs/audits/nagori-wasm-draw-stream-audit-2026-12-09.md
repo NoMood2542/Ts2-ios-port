@@ -585,3 +585,99 @@ I reconstructed the relevant static memory in memory only. Function #82 `__wasm_
 - **UNVERIFIED:** Meanings of the individual signature characters (`u`, `o`, `r`, `x`, `P`, `C`, `D`, `N`, etc.), how out parameters and guest pointers are copied, and how the iOS native consumer translates the signature to CALL payload bytes. The strings are recovered exactly; assigning a character type without decoding its helper path would be speculation.
 
 Raw values above came from static reconstruction of the passive data and stores in `init`. No data was written back to the package. This narrows the next reverse-engineering target to the character-dispatch path in `call_record` and the missing type-10 consumer behavior.
+
+
+## Follow-up static REA: signature dispatch and Mac renderer binary (2026-12-10)
+
+### Static decoding of `call_record` function #2410
+
+- **VERIFIED:** Function #2410 is named `call_record` in the WASM name section. Its code body is 1,216 bytes; its function type is six `i32` parameters and no results, with five additional `i32` locals. The module was parsed as bytes only; it was not instantiated or executed.
+- **VERIFIED:** The function loads the signature pointer from `34688208 + 476 * type + 4 * slot` and the argument count from `34693456 + 119 * type + slot`, matching the tables described in the previous follow-up.
+- **VERIFIED:** For each argument index, the function reads one byte from the signature string, subtracts ASCII `'B'` (66), and dispatches through a 55-entry `br_table`. Raw body-relative disassembly excerpt:
+
+~~~text
+12  local.get 0
+14  i32.const 476
+17  i32.mul
+18  local.get 1
+20  i32.const 2
+22  i32.shl
+23  i32.add
+24  i32.const 34688208
+29  i32.add
+30  i32.load
+...
+65  i32.const 34706394
+70  local.get 0
+72  i32.const 119
+75  i32.mul
+76  local.get 1
+78  i32.add
+79  i32.const 34693456
+84  i32.add
+85  i32.load8_u
+...
+320 local.get 0
+322 local.get 10
+324 i32.add
+325 i32.load8_u
+328 i32.const 66
+331 i32.sub
+332 br_table n=55 labels=[11,10,15,16,16,16,16,10,16,16,5,4,14,16,0,16,9,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,12,17,8,16,17,16,13,16,2,16,0,6,16,6,16,7,17,3,16,1]
+~~~
+
+- **VERIFIED:** The switch paths compute different payload sizes before copying argument bytes. Specific body-relative evidence:
+  - Signature `r` selects a path that sets the payload size to 16 bytes (offsets 442–446).
+  - `v` sets the payload size to 24 bytes (offsets 419–424).
+  - `R` multiplies the first argument count by 16 (offsets 463–471).
+  - `C` multiplies the following argument count by 16 (offsets 476–484).
+  - `e` walks records eight bytes at a time and checks a 16-bit field for `0x00ff` (offsets 514–616).
+  - `D` and `N` select separate dynamic-size paths. Their complete formulas and pointer-copy rules are not fully decoded here.
+  - `u`, `i`, and `f` reach the common/default route. `o` and `P` reach the same switch target; `x` reaches a different path that assigns zero. These observations do not by themselves establish the native meanings of the pointer/resource codes.
+- **VERIFIED:** The final argument-copy path uses WASM `memory.copy` into the staging area at address `34706480 + current_offset`, rounds the next offset up to a four-byte boundary, and calls helper #2398 to emit the resulting chunk.
+- **VERIFIED / INFERENCE boundary:** Comparing the raw descriptors with standard D3D9 prototypes gives a strong positional cross-check:
+  - `Clear = uRuufu`: `R` occupies the `D3DRECT*` argument; `Count` precedes it. The implementation's count-times-16 calculation matches an array of 16-byte rectangles. [Microsoft Clear reference](https://learn.microsoft.com/en-us/windows/win32/api/d3d9/nf-d3d9-idirect3ddevice9-clear).
+  - `SetViewport = v`: the implementation copies 24 bytes, matching the six 32-bit fields in `D3DVIEWPORT9`. [Microsoft D3DVIEWPORT9 reference](https://learn.microsoft.com/en-us/windows/win32/direct3d9/d3dviewport9).
+  - `SetVertexShaderConstantF = uCu`: `C)'s length is count × 16, matching `Vector4fCount` four-float vectors. [Microsoft SetVertexShaderConstantF reference](https://learn.microsoft.com/en-us/windows/win32/api/d3d9/nf-d3d9-idirect3ddevice9-setvertexshaderconstantf).
+  - `DrawPrimitiveUP = uuDu` places `D` at the user vertex-data pointer; `DrawIndexedPrimitiveUP = uuuuNuDu` places `N` at the index-data pointer and `D` at the vertex-data pointer. [Microsoft DrawPrimitiveUP reference](https://learn.microsoft.com/en-us/windows/win32/api/d3d9/nf-d3d9-idirect3ddevice9-drawprimitiveup), [Microsoft DrawIndexedPrimitiveUP reference](https://learn.microsoft.com/en-us/windows/desktop/api/d3d9/nf-d3d9-idirect3ddevice9-drawindexedprimitiveup).
+  - `CreateVertexDeclaration = eP` pairs `e) with the vertex-element array; `CreateVertexShader = kP` pairs `k) with the shader token pointer. [Microsoft CreateVertexDeclaration reference](https://learn.microsoft.com/en-us/windows/win32/api/d3d9/nf-d3d9-idirect3ddevice9-createvertexdeclaration), [Microsoft CreateVertexShader reference](https://learn.microsoft.com/en-us/windows/win32/api/d3d9/nf-d3d9-idirect3ddevice9-createvertexshader).
+- **HIGH-CONFIDENCE INFERENCE:** The descriptor letters identify ABI-shaped argument categories and variable data pointers. The shape and sizes line up with D3D9 method prototypes. This does **not** define the iOS native consumer's exact CALL wire fields, handle translation, object lifetime, or byte order.
+
+### Static inspection of the bundled Mac game executable
+
+The package includes a Mac game executable with a D3D9 compatibility layer. This is useful implementation evidence for the game-side renderer, but it is a 32-bit Intel Mac executable and does not contain the Nagori iOS bridge.
+
+- **VERIFIED:** Full path: `E:\\สำเนาของ sims2-mac.port.short-20-en\\Sims2\\The Sims 2.app\\Contents\\MacOS\\The Sims 2`
+- **VERIFIED:** 30,028,172 bytes; SHA-256 `567b3be52bff57f873b16b9ef47619ceb3631a9628f4c920e597731e6266c814`.
+- **VERIFIED:** Mach-O header reports magic `0xfeedface`, CPU type 7 (x86), subtype 3, file type 2 (`MH_EXECUTE`), 26 load commands, and a symbol table with 21,431 entries.
+- **VERIFIED:** Static ASCII strings include `IDirect3DDevice9`, `IDirect3D_Mac`, `IDirect3DDevice_Mac`, `IDirect3DSwapChain_Mac`, `OpenGL.framework`, and `/System/Library/Frameworks/OpenGL.framework/Versions/A/OpenGL`. The symbol table includes `_aglChoosePixelFormat`, `_aglCreateContext`, and `_aglSwapBuffers`; embedded diagnostic strings mention AGL renderer and video-memory queries.
+- **VERIFIED:** One retained C++ symbol embeds the build/source path `AspyrBuild_depot_ASL_Branches_ASL_Sims2_Win_DX9_IDirect3DFragmentLinker_Mac.cpp`. This records a source path in symbol metadata; the source file itself is **NOT FOUND** in the package.
+- **VERIFIED (scoped binary string scan):** Exact matches in this executable: `IDirect3D9` 3, `IDirect3DDevice9` 3, `IDirect3D_Mac` 11, `OpenGL.framework` 2, `_aglChoosePixelFormat` 1, `_aglCreateContext` 1, `_aglSwapBuffers` 1. The scan found zero ASCII strings for `DRAW_STREAM`, `g3_rec`, `nd3d`, `nagori`, `bridge://h/draw`, `WKWebView`, or `Metal`.
+- **VERIFIED:** The executable's strings and imports establish a legacy D3D9-to-AGL/OpenGL Mac backend. **NOT FOUND:** evidence in this executable of the Nagori stream protocol, the `bridge://h/draw` handler, or a Metal renderer. This is a string/symbol-table scan, not a full disassembly; absence from that scan is not proof that no semantically equivalent code exists.
+- **UNVERIFIED:** Whether any Mac backend logic can be reused or adapted to the iOS app. Its existence does not identify the native iOS bridge consumer or convert the Mac OpenGL backend into Metal.
+
+Raw Node.js header and symbol-table output:
+
+~~~text
+BYTES=30028172
+SHA256=567b3be52bff57f873b16b9ef47619ceb3631a9628f4c920e597731e6266c814
+MAGIC=0xfeedface CPUTYPE=7 CPUSUBTYPE=3 FILETYPE=2 NCMDS=26 SIZEOFCMDS=3892 FLAGS=0x1a085
+LC_SYMTAB={"symoff":27423960,"nsyms":21431,"stroff":27761112,"strsize":2267060}
+...
+IDirect3D9 count=3 first_offsets=0x16c967a,0x1c5f16f,0x1c5f6ac
+IDirect3DDevice9 count=3 first_offsets=0x16c9462,0x1c5f1be,0x1c612b7
+IDirect3D_Mac count=11 first_offsets=0x8b0a14,0x8b0a5c,0x8b0a6b,0x8b0a9c,0x8b0aab,0x8b0adc,0x8b0aeb,0x8b0b1c
+OpenGL.framework count=2 first_offsets=0xcbb,0x8b03c8
+_aglChoosePixelFormat count=1 first_offsets=0x1ca205f
+_aglCreateContext count=1 first_offsets=0x1ca2075
+_aglSwapBuffers count=1 first_offsets=0x1ca2188
+DRAW_STREAM count=0
+g3_rec count=0
+nd3d count=0
+nagori count=0
+bridge://h/draw count=0
+WKWebView count=0
+Metal count=0
+~~~
+
+Command-line availability check: Node.js was available; `wabt`, `@webassemblyjs/wasm-parser`, `wasm-disassembler`, `binaryen`, `llvm-objdump`, `objdump`, `otool`, `nm`, `strings`, `dumpbin`, and Python `capstone` were not found in the environment. No tools were installed, no binary was executed, no package file was changed, and no binary was uploaded.
