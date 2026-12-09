@@ -645,7 +645,7 @@ Raw values above came from static reconstruction of the passive data and stores 
 
 ### Static inspection of the bundled Mac game executable
 
-The package includes a Mac game executable with a D3D9 compatibility layer. This is useful implementation evidence for the game-side renderer, but it is a 32-bit Intel Mac executable and does not contain the Nagori iOS bridge.
+The package includes a Mac game executable with a D3D9 compatibility layer. This is useful renderer evidence for the game side, but it is a 32-bit Intel Mac executable and does not establish the Nagori iOS bridge.
 
 - **VERIFIED:** Full path: `E:\\สำเนาของ sims2-mac.port.short-20-en\\Sims2\\The Sims 2.app\\Contents\\MacOS\\The Sims 2`
 - **VERIFIED:** 30,028,172 bytes; SHA-256 `567b3be52bff57f873b16b9ef47619ceb3631a9628f4c920e597731e6266c814`.
