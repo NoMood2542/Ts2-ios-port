@@ -650,9 +650,9 @@ The package includes a Mac game executable with a D3D9 compatibility layer. This
 - **VERIFIED:** Full path: `E:\\สำเนาของ sims2-mac.port.short-20-en\\Sims2\\The Sims 2.app\\Contents\\MacOS\\The Sims 2`
 - **VERIFIED:** 30,028,172 bytes; SHA-256 `567b3be52bff57f873b16b9ef47619ceb3631a9628f4c920e597731e6266c814`.
 - **VERIFIED:** Mach-O header reports magic `0xfeedface`, CPU type 7 (x86), subtype 3, file type 2 (`MH_EXECUTE`), 26 load commands, and a symbol table with 21,431 entries.
-- **VERIFIED:** Static ASCII strings include `IDirect3DDevice9`, `IDirect3D_Mac`, `IDirect3DDevice_Mac`, `IDirect3DSwapChain_Mac`, `OpenGL.framework`, and `/System/Library/Frameworks/OpenGL.framework/Versions/A/OpenGL`. The symbol table includes `_aglChoosePixelFormat`, `_aglCreateContext`, and `_aglSwapBuffers`; embedded diagnostic strings mention AGL renderer and video-memory queries.
+- **VERIFIED:** Static ASCII strings include `IDirect3DDevice9`, `IDirect3D_Mac`, `IDirect3DDevice_Mac`, `IDirect3DSwapChain_Mac`, `OpenGL.framework`, and `/System/Library/Frameworks/OpenGL.framework/Versions/A/OpenGL`. The symbol table has 137 undefined imports in the AGL/OpenGL families, including `_aglChoosePixelFormat`, `_aglCreateContext`, `_aglSwapBuffers`, `_glDrawElements`, `_glReadPixels`, `_glTexImage2D`, and `_glProgramStringARB`. Embedded diagnostic strings mention AGL renderer and video-memory queries.
 - **VERIFIED:** One retained C++ symbol embeds the build/source path `AspyrBuild_depot_ASL_Branches_ASL_Sims2_Win_DX9_IDirect3DFragmentLinker_Mac.cpp`. This records a source path in symbol metadata; the source file itself is **NOT FOUND** in the package.
-- **VERIFIED (scoped binary string scan):** Exact matches in this executable: `IDirect3D9` 3, `IDirect3DDevice9` 3, `IDirect3D_Mac` 11, `OpenGL.framework` 2, `_aglChoosePixelFormat` 1, `_aglCreateContext` 1, `_aglSwapBuffers` 1. The scan found zero ASCII strings for `DRAW_STREAM`, `g3_rec`, `nd3d`, `nagori`, `bridge://h/draw`, `WKWebView`, or `Metal`.
+- **VERIFIED (scoped binary string scan):** Exact matches in this executable: `IDirect3D9` 3, `IDirect3DDevice9` 3, `IDirect3D_Mac` 11, `OpenGL.framework` 2, `_aglChoosePixelFormat` 1, `_aglCreateContext` 1, `_aglSwapBuffers` 1. The scan found zero ASCII strings for `DRAW_STREAM`, `g3_rec`, `nd3d`, `nagori`, `bridge://h/draw`, `WKWebView`, or `Metal`. The symbol-table import scan found 137 undefined AGL/OpenGL symbols, including fixed-function calls `_glBegin`/`_glEnd`, draw calls `_glDrawArrays`/`_glDrawElements`, texture calls `_glBindTexture`/`_glTexImage2D`, shader-program calls `_glProgramStringARB`, and readback `_glReadPixels`.
 - **VERIFIED:** The executable's strings and imports establish a legacy D3D9-to-AGL/OpenGL Mac backend. **NOT FOUND:** evidence in this executable of the Nagori stream protocol, the `bridge://h/draw` handler, or a Metal renderer. This is a string/symbol-table scan, not a full disassembly; absence from that scan is not proof that no semantically equivalent code exists.
 - **UNVERIFIED:** Whether any Mac backend logic can be reused or adapted to the iOS app. Its existence does not identify the native iOS bridge consumer or convert the Mac OpenGL backend into Metal.
 
@@ -681,3 +681,23 @@ Metal count=0
 ~~~
 
 Command-line availability check: Node.js was available; `wabt`, `@webassemblyjs/wasm-parser`, `wasm-disassembler`, `binaryen`, `llvm-objdump`, `objdump`, `otool`, `nm`, `strings`, `dumpbin`, and Python `capstone` were not found in the environment. No tools were installed, no binary was executed, no package file was changed, and no binary was uploaded.
+
+
+Raw symbol-table import scan:
+
+~~~text
+GL_AGL_SYMBOLS=137 UNDEFINED_IMPORTS=137
+IMPORT _aglChoosePixelFormat
+IMPORT _aglCreateContext
+IMPORT _aglSwapBuffers
+IMPORT _glBegin
+IMPORT _glEnd
+IMPORT _glBindBufferARB
+IMPORT _glBindTexture
+IMPORT _glDrawArrays
+IMPORT _glDrawElements
+IMPORT _glProgramStringARB
+IMPORT _glReadPixels
+IMPORT _glTexImage2D
+IMPORT _glViewport
+~~~
