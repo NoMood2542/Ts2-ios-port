@@ -399,3 +399,91 @@ The WASM metadata run used Node.js: read the gzip bytes, `zlib.gunzipSync`, calc
 - `index.html:1974-1979,2166-2170` — worker routing and app-only flag.
 - `sims2_recomp.js` — minified runtime; memory setup near byte offset 3,323; worker pool near 9,425; ASM_CONSTS near 73,564.
 - `sims2_recomp.wasm.gz` — compressed module analyzed in memory.
+
+
+## Follow-up static REA: D3D9 method dispatch
+
+### WASM name-section and wrapper evidence
+
+This was a read-only parse of the existing `sims2_recomp.wasm.gz`. The gzip was expanded in memory, compiled for metadata, and parsed as bytes; the module was **not instantiated or executed**.
+
+- **VERIFIED:** Decompressed module: 115,107,797 bytes, SHA-256 `4db803654e86d0864abac38dfff775482249c40285891eb629c51e2a48eb58c2`. Compressed gzip: 22,753,645 bytes, SHA-256 `adfff6b44009ed1dff918defc0201c8315c74edaa92c0ce3608712a70ced0746`.
+- **VERIFIED:** Node.js WebAssembly metadata: 81 imports (80 functions plus imported memory), 80 exports, and 93,700 defined code bodies. The imported memory is `env.memory`; the JavaScript runtime creates a fixed shared memory of 16,384 pages (1 GiB) and configures an eight-worker pthread pool (see the earlier runtime settings above).
+- **VERIFIED:** The WASM `name` custom section names `nd3d_direct` as function #2127, `gcall` as #2129, and `method` as #2149.
+- **VERIFIED:** The name section contains 119 `m_DEV_0..118` wrappers, 17 `m_D3D_0..16` wrappers, and 10 `m_SWAP_0..9` wrappers.
+- **VERIFIED:** Their bodies pass type/slot integer pairs to function #2149. Representative raw function-body bytes (including the zero-local-count prefix) are:
+
+~~~text
+m_DEV_0   #2148: 00 41 00 41 00 10 e5 10 0b
+m_DEV_118 #2267: 00 41 00 41 76 10 e5 10 0b
+m_D3D_0   #2268: 00 41 01 41 00 10 e5 10 0b
+m_D3D_16  #2284: 00 41 01 41 10 10 e5 10 0b
+m_SWAP_0  #2418: 00 41 0a 41 00 10 e5 10 0b
+m_SWAP_9  #2427: 00 41 0a 41 09 10 e5 10 0b
+~~~
+
+The immediate values decode to type 0 for `DEV`, type 1 for `D3D`, type 10 for `SWAP`; the second constant is the slot number; `10 e5 10` is a direct call to function #2149. The WASM data strings contain 119 distinct `DEV.*` labels, 17 `D3D.*` labels, and 10 `SWAP.*` labels. Those labels include such calls as `DEV.DrawPrimitive`, `DEV.DrawIndexedPrimitive`, `DEV.SetRenderTarget`, `DEV.Present`, `D3D.CreateDevice`, and `SWAP.Present`.
+
+- **VERIFIED:** This establishes a D3D9-shaped interface/method dispatcher in the WASM and its three type tags and slot ranges.
+- **HIGH-CONFIDENCE INFERENCE:** Type 0 is `IDirect3DDevice9`, type 1 is `IDirect3D9`, and type 10 is `IDirect3DSwapChain9`. The wrapper prefixes, embedded method-label prefixes, and exact slot counts align with Microsoft's interface documentation for [IDirect3DDevice9](https://learn.microsoft.com/en-us/windows/win32/api/d3d9/nn-d3d9-idirect3ddevice9), [IDirect3D9](https://learn.microsoft.com/en-us/windows/win32/api/d3d9/nn-d3d9-idirect3d9), and [IDirect3DSwapChain9](https://learn.microsoft.com/en-us/windows/win32/api/d3d9/nn-d3d9-idirect3dswapchain9).
+- **UNVERIFIED:** The complete descriptor-table contents, numeric slot-to-method mapping, per-method argument layouts, pointer/resource lifetime rules, and exact serialized CALL fields. A matching count and prefix is strong cross-checking evidence, but it does not substitute for recovering the descriptor table itself.
+- **VERIFIED / UNVERIFIED boundary:** The WASM contains the strings `NAGORI_D3D_STREAM` and the short log text “the app's stream starts at the next Present.” A direct text scan of `port.json`, `index.html`, `sims2_recomp.js`, and `shrek2-glue.js` found no `NAGORI_D3D_STREAM` setting. Its runtime value and exact effect therefore remain **UNVERIFIED**.
+
+Raw Node.js metadata output from the in-memory gzip pass:
+
+~~~text
+GZ_BYTES=22753645
+GZ_SHA256=adfff6b44009ed1dff918defc0201c8315c74edaa92c0ce3608712a70ced0746
+WASM_BYTES=115107797
+WASM_SHA256=4db803654e86d0864abac38dfff775482249c40285891eb629c51e2a48eb58c2
+IMPORT_COUNT=81
+EXPORT_COUNT=80
+~~~
+
+### Public upstream renderer source comparison
+
+The following source was fetched from public repository `phys-winner/pc_decomp_ts2` at pinned commit `3bebe11e1067af564a3e43e3b943a6a8ed82413b`. SHA-256 values below were computed from the raw GitHub file bytes in memory; Git blob IDs are also recorded separately.
+
+| Source path at pinned commit | Bytes | SHA-256 | Git blob ID |
+|---|---:|---|---|
+| `android/host/d3d9_device.c` | 66,669 | `6515fae3f43e87ff51d8c0e525f38b89f99a3d6085c407d00dda2acbf1decb74` | `c8ead5ec2e53b4f5cdbd8d66594bc02ba59ff2ac` |
+| `android/host/d3d9_gl.c` | 108,319 | `5908987624fd333300072fc8debb47c492d929475f468214fec19f60b0e13003` | `76818a68613e8ff36bf3bde18d016796f744b438` |
+| `android/host/d3d9_shader.c` | 82,988 | `70d284238851ab56199b0aa8aba704661a5a1bf9b3d79e564badc3f110f07817` | `8948bfae512d96888793f7db264b16de63780fce` |
+| `android/host/d3d9_internal.h` | 24,646 | `199d4e2864fcde134024cee88c7ecefa89b2f46c380dd1e1e953d9a92d468ebd` | `db54cf59e85fa8d68ba50d4b2b2a1360f9d626dc` |
+| `android/render/s2r_draw.c` | 19,917 | `43a00591cd99d3c6a520147887c693d820a01512a75b08269f6b3db05d36e421` | `0cecb7ccf2c5baa673edd59aff8ab327aefb271f` |
+| `android/render/s2r_shaderlib.c` | 20,589 | `121e9b33348ff8a4de3bc2770039027c41ba6187236329ede30dfabbc75f8db8` | `fb73fff04548272926ca11e9e7f29bc7aba2fcc5` |
+
+Source excerpts and what they establish:
+
+- [`d3d9_internal.h:1-7`](https://github.com/phys-winner/pc_decomp_ts2/blob/3bebe11e1067af564a3e43e3b943a6a8ed82413b/android/host/d3d9_internal.h#L1-L7): “Direct3D 9 on OpenGL ES 3.2”; render targets are GL textures with a Y-orientation rule, and only final presentation flips to the window.
+- [`d3d9_shader.c:1-11`](https://github.com/phys-winner/pc_decomp_ts2/blob/3bebe11e1067af564a3e43e3b943a6a8ed82413b/android/host/d3d9_shader.c#L1-L11): the source translates D3D9 shader bytecode through MojoShader into GLSL ES 3.00 and patches D3D-specific behavior such as half-pixel offset and alpha testing.
+- [`d3d9_device.c:466-475`](https://github.com/phys-winner/pc_decomp_ts2/blob/3bebe11e1067af564a3e43e3b943a6a8ed82413b/android/host/d3d9_device.c#L466-L475): presentation is queued through the renderer thread and selects between `s2r_present` and `d3d_gl_present`.
+- [`d3d9_gl.c:1122-1126`](https://github.com/phys-winner/pc_decomp_ts2/blob/3bebe11e1067af564a3e43e3b943a6a8ed82413b/android/host/d3d9_gl.c#L1122-L1126) and [`d3d9_gl.c:2061-2065`](https://github.com/phys-winner/pc_decomp_ts2/blob/3bebe11e1067af564a3e43e3b943a6a8ed82413b/android/host/d3d9_gl.c#L2061-L2065): the GLES backend has separate draw and present paths.
+- [`s2r_draw.c:1-9`](https://github.com/phys-winner/pc_decomp_ts2/blob/3bebe11e1067af564a3e43e3b943a6a8ed82413b/android/render/s2r_draw.c#L1-L9) and [`s2r_draw.c:361-389`](https://github.com/phys-winner/pc_decomp_ts2/blob/3bebe11e1067af564a3e43b943a6a8ed82413b/android/render/s2r_draw.c#L361-L389): the native render thread resolves device state into an `s2r_draw` packet; POSITIONT handling and D3D9 shader state are resolved before a backend draw.
+- [`s2r_shaderlib.c:1-10`](https://github.com/phys-winner/pc_decomp_ts2/blob/3bebe11e1067af564a3e43b943a6a8ed82413b/android/render/s2r_shaderlib.c#L1-L10): game/fixed-function shader records are packed in a separate checked library, not compiled into the runtime library.
+
+These are useful implementation references for D3D9 state, resources, shaders, draw calls, and present behavior. They are **Android GLES/EGL source**, not the iOS Nagori `bridge://h/draw` consumer and not a D3D9-to-Metal implementation.
+
+- **NOT FOUND (scoped):** The extracted package has no native bridge/renderer source or DRAW_STREAM specification. Searches in the pinned public repository's indexed default-branch source returned zero hits for `DRAW_STREAM`, `nd3d_dev.c`, `g3_rec`, and `NAGORI_D3D`; this is limited to that repository/search index and does not establish absence from private code or other repositories.
+- **UNVERIFIED:** Whether Nagori's encrypted executable has an additional iOS D3D9 stream consumer. Its IPA main executable remains marked FairPlay encrypted (`cryptid=1`), so the visible Dolphin Metal symbols do not answer that question.
+
+### Reproduction commands and raw outputs
+
+The binary was read from the existing E: drive location. These commands only read the package and keep decompressed data in memory:
+
+~~~powershell
+node -e 'const fs=require("fs"),zlib=require("zlib"),c=require("crypto"),p=String.raw`E:\สำเนาของ sims2-mac.port.short-20-en\sims2_recomp.wasm.gz`; const gz=fs.readFileSync(p), b=zlib.gunzipSync(gz), m=new WebAssembly.Module(b); console.log("GZ_BYTES="+gz.length); console.log("GZ_SHA256="+c.createHash("sha256").update(gz).digest("hex")); console.log("WASM_BYTES="+b.length); console.log("WASM_SHA256="+c.createHash("sha256").update(b).digest("hex")); console.log("IMPORT_COUNT="+WebAssembly.Module.imports(m).length); console.log("EXPORT_COUNT="+WebAssembly.Module.exports(m).length);'
+~~~
+
+Representative static name/body parse output:
+
+~~~text
+NAME_FUNC=2127    nd3d_direct
+NAME_FUNC=2129    gcall
+NAME_FUNC=2149    method
+m_DEV_0   #2148: 00 41 00 41 00 10 e5 10 0b
+m_D3D_0   #2268: 00 41 01 41 00 10 e5 10 0b
+m_SWAP_0  #2418: 00 41 0a 41 00 10 e5 10 0b
+IMPORTED_FUNCTIONS=80 CODE_FUNCTIONS=93700
+~~~
+
