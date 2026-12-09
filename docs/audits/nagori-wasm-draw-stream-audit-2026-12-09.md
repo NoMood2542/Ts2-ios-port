@@ -426,7 +426,7 @@ The immediate values decode to type 0 for `DEV`, type 1 for `D3D`, type 10 for `
 
 - **VERIFIED:** This establishes a D3D9-shaped interface/method dispatcher in the WASM and its three type tags and slot ranges.
 - **HIGH-CONFIDENCE INFERENCE:** Type 0 is `IDirect3DDevice9`, type 1 is `IDirect3D9`, and type 10 is `IDirect3DSwapChain9`. The wrapper prefixes, embedded method-label prefixes, and exact slot counts align with Microsoft's interface documentation for [IDirect3DDevice9](https://learn.microsoft.com/en-us/windows/win32/api/d3d9/nn-d3d9-idirect3ddevice9), [IDirect3D9](https://learn.microsoft.com/en-us/windows/win32/api/d3d9/nn-d3d9-idirect3d9), and [IDirect3DSwapChain9](https://learn.microsoft.com/en-us/windows/win32/api/d3d9/nn-d3d9-idirect3dswapchain9).
-- **UNVERIFIED:** The complete descriptor-table contents, numeric slot-to-method mapping, per-method argument layouts, pointer/resource lifetime rules, and exact serialized CALL fields. A matching count and prefix is strong cross-checking evidence, but it does not substitute for recovering the descriptor table itself.
+- **UNVERIFIED:** The complete descriptor-table contents, signature-character meanings, pointer/resource lifetime rules, and exact serialized CALL fields. Follow-up work reconstructs the D3D9 slots and many per-method signature strings, but not the native bridge's byte-level argument decoding.
 - **VERIFIED / UNVERIFIED boundary:** The WASM contains the strings `NAGORI_D3D_STREAM` and the short log text “the app's stream starts at the next Present.” A direct text scan of `port.json`, `index.html`, `sims2_recomp.js`, and `shrek2-glue.js` found no `NAGORI_D3D_STREAM` setting. Its runtime value and exact effect therefore remain **UNVERIFIED**.
 
 Raw Node.js metadata output from the in-memory gzip pass:
@@ -544,3 +544,44 @@ m_SWAP_0  #2418: 00 41 0a 41 00 10 e5 10 0b
 ~~~
 
 The instruction bytes decode as: `00` zero local groups; `41 <type>` signed `i32.const` type; `41 <slot>` signed `i32.const` slot; `10 e5 10` direct `call 2149`; `0b` end. Type-family identification is therefore verified from the WASM, while interface method names are crosschecked against the public D3D9 ABI header.
+
+
+## Follow-up static REA: CALL method argument descriptors (2026-12-10)
+
+### Descriptor-table reconstruction
+
+I reconstructed the relevant static memory in memory only. Function #82 `__wasm_init_memory` initializes the 57 passive data segments with 112 `memory.init`/`memory.fill` operations; function #2128 `init` writes the method-count and signature-pointer tables; function #2149 `method` and function #2410 `call_record` read them. The WASM was never instantiated or executed.
+
+- **VERIFIED:** The byte table begins at linear-memory address `34693456` and uses `119 * type + slot`; the signature-pointer table begins at `34688208` and uses `476 * type + 4 * slot`.
+- **VERIFIED:** The byte table is used as the number of argument descriptors for a method. For normal methods it matches the NUL-terminated signature string length. Function #2149 reads the byte, then the signature pointer; its type-10 branch deliberately skips the signature-pointer lookup.
+- **VERIFIED:** The pointer table resolves into NUL-terminated strings in the initialized static data. Examples for type 0 (`IDirect3DDevice9`) are below. Method names use the standard vtable slot mapping documented above.
+
+| Type / slot | D3D9 method | Count byte | Signature pointer | Raw signature |
+|---|---|---:|---:|---|
+| 0 / 17 | `Present` | 0 | 33,759,738 | `rrxx` |
+| 0 / 23 | `CreateTexture` | 8 | 33,760,062 | `uuuuuuPx` |
+| 0 / 26 | `CreateVertexBuffer` | 6 | 33,760,064 | `uuuuPx` |
+| 0 / 27 | `CreateIndexBuffer` | 6 | 33,760,064 | `uuuuPx` |
+| 0 / 37 | `SetRenderTarget` | 2 | 33,780,572 | `uo` |
+| 0 / 43 | `Clear` | 6 | 33,763,022 | `uRuufu` |
+| 0 / 47 | `SetViewport` | 1 | 33,762,886 | `v` |
+| 0 / 57 | `SetRenderState` | 2 | 33,762,914 | `uu` |
+| 0 / 65 | `SetTexture` | 2 | 33,780,572 | `uo` |
+| 0 / 69 | `SetSamplerState` | 3 | 33,762,908 | `uuu` |
+| 0 / 81 | `DrawPrimitive` | 3 | 33,762,908 | `uuu` |
+| 0 / 82 | `DrawIndexedPrimitive` | 6 | 33,762,905 | `uiuuuu` |
+| 0 / 83 | `DrawPrimitiveUP` | 4 | 33,763,033 | `uuDu` |
+| 0 / 84 | `DrawIndexedPrimitiveUP` | 8 | 33,763,038 | `uuuuNuDu` |
+| 0 / 86 | `CreateVertexDeclaration` | 2 | 33,813,579 | `eP` |
+| 0 / 91 | `CreateVertexShader` | 2 | 33,813,569 | `kP` |
+| 0 / 94 | `SetVertexShaderConstantF` | 3 | 33,763,047 | `uCu` |
+| 0 / 100 | `SetStreamSource` | 4 | 33,762,912 | `uouu` |
+| 0 / 104 | `SetIndices` | 1 | 33,780,965 | `o` |
+| 0 / 106 | `CreatePixelShader` | 2 | 33,813,569 | `kP` |
+| 0 / 109 | `SetPixelShaderConstantF` | 3 | 33,763,047 | `uCu` |
+
+- **VERIFIED:** `Present` has a zero count byte despite a stored `rrxx` string. The table therefore records special cases as well as ordinary argument sequences; the present call's role as a frame boundary is independently reflected in the embedded WASM logs and the page's app-draw bridge.
+- **VERIFIED:** Type 10 (`SWAP`) has wrappers `m_SWAP_0..9`, but the initializer does not populate corresponding method-count/signature entries. Function #2149 explicitly bypasses the signature-pointer lookup when type=10. This is a distinct/special path; the actual native behavior for swap-chain methods is **UNVERIFIED**.
+- **UNVERIFIED:** Meanings of the individual signature characters (`u`, `o`, `r`, `x`, `P`, `C`, `D`, `N`, etc.), how out parameters and guest pointers are copied, and how the iOS native consumer translates the signature to CALL payload bytes. The strings are recovered exactly; assigning a character type without decoding its helper path would be speculation.
+
+Raw values above came from static reconstruction of the passive data and stores in `init`. No data was written back to the package. This narrows the next reverse-engineering target to the character-dispatch path in `call_record` and the missing type-10 consumer behavior.
