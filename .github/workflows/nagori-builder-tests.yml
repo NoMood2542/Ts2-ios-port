@@ -1,0 +1,42 @@
+name: Nagori ZIP Builder Tests
+
+on:
+  push:
+    branches:
+      - work/nagori-zip-builder
+    paths:
+      - tools/nagori_zip_builder.py
+      - tests/test_nagori_zip_builder.py
+      - schemas/sims2-nagori-engine-manifest.schema.json
+      - docs/NAGORI_ZIP_BUILDER.md
+      - .github/workflows/nagori-builder-tests.yml
+  pull_request:
+    paths:
+      - tools/nagori_zip_builder.py
+      - tests/test_nagori_zip_builder.py
+      - schemas/sims2-nagori-engine-manifest.schema.json
+      - docs/NAGORI_ZIP_BUILDER.md
+      - .github/workflows/nagori-builder-tests.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Compile Python source
+        run: python -m py_compile tools/nagori_zip_builder.py tests/test_nagori_zip_builder.py
+      - name: Run builder tests
+        run: python -m unittest discover -s tests -p "test_nagori_zip_builder.py" -v
