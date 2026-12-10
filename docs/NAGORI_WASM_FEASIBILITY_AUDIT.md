@@ -134,3 +134,36 @@ Build the ZIP with the validated engine manifest, import it into the user's Nago
 - Emscripten pthread requirements: https://emscripten.org/docs/porting/pthreads.html
 - Emscripten memory settings / MAXIMUM_MEMORY: https://emscripten.org/docs/tools_reference/settings_reference.html
 - Chrome guidance on WASM workers, COOP/COEP and runtime testing: https://developer.chrome.com/docs/modern-web-guidance/guides/wasm/cpp-on-the-web
+
+## Gate 1 follow-up — exact build-pipeline blockers
+
+A second source pass inspected the pinned upstream tools/lift_sims2.py, tools/build_android.py, android/runtime/recomp_types.h, tools/liftlib.py, port.example.json and .gitignore.
+
+### 1. Generated C is a local build product
+
+- tools/lift_sims2.py reads the hash-pinned PE images from original/Sims2EP9.exe and original/ijl15.dll, as configured by the ignored local port.json.
+- It validates each input SHA-256 against the Legacy pins before generating generated/sims2-x86/, generated/ijl15-x86/, and generated/dispatch/.
+- Each generated module's report.json enumerates the C translation units; tools/build_android.py:generated_sources() uses those reports to select the files.
+- The upstream .gitignore excludes original game binaries and generated/build outputs. Those files are not present in the audited public Git tree. This is intentional and must remain so; do not commit the Legacy EXE, DLL, lifted C, or game data into this repository.
+
+### 2. Existing --compile-only is not a WASM target
+
+The upstream Android builder's --compile-only flag suppresses host and renderer source loops, but it still uses its hard-coded Android NDK target and Android-specific compiler flags. It is not an Emscripten build mode and cannot be reused by changing only the compiler executable.
+
+### 3. Current runtime header rejects wasm32 before compilation
+
+At the audited commit, android/runtime/recomp_types.h has an architecture guard that errors unless the target is ARM32/ARM64 (or its explicit Linux x86-64 desktop-test mode). It also defines the ARM64 guest base as 0x2000000000 and a 4 GiB span. A wasm32 compiler therefore cannot consume this header unchanged.
+
+A compile-only probe may use a separate temporary WASM compatibility header to test generated C syntax and compiler assumptions, but it must not be represented as a working guest-memory implementation. The probe must not fake __arm__ or __aarch64__ globally, because that would select target-specific compiler/system-header paths and conceal ABI errors. The temporary header must be explicit, versioned, and restricted to this compile experiment.
+
+### 4. Reproducible Gate 1 input contract
+
+Before the first meaningful Emscripten run, the local source workspace must contain:
+- the pinned Legacy EP9 executable and ijl15.dll with the exact hashes already recorded in the input audit;
+- a valid local port.json mapping those images to original/;
+- generated Sims2 and ijl15 module directories, each with a non-empty report.json, source list and generated headers;
+- the merged dispatch source and both module headers.
+
+The probe should then compile every translation unit named by the two reports plus the dispatch translation unit, using a temporary WASM-only runtime-header shim and a separate output directory. It must emit a machine-readable manifest containing source count, per-source compiler result, diagnostics, compiler version, exact upstream commit, image hashes, shim hash, and unresolved-symbol inventory (from the resulting object files). No link-to-playable-engine claim is permitted.
+
+**Gate 1 status: BLOCKED — source selection and target-header incompatibility are now identified; no Emscripten compile has yet been run.** The next implementation task is a narrowly scoped local probe script and its test fixture. It must not require uploading the user's full game installation or committing any game-derived artifacts to GitHub.
