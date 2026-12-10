@@ -138,6 +138,12 @@ def collect_inputs(root: Path) -> tuple[list[tuple[str, Path]], dict[str, str]]:
 def run_probe(args: argparse.Namespace) -> int:
     root = Path(args.upstream_root).resolve()
     output = Path(args.output).resolve()
+    if output.is_relative_to((root / "original").resolve()):
+        raise ValueError("probe output must not be written inside the original game directory")
+    git = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], text=True, capture_output=True, check=False)
+    if git.returncode or git.stdout.strip() != UPSTREAM_COMMIT:
+        raise ValueError(f"upstream checkout must be pinned at {UPSTREAM_COMMIT}; found {git.stdout.strip() or git.stderr.strip()}")
+    upstream_head = git.stdout.strip()
     output.mkdir(parents=True, exist_ok=True)
     logs = output / "logs"
     objects = output / "objects"
@@ -224,7 +230,7 @@ def run_probe(args: argparse.Namespace) -> int:
         "schema": "nagori-wasm-compile-probe-v1",
         "status": "COMPILE_PASS" if all(r["returncode"] == 0 for r in results) else "COMPILE_FAIL",
         "upstream_commit_expected": UPSTREAM_COMMIT,
-        "upstream_head": None,
+        "upstream_head": upstream_head,
         "images_sha256": image_hashes,
         "compiler": compiler,
         "compiler_version": (version.stdout or version.stderr).strip(),
