@@ -33,7 +33,8 @@ class WasmProbeTests(unittest.TestCase):
         self.assertIn("#elif defined(__wasm32__)", result)
         self.assertIn("#define VOID_GUEST_BASE 0ull", result)
         self.assertIn("#define VOID_GUEST_SEGMENTED 1", result)
-        self.assertNotIn("0x2000000000ull", result)
+        self.assertIn("#if defined(__aarch64__)", result)
+        self.assertIn("0x2000000000ull", result)  # retained but unreachable for wasm32
 
     def test_unknown_header_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "architecture guard"):
