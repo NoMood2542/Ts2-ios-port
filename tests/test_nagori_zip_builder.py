@@ -44,6 +44,9 @@ class NagoriZipBuilderTests(unittest.TestCase):
         exe_path.parent.mkdir(parents=True, exist_ok=True)
         exe_path.write_bytes(exe)
         dll_path.write_bytes(dll)
+        (self.game / "Base" / "Extras").mkdir(parents=True, exist_ok=True)
+        (self.game / "Base" / "Extras" / "pack-note.txt").write_text("keep me", encoding="utf-8")
+        (self.game / "EP9" / "TSBin" / "crashpad_handler.exe").write_bytes(b"auxiliary pack file")
 
         wasm_path = self.engine / "sims2_recomp.wasm.gz"
         wasm_path.write_bytes(gzip.compress(WASM_MINIMAL, mtime=0))
