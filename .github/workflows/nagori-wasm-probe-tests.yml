@@ -1,0 +1,24 @@
+name: Nagori WASM probe unit tests
+
+on:
+  push:
+    branches: [work/nagori-wasm-compile-probe]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile Python
+        run: python -m py_compile tools/nagori_wasm_compile_probe.py tests/test_nagori_wasm_compile_probe.py
+      - name: Unit tests
+        run: python -m unittest discover -s tests -p "test_nagori_wasm_compile_probe.py" -v
