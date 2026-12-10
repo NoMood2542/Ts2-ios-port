@@ -1,0 +1,214 @@
+# R9 Gate 3A — Guest-Memory Reconstruction Status
+
+**Status date:** 11 December 2026  
+**Project:** The Sims 2 Legacy Collection → Nagori iOS  
+**Workstream:** R9 WebAssembly guest-memory reconstruction  
+**Gate:** 3A — establish a valid and functionally meaningful guest-memory module
+
+> **Evidence boundary:** This status consolidates the R9 and R9.1 handoffs supplied in the project conversation. The local worker's files are reported under local Windows paths and have not been committed to this repository or independently re-executed during this documentation update. Hashes and test outcomes below are therefore recorded as **reported**, not independently verified.
+
+## Executive status
+
+**R9 is PARTIAL. R9.1 is NOT PASSING. Gate 3A is OPEN.**
+
+The work has progressed beyond a blank-slate investigation: the project handoff reports that R7.1 passed a minimal WebAssembly memory smoke test, and R9 produced WAT-to-WASM bytes. However, the original R9 candidate failed WebAssembly module validation, and the subsequent R9.1 experimental WAT still failed at the parsing/translation stage. There is no verified R9.1 WASM binary, module instantiation, or complete guest-memory implementation.
+
+The objective is not merely to make a WAT file compile. It is to reconstruct enough of the original Sims 2 Legacy guest-memory contract for the existing lifted game code to operate correctly under the R9 WebAssembly/Nagori architecture.
+
+## Milestone ledger
+
+| Milestone | Current status | Evidence / limitation |
+|---|---|---|
+| R7.1 minimal WASM memory smoke test | **REPORTED PASS** | Reported in the project handoff; original test artifacts were not included in this repository update. |
+| R9 WAT parse / binary encoding | **REPORTED PASS** | Earlier R9 handoff says `wasmtime.wat2wasm()` produced bytes. |
+| R9 WASM module validation | **FAIL** | Earlier error: `type mismatch: expected i32 but nothing on stack`, attributed to `write_guest_memory` declaring `(result i32)` while ending in `i32.store`. |
+| R9 module instantiation | **NOT REACHED** | Validation had not passed. |
+| R9 allocator / free / region / protection semantics | **INCOMPLETE** | Original contract not fully represented or tested. |
+| R9.1 WAT parsing / translation | **FAIL — REPORTED** | Newer LFM report says `expected an instruction` at line 11, column 28. |
+| R9.1 WASM binary generation | **NOT GENERATED** | Worker explicitly reports no valid `guest_memory_r9_1.wasm`. A placeholder, if present, is not a generated or validated module. |
+| R9.1 module validation / instantiation | **NOT REACHED** | The R9.1 candidate did not get past the reported WAT parsing/translation failure. |
+| Gemini Carbon independent review | **PENDING** | The review packet is prepared material, not a completed independent review. |
+| Gate 3A closure | **OPEN** | Requires reproducible validation, instantiation and functional memory tests, plus an API completeness assessment. |
+
+## R9: first demonstrated defect
+
+The earlier R9 handoff reported:
+
+```
+type mismatch: expected i32 but nothing on stack
+```
+
+The reported cause was a return-type mismatch in `write_guest_memory`:
+
+- The function declared `(result i32)`.
+- Its final `i32.store` consumes the address and value and does not leave an integer result.
+- The function therefore did not satisfy its declared result type.
+
+The R9.1 assignment correctly required checking the original API contract before changing the function:
+
+- If the original operation is void, remove the incorrect result declaration.
+- If it returns a status, implement a meaningful status based on actual operation success or failure.
+- Do not insert an arbitrary constant solely to satisfy the validator.
+
+This explains the **reported R9 validation error**. It does not explain the later R9.1 parser error, which is a separate failure on a later experimental file.
+
+## R9.1: latest local-worker report
+
+The local LFM worker reported the following output location:
+
+`E:\Astra_Qwythos_Handoff_2026-10-02\`
+
+Reported artifacts:
+
+| Artifact | Reported state |
+|---|---|
+| `guest_memory_r9_1.wat` | Experimental WAT, 487 bytes |
+| `guest_memory_r9_1.diff` | Draft diff against original |
+| `guest_memory_r9_1.wasm` | **Not generated as a valid binary** |
+| `r9_parse.log` | Present locally |
+| `r9_execution.log` | Present locally |
+| `guest_memory_inventory.json` | Present locally |
+| `GATE3A_R9_REPORT.md` | Present locally |
+| `GEMINI_R9_REVIEW_PACKET.md` | Present locally |
+
+Reported SHA-256 of `guest_memory_r9_1.wat`:
+
+`7dd0b974809e9f243a80efc165f74b9666bdffff8f5e27e1e3b7d96a5470e6a0`
+
+Reported R9.1 error:
+
+```
+expected an instruction at line 11:28
+```
+
+The worker says it removed `(result i32)` from `write_guest_memory` and changed the body to use `(i32.store $guest-memory $value)`, but the same parse/translation error persisted. The complete WAT source and corresponding logs must be inspected before identifying the actual offending token or syntax rule.
+
+### Important discrepancy to resolve
+
+The worker attributes the parser error to a supposed comma-separated expression/body-list quirk. This explanation is **UNVERIFIED** and must not be treated as the WAT grammar or accepted as the root cause without a minimal reproducer using the actual Wasmtime parser/version.
+
+There are two distinct reported failure stages:
+
+1. **R9:** WAT encoding reportedly succeeded; module validation failed with a type mismatch.
+2. **R9.1:** the revised WAT reportedly fails parsing/translation with `expected an instruction`; a valid WASM binary was not generated.
+
+Do not merge these errors into one diagnosis or claim that the R9.1 return-type edit fixed the module.
+
+The worker also reports an expected hash for `guest_memory_r9.wat` of:
+
+`A54FCDAECDA057EC5406819C3B72FF8B8FB2443706C480A89495A3119F38BBEF`
+
+This value and its exact baseline-file association have not been independently verified. Preserve the original and experimental files separately and calculate hashes from the actual files before using this as a provenance check.
+
+## Intended memory model and unresolved API contract
+
+The worker describes the R9 candidate as aiming for a flat 65,536-page (4 GiB) guest-memory window and reports that the following primitives/functions are represented in the experimental WAT:
+
+- `memory.size`, `memory.grow`
+- `i32.load`, `i32.store`, `local.get`
+- `pages`, `grow_one`
+- `read_guest_memory`, `write_guest_memory`
+- `alloc_guest_memory`
+
+This is an inventory of reported code, **not evidence that the 4 GiB model or these operations work**. In particular, a memory32 design with a 65,536-page ceiling does not establish that the runtime can reserve, grow to, or practically use that amount of memory.
+
+The intended Legacy guest-memory operations still need an explicit function-by-function contract and implementation:
+
+| Original operation | Current R9/R9.1 finding | Required proof |
+|---|---|---|
+| Guest-VA translation | Intended, not demonstrated | Correct mapping from 32-bit guest VA to linear-memory offset, including base/range validation. |
+| Region allocation | Incomplete / placeholder reported | Requested byte size, page rounding, overflow-safe arithmetic, actual growth, allocation failure handling and overlap rejection. |
+| Region release | Unresolved | Valid metadata-based free/reuse strategy; do not attempt to shrink WebAssembly memory using a negative `memory.grow`. |
+| Read | Reported incomplete in prior review | Explicit address parameter, correct load, return type and bounds checks. |
+| Write | R9 return mismatch; R9.1 parser failure reported | Correct API return contract, address/value stack operands, bounds checks and a verified write/read round trip. |
+| Read-only protection | Unresolved | Define whether this is logical metadata only or actual enforcement. Do not claim native `mprotect` equivalence. |
+| Writable protection | Unresolved | Define metadata transitions and test every affected access path. |
+| Region tracking | Incomplete / unresolved | Track base, length, allocation state and protection; reject overlaps and invalid ranges. |
+| Bounds checking | Incomplete / unresolved | Check full access width and prevent integer overflow, including accesses crossing region boundaries. |
+| Repeated allocation / reuse | Not demonstrated | Allocate, free, reallocate and prove allocator metadata remains consistent. |
+
+### WebAssembly semantic constraints
+
+- `memory.grow` grows linear memory; it does not provide a corresponding shrink operation.
+- A zero-page growth request does not allocate additional pages.
+- Successful growth returns the previous page count; failure is reported as `-1` by the instruction.
+- Logical protection metadata is not automatically hardware-enforced read-only/no-access protection for individual guest regions.
+
+The implementation must make these differences explicit rather than pretending WebAssembly linear memory is equivalent to native virtual memory.
+
+## Required R9.1 recovery and validation sequence
+
+The local worker's next task remains R9.1: recover an actual valid module without inventing functionality or overwriting evidence.
+
+1. Preserve and hash the original `guest_memory.wat`, R9 reconstruction and all previous logs.
+2. Inspect the complete `guest_memory_r9_1.wat` with line numbers and identify the exact token at line 11, column 28.
+3. Reproduce the failure with the installed Wasmtime 51.0.0 environment and capture the exact parser/encoder diagnostic.
+4. Correct only demonstrated syntax/type defects in a new experimental copy.
+5. Run `wasmtime.wat2wasm()`; write a binary only if conversion succeeds.
+6. Verify WASM magic, byte length and SHA-256.
+7. Run `wasmtime.Module(engine, wasm_bytes)` separately to test module validation.
+8. If validation passes, instantiate with a real Store and Instance; enumerate imports/exports and record traps.
+9. Execute the minimal tests and only then assess API completeness.
+
+### Required R9.1 deliverables
+
+- `guest_memory_r9_1.wat`
+- `guest_memory_r9_1.wasm` — only if genuinely generated
+- `guest_memory_r9_1.diff`
+- `r9_1_validation.log`
+- `r9_1_execution.log`
+- `r9_1_function_mapping.json`
+- `GATE3A_R9_1_REPORT.md`
+- `GEMINI_R9_1_REVIEW_PACKET.md`
+
+The local reports currently use some earlier names (`r9_parse.log`, `r9_execution.log`, `GATE3A_R9_REPORT.md`, `GEMINI_R9_REVIEW_PACKET.md`). Preserve those files; do not silently rename or overwrite prior evidence.
+
+## Gate 3A acceptance criteria
+
+Gate 3A must remain OPEN until these stages are reported separately:
+
+- [ ] Original baseline provenance and hashes verified.
+- [ ] R9.1 WAT parsing succeeds with the actual Wasmtime parser.
+- [ ] Valid WASM binary generated and its hash recorded.
+- [ ] WASM module validation succeeds with `wasmtime.Module`.
+- [ ] Module instantiation succeeds.
+- [ ] Imports and exports are enumerated and understood.
+- [ ] Initial memory size and growth behavior are tested.
+- [ ] Read-before-growth and out-of-bounds traps behave as expected.
+- [ ] Write/read round trip (including value 12345) passes.
+- [ ] Address/range overflow and region overlap are rejected.
+- [ ] Allocation/free/reallocation behavior is demonstrated.
+- [ ] Protection semantics and limitations are explicitly tested/documented.
+- [ ] Every original operation is mapped to a real implementation and test evidence.
+- [ ] Independent Gemini Carbon review is completed and discrepancies are reconciled.
+
+A passing parser or validator alone is not Gate 3A completion.
+
+## Gemini Carbon review boundary
+
+The existing `GEMINI_R9_REVIEW_PACKET.md` is a review packet, not evidence that Gemini has reviewed or approved the implementation.
+
+After R9.1 produces a genuinely valid module and its logs/function mapping are available, send Gemini Carbon:
+
+- Original WAT baseline and hash.
+- R9 and R9.1 WAT files and diffs.
+- Actual R9.1 WASM binary, if generated.
+- Validation and execution logs.
+- Function mapping JSON.
+- R9.1 report and review packet.
+
+Gemini's task is independent provenance, parser, validator, instantiation and functional review. It must distinguish module validity from guest-memory correctness and must not approve incomplete allocator/protection behavior.
+
+## Relationship to the native ARM64 workstream
+
+This R9 WASM experiment is a separate workstream from the native ARM64/Darwin guest-memory-accessor experiment documented elsewhere in this repository.
+
+The native workstream identified a 4 KiB guest-page versus 16 KiB host-page protection problem and found that direct lifted memory accesses can bypass metadata checks. Those findings are important background, but they do **not** prove the R9 WASM implementation works or that the two designs are interchangeable.
+
+Keep the workstreams separate in status reports and do not transfer PASS claims between them.
+
+## Current decision
+
+**Continue R9.1 recovery. Do not proceed to full Legacy engine integration or describe the WASM memory layer as complete.**
+
+The next meaningful result is a reproducible R9.1 module that parses, encodes, validates and instantiates, followed by demonstrable guest-memory operations. Only then should Gate 3A proceed to independent review and closure.
