@@ -131,6 +131,8 @@ class NagoriZipBuilderTests(unittest.TestCase):
             self.assertIn("sims2_recomp.wasm.gz", names)
             self.assertIn("Sims2/Base/TSData/Control/control0.dat", names)
             self.assertIn("Sims2/EP9/TSBin/Sims2EP9.exe", names)
+            self.assertIn("Sims2/Base/Extras/pack-note.txt", names)
+            self.assertIn("Sims2/EP9/TSBin/crashpad_handler.exe", names)
 
     def test_refuses_unverified_host_contract(self):
         path = self.engine / builder.ENGINE_MANIFEST_NAME
