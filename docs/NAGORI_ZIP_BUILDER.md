@@ -35,13 +35,13 @@ The exact Nagori draw/readback contract and the required **port.json** environme
 
 ## Package layout
 
-The ZIP contains **port.json**, the engine's listed runtime files at their declared package paths, and the user's data under **Sims2/**:
+The ZIP contains **port.json**, the engine's listed runtime files at their declared package paths, and the complete contents of every installed Base/EP/SP pack under **Sims2/**:
 
-- **Sims2/Base/TSData/***
-- **Sims2/EP1/TSData/*** through **Sims2/EP9/TSData/***
-- **Sims2/SP1/TSData/***, **SP2**, **SP4**…**SP7** (and SP3 if present)
-- **Sims2/EP9/TSBin/Sims2EP9.exe**
-- **Sims2/EP9/TSBin/ijl15.dll**
+- **Sims2/Base/***
+- **Sims2/EP1/*** through **Sims2/EP9/***
+- **Sims2/SP1/***, **SP2**, **SP4**…**SP7** (and SP3 if present)
+
+This preserves the original pack folder hierarchy, including auxiliary files outside **TSData**. Symlinks are rejected. The pinned EP9 executable and **ijl15.dll** remain inside **Sims2/EP9/TSBin/** as part of that tree.
 
 The tool does not add game data or generated code to GitHub. It never modifies the user's input folder. The output ZIP is created locally using ZIP_STORED to avoid wasting time recompressing large .package and media files. A CRC pass and SHA-256 are performed on the finished archive.
 
