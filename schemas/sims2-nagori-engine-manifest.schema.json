@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sims2-nagori-engine-manifest-v1",
+  "title": "Sims 2 Legacy Nagori Engine Manifest",
+  "description": "Project-local build manifest consumed by tools/nagori_zip_builder.py. This is not an official Nagori schema.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["schema", "game", "target", "nagori_host", "port", "files"],
+  "properties": {
+    "schema": {"const": "sims2-nagori-engine-manifest-v1"},
+    "game": {
+      "type": "object",
+      "required": ["id", "source"],
+      "properties": {
+        "id": {"const": "sims2-legacy-ep9"},
+        "source": {
+          "type": "object",
+          "required": ["exe_sha256", "ijl15_sha256"],
+          "properties": {
+            "exe_sha256": {"const": "7b65c2e8cb3100368d3e10db422768d99ef07169a7cee3aa30e6908aefd0ea88"},
+            "ijl15_sha256": {"const": "41d37bfb0a39017497e0aa373dc01f71ac9c5046c75f7cd269bee52112a5f3a1"}
+          },
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": true
+    },
+    "target": {
+      "type": "object",
+      "required": ["format", "runtime", "wasm_path", "wasm_package_path", "wasm_sha256"],
+      "properties": {
+        "format": {"const": "wasm32-emscripten"},
+        "runtime": {"const": "web"},
+        "wasm_path": {"$ref": "#/$defs/relativePath"},
+        "wasm_package_path": {"$ref": "#/$defs/relativePath"},
+        "wasm_sha256": {"$ref": "#/$defs/sha256"},
+        "wasm_compression": {"enum": ["gzip", "none"]}
+      },
+      "additionalProperties": true
+    },
+    "nagori_host": {
+      "type": "object",
+      "required": ["provider", "status", "contract_id", "contract_version", "evidence"],
+      "properties": {
+        "provider": {"const": "Nagori"},
+        "status": {"enum": ["verified", "unknown"]},
+        "contract_id": {"type": "string", "minLength": 1},
+        "contract_version": {"type": "string", "minLength": 1},
+        "evidence": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["kind", "reference"],
+            "properties": {
+              "kind": {"type": "string", "minLength": 1},
+              "reference": {"type": "string", "minLength": 1}
+            },
+            "additionalProperties": true
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "port": {
+      "type": "object",
+      "required": ["format", "id", "origin", "runtime", "module", "data", "environment"],
+      "properties": {
+        "format": {"const": 1},
+        "id": {"const": "sims2-legacy"},
+        "origin": {"const": "pc"},
+        "runtime": {"const": "web"},
+        "module": {"const": "index.html"},
+        "data": {
+          "type": "object",
+          "required": ["kind", "root", "required"],
+          "properties": {
+            "kind": {"const": "pc-folder"},
+            "root": {"const": "Sims2"},
+            "required": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/relativePath"}}
+          },
+          "additionalProperties": true
+        },
+        "environment": {"type": "object"}
+      },
+      "additionalProperties": true
+    },
+    "files": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["source", "package_path", "sha256"],
+        "properties": {
+          "source": {"$ref": "#/$defs/relativePath"},
+          "package_path": {"$ref": "#/$defs/relativePath"},
+          "sha256": {"$ref": "#/$defs/sha256"}
+        },
+        "additionalProperties": true
+      }
+    }
+  },
+  "$defs": {
+    "relativePath": {
+      "type": "string",
+      "minLength": 1,
+      "not": {"pattern": "(^/|\\\\|(^|/)\\.\\.?(/|$))"}
+    },
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+  }
+}
