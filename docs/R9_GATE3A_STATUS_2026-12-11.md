@@ -212,3 +212,91 @@ Keep the workstreams separate in status reports and do not transfer PASS claims 
 **Continue R9.1 recovery. Do not proceed to full Legacy engine integration or describe the WASM memory layer as complete.**
 
 The next meaningful result is a reproducible R9.1 module that parses, encodes, validates and instantiates, followed by demonstrable guest-memory operations. Only then should Gate 3A proceed to independent review and closure.
+
+
+---
+
+## Consolidated R7.1 → R9 → R9.1 evidence correction (11 December 2026)
+
+This section adds details from the user's consolidated Nagori-only handoff. It does not upgrade any reported result to independently verified evidence.
+
+### R7.1 — exact scope of the PASS
+
+The reported `r7_1_smoke.py` run exited with code 0, printed `R7_1_SMOKE_PASS`, and had empty stderr. Reported checks:
+
+- Out-of-bounds read traps before memory growth.
+- Initial memory pages = 0.
+- `memory.grow 1` returns previous page count = 0.
+- Current pages = 1.
+- Write/read round trip returns 12345.
+- Linear memory size = 65,536 bytes.
+
+Reported artifacts:
+- `r7_1_smoke.py`: 1,350 bytes; SHA-256 `4793F2897996C475408FFCD7D13B0B402E7B27825F0274380BF2D2CAFA9682ED`.
+- `guest_memory_r7_1.wat`: 41,731 bytes; SHA-256 `BB11E20DFE735F1D90C772F64927D3799E7D1A51A4DABAD2427DBF6162DF09F4`.
+- Reported stdout: 418 bytes; stderr: 0 bytes.
+
+**Interpretation:** R7.1 proves only a minimal WebAssembly memory smoke test. It does not prove that the original Legacy guest-memory API, allocator, region model, address translation or protection semantics have been reconstructed.
+
+The R7.1 handoff says the WAT identifier repair changed `guest-memory` to `$guest-memory`. It also reports that parsing the large WAT initially failed because of an invalid newline inside a string / parenthesized expression near EOF (reported line 39248), with an additional EOF/module-field diagnostic. A preprocessing step to remove embedded newlines/collapse whitespace was reported as necessary. The smoke-test PASS must not be treated as proof that the original large WAT parsed or validated.
+
+### R9 — source reconstruction findings and unresolved provenance
+
+The consolidated handoff reports an original/baseline WAT of 40,485 bytes with SHA-256:
+
+`A54FCDAECDA057EC5406819C3B72FF8B8FB2443706C480A89495A3119F38BBEF`
+
+It also reports a reconstructed WAT of 41,731 bytes, but does not unambiguously map every filename to every hash. One section labels `guest_memory.r9.wat` as the original 40,485-byte file; another describes `guest_memory_r9.wat` as the reconstruction. Treat this filename association as **AMBIGUOUS** until the actual files are inspected and hashed. Do not assign the baseline hash to a reconstructed candidate by assumption.
+
+Reported source defects identified during R9 reconstruction include:
+
+- Invalid/unterminated export string near line 11.
+- Newline embedded inside a string or parenthesized expression near EOF (reported line 39248).
+- Invalid unquoted/hyphenated memory identifier `guest-memory`, requiring a valid named identifier such as `$guest-memory`.
+- Missing closing parenthesis in `write_guest_memory`.
+- `free_guest_memory` attempting negative `memory.grow`, which cannot shrink WebAssembly linear memory.
+- Referenced but absent/unresolved functions: `set-readonly`, `set-writable`, `memory.address`, and `memory.region`.
+
+The earlier R9 handoff reports that `wasmtime.wat2wasm()` produced bytes after preprocessing, but `wasmtime.Module(engine, wasm_obj)` failed with `type mismatch: expected i32 but nothing on stack` at offset 129 in `write_guest_memory`. Therefore the evidence stages remain distinct: WAT translation reportedly succeeded; module validation failed; instantiation was not reached. No valid R9 WASM artifact is established by that report.
+
+The R9 report also contains broad claims that behavior was preserved (translation, region tracking, allocation/release, protection and access validation) while separately listing missing functions and absent overflow checks. Those broad preservation claims are internally inconsistent with the reported defects and are **not accepted as verified**.
+
+### R9.1 — candidate identity and workspace mismatch
+
+The assigned primary worker destination was:
+
+`C:\\ts2-nagori-wasm-probe\\gate3a`
+
+A later local-worker report instead identifies:
+
+`E:\\Astra_Qwythos_Handoff_2026-10-02\\`
+
+The report does not establish that these are the same workspace or that the 487-byte R9.1 candidate was built from the full 40,485-byte baseline / 41,731-byte reconstruction. Preserve this as a provenance gap. The reported 487-byte candidate and its SHA-256 `7dd0b974809e9f243a80efc165f74b9666bdffff8f5e27e1e3b7d96a5470e6a0` identify only that small experimental file; they do not identify or validate the full reconstructed module.
+
+The worker's attempted change removing `(result i32)` from `write_guest_memory` did not resolve the reported R9.1 parser error at line 11, column 28. The R9 type-validation error and R9.1 parse/translation error are separate failures on different reported candidates. The claim that WAT bodies require comma-separated expressions is unverified and should not be used as a diagnosis.
+
+### Corrected stage ledger
+
+| Stage | R7.1 | R9 | R9.1 |
+|---|---|---|---|
+| Minimal smoke behavior | **REPORTED PASS** | Not the R9 acceptance test | Not demonstrated |
+| WAT parse / translation | Small smoke WAT reportedly worked; large source initially had syntax/format problems | **REPORTED PASS after preprocessing** | **REPORTED FAIL** at line 11:28 |
+| WASM module validation | Minimal smoke execution reported; not proof of full reconstructed module | **FAIL** — stack type mismatch | **NOT REACHED** |
+| Module instantiation | Minimal smoke test reportedly executed | **NOT REACHED** | **NOT REACHED** |
+| Original guest-memory API completeness | Not tested | Incomplete / internally inconsistent claims | Not demonstrated |
+| Gate 3A | Not applicable as a standalone smoke test | Open | Open |
+
+### Required audit discipline
+
+- Keep the original WAT, reconstructed R9 WAT, R9.1 experimental WAT, diffs and logs as separate immutable evidence artifacts.
+- Record full absolute path, byte length and SHA-256 for each file. Resolve the C: versus E: workspace discrepancy before claiming lineage.
+- Do not treat successful `wat2wasm` conversion as module validation.
+- Do not treat module validation as instantiation, and do not treat instantiation as API correctness.
+- Determine the actual original function signatures and semantics before changing return types or adding behavior.
+- Implement allocator page rounding, overflow-safe arithmetic, actual nonzero growth and allocation-failure handling; implement free/reuse through metadata rather than negative growth.
+- Treat protection as logical metadata unless all guest access paths demonstrably enforce it.
+- No full Legacy engine integration or Nagori gameplay claim is justified until the guest-memory module and its contract pass the staged tests.
+
+## Nagori-only scope
+
+This document tracks only the Sims 2 Legacy → Nagori WebAssembly workstream (R7.1, R9, R9.1, Gate 3A and Gemini Carbon review). It does not report or incorporate the separate native ARM64 port, ChaosFlyLab, MaleCNS or trading research.
