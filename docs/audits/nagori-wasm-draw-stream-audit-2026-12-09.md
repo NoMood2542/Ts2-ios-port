@@ -701,3 +701,82 @@ IMPORT _glReadPixels
 IMPORT _glTexImage2D
 IMPORT _glViewport
 ~~~
+
+
+## Follow-up static REA: D/N payload length paths (2026-12-10)
+
+### Reconfirming the raw descriptors
+
+The raw signature is present in passive data, not inferred from a method label:
+
+- **VERIFIED:** Data segment 1 is passive, 145,215 bytes. In `__wasm_init_memory` function #82, body offset 59 runs `memory.init` for data segment 1; the three preceding constants are destination `33,757,584`, source offset `0`, and length `145,215`.
+- **VERIFIED:** Segment 1 payload offset 5,454 contains `75 75 75 75 4e 75 44 75 00` = `uuuuNuDu\\0`. The destination plus offset is `33,763,038`, exactly the signature pointer previously recovered for device slot 84.
+- **VERIFIED:** In function #2410, the signature byte at `signature_pointer + argument_index` is reduced by ASCII `'B'` and used as the `br_table` index. Thus `D` (68) selects table entry 2 / branch depth 15; `N` (78) selects entry 12 / depth 14.
+
+### What the two dispatch paths actually do
+
+- **VERIFIED — `D` path, body offsets 789–888:** It initializes the working length from the 32-bit value at argument-vector offset 12; uses the value at offset 0 in a six-case primitive-type branch; the branch applies the point/line/triangle vertex-or-index count adjustments; then it reads the value at offset 20, compares it with 102, and shifts by 2 when equal or by 1 otherwise. Interpreted as D3D9 values, that is:
+  `primitive_count × indices_per_primitive × (D3DFMT_INDEX32 ? 4 : 2)`.
+- **VERIFIED — `N` path, body offsets 666–788:** It scans 32-bit words at the pointer supplied for the current argument, looking for `0x0000ffff`; its loop advances through the data in 4-byte steps and caps the scan near 64 KiB. The path is also reached by the `k` descriptor after a null check.
+- **VERIFIED:** The method dispatcher passes an argument vector at `local3 + 1296` and a parallel per-argument context vector at `local3 + 1248` to #2410. This confirms the serializer has an extra reference/context layer; it does not show a swap of the `D` and `N` positions.
+
+### Apparent D3D9 descriptor/handler mismatch
+
+The static evidence does not line up cleanly with the public method prototypes, so I am recording this as an unresolved mismatch rather than assigning meanings to `D` and `N` as fact.
+
+- Slot 84's raw signature is `uuuuNuDu`. Under the standard `IDirect3DDevice9::DrawIndexedPrimitiveUP` prototype, argument 4 is `pIndexData` and argument 6 is `pVertexStreamZeroData`. The signature places `N` at argument 4 and `D` at argument 6.
+- The `D` handler computes a primitive-count/index-format byte length, which matches the index-data size formula, while the `N` handler scans for a 32-bit `0xffff` terminator. D3D9's ordinary indexed-UP input is an index array whose size is determined by primitive type/count and index format; the vertex data uses `NumVertices × VertexStreamZeroStride`. [Microsoft DrawIndexedPrimitiveUP reference](https://learn.microsoft.com/en-us/windows/desktop/api/d3d9/nf-d3d9-idirect3ddevice9-drawindexedprimitiveup).
+- Slot 83's `DrawPrimitiveUP` signature is `uuDu`, with `D` at the vertex-data argument, but it selects the same `D` handler. The handler reads vector offsets 0, 12 and 20; offset 20 is beyond the four formal arguments for `DrawPrimitiveUP`.
+- This is **VERIFIED** as a signature-to-control-flow discrepancy. Whether the vector/context layer presents a nonstandard argument layout, the descriptors are mislabeled, or these paths are defective remains **UNVERIFIED**. No conclusion is made that the iOS renderer is broken.
+- **Cross-check:** The pinned public Android D3D9 implementation reads `DrawPrimitiveUP(primitive,count,data,stride)` and `DrawIndexedPrimitiveUP(primitive,min_index,vertices,count,indices,index_format,data,stride)`; it calculates vertex counts from primitive topology and passes index data separately from vertex data. See [d3d9_device.c at the pinned upstream commit, lines 1187–1218](https://github.com/phys-winner/pc_decomp_ts2/blob/3bebe11e1067af564a3e43e3b943a6a8ed82413b/android/host/d3d9_device.c#L1187-L1218). This is a comparison implementation, not evidence about Nagori's native consumer.
+
+Raw static disassembly fragments:
+
+~~~text
+#2410, descriptor switch:
+320 local.get 0
+322 local.get 10
+324 i32.add
+325 i32.load8_u
+328 i32.const 66
+331 i32.sub
+332 br_table n=55 ...
+
+#2410, D path:
+789 local.get 4
+791 i32.load offset=12
+794 local.set 6
+808 local.get 4
+810 i32.load offset=0
+813 i32.const 1
+815 i32.sub
+816 br_table n=6 labels=[5,0,1,2,3,3,4]
+...
+871 local.get 6
+873 i32.const 2
+875 i32.const 1
+877 local.get 4
+879 i32.load offset=20
+882 i32.const 102
+885 i32.eq
+886 select
+887 i32.shl
+888 local.set 6
+
+#2410, N path:
+666 block
+668 loop
+670 local.get 1
+672 local.get 6
+674 i32.add
+675 i32.load
+678 i32.const 65535
+682 i32.eq
+...
+755 local.get 6
+757 i32.const 16
+759 i32.add
+...
+~~~
+
+The specific D/N signatures and branches narrow the next static target to the argument/reference layer built by `method` (#2149) and the meaning of the parallel per-argument context vector. Exact native CALL decoding remains **UNVERIFIED**.
