@@ -171,3 +171,47 @@ PLAIN_TEXT_MATCH_FILE_COUNT 0
 ~~~
 
 The full ZIP entry listing was intentionally not committed: it mostly enumerates bundled emulator/game resources. No IPA or extracted binary was uploaded.
+
+
+## Follow-up static REA: IPA framework Metal symbols and Nagori GPU hook (2026-12-10)
+
+### IPA archive and FairPlay boundaries
+
+- **VERIFIED:** IPA path: `C:\\Users\\kitsa\\OneDrive\\Desktop\\NGR 4.9.4.ipa`; archive size 251,098,648 bytes; SHA-256 `902c8c7a7c5092f44358f093266a94aae3d45412f4e455f6588029664618dccb`. Read with Python's ZIP reader; no member was extracted to disk.
+- **VERIFIED:** The archive has 2,906 members and one embedded framework path: `Payload/Nagori.app/Frameworks/PVlibDolphin-ios.framework`. The two largest code members are the app main executable (173,917,136 bytes) and `PVlibDolphin-ios` (29,408,048 bytes).
+- **VERIFIED:** The main app executable is ARM64 Mach-O, `MH_EXECUTE`, SHA-256 `9487ca502472d9a1a8b563c9b2103db0298011ef14b624de9330004ce4534c45`, with FairPlay `cryptid=1` and encrypted range file offsets 16,384–165,855,232.
+- **VERIFIED:** The app's `__TEXT,__cstring`, `__TEXT,__objc_classname`, and `__TEXT,__objc_methname` sections fall inside that encrypted range. Therefore a raw string scan of these bytes is **not useful evidence** about absent bridge or renderer names. No attempt was made to decrypt or bypass FairPlay.
+
+### PVlibDolphin iOS framework
+
+- **VERIFIED:** IPA member: `Payload/Nagori.app/Frameworks/PVlibDolphin-ios.framework/PVlibDolphin-ios`; 29,408,048 bytes; SHA-256 `6654e4513c59df5fae9804075c1ffe65d06d5c321fbb8174c733d564c53037ce`.
+- **VERIFIED:** It is an ARM64 `MH_DYLIB` Mach-O with FairPlay `cryptid=1`, encrypted range file offsets 32,768–19,660,800. Its visible symbol table has 205,012 entries; symbol names are available outside the encrypted code, but implementation bodies remain encrypted.
+- **VERIFIED:** The symbol table includes Dolphin-style Metal renderer symbols such as `Metal::Gfx::PresentBackbuffer`, `Metal::Gfx::CreateShaderFromMSL`, `Metal::StateTracker::BeginRenderPass`, `Metal::StateTracker::SetTexture`, and `Metal::StateTracker::FlushEncoders`. The symbol-name scan found 334 matches for `Metal`/renderer terms.
+- **VERIFIED:** Two app-named global variables appear as defined symbols in `__DATA,__common`: `PPCAnalyst::g_nagori_no_follow` at value `0x1e7ce08`, and `Fifo::g_nagori_gpu_jobs_hook` at value `0x206f3f8`. Their names are present in the visible symbol table, not as readable function bodies.
+- **UNVERIFIED:** What `g_nagori_gpu_jobs_hook` changes, what consumes it, and whether it has any relationship to the Sims 2 D3D9 stream. The framework is FairPlay-encrypted, and no public source hit for these exact names was found in the scoped searches.
+- **NOT FOUND (scoped to visible symbol names and raw byte strings):** `D3D9`, `Direct3D`, `DRAW_STREAM`, `g3_rec`, `nd3d`, `bridge://h/draw`, and `WKURLSchemeHandler` in the framework scans. This is not a proof of absence inside encrypted code.
+- **VERIFIED:** The IPA also contains `Payload/Nagori.app/default.metallib`, 52,140 bytes, SHA-256 `81dfb7a085d2b9351da6d30a219554c9c3cca49b95b2be898b71e6b08472b6c6`, with Metal library magic `4d 54 4c 42` (`MTLB`). This confirms a compiled Metal library is packaged; it does not show that this library consumes Nagori's D3D9 stream.
+
+Raw in-memory IPA and Mach-O output:
+
+~~~text
+ZIP_MEMBERS=2906
+FRAMEWORK_PATHS=Payload/Nagori.app/Frameworks/PVlibDolphin-ios.framework
+MAIN_BYTES=173917136
+MAIN_SHA256=9487ca502472d9a1a8b563c9b2103db0298011ef14b624de9330004ce4534c45
+MAIN_MAGIC=0xfeedfacf CPUTYPE=16777228 FILETYPE=2
+MAIN_ENCRYPTION cryptoff=16384 cryptsize=165838848 cryptid=1
+MAIN_SECTIONS __TEXT,__cstring fileoff=163800192 size=768524
+MAIN_SECTIONS __TEXT,__objc_classname fileoff=164568716 size=483
+MAIN_SECTIONS __TEXT,__objc_methname fileoff=165090420 size=37459
+FRAMEWORK_BYTES=29408048
+FRAMEWORK_SHA256=6654e4513c59df5fae9804075c1ffe65d06d5c321fbb8174c733d564c53037ce
+FRAMEWORK_MAGIC=0xfeedfacf CPUTYPE=16777228 FILETYPE=6
+FRAMEWORK_ENCRYPTION cryptoff=32768 cryptsize=19628032 cryptid=1
+FRAMEWORK_SYMBOLS=205012
+DEFINED_SYMBOL PPCAnalyst::g_nagori_no_follow section=__DATA,__common value=0x1e7ce08
+DEFINED_SYMBOL Fifo::g_nagori_gpu_jobs_hook section=__DATA,__common value=0x206f3f8
+DEFAULT_METALLIB_BYTES=52140 SHA256=81dfb7a085d2b9351da6d30a219554c9c3cca49b95b2be898b71e6b08472b6c6 MAGIC=4d 54 4c 42
+~~~
+
+**Assessment:** The IPA contains a real Metal backend inside the Dolphin framework, and the symbol table exposes a Nagori-named GPU-job hook. The available evidence does not connect that hook to Sims 2, D3D9, or `bridge://h/draw`. Both executable code images are FairPlay-encrypted, so native consumer logic remains **UNVERIFIED**.
