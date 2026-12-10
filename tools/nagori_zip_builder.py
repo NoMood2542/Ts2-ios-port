@@ -316,27 +316,21 @@ def validate_engine(engine_root: Path, game_identity: dict[str, Any], node: str)
 
 
 def iter_game_files(game_root: Path):
-    # Preserve the separate Base/EP/SP TSData trees. The only TSBin files
-    # included are the two pinned files used to identify/validate this Legacy
-    # release; crashpad and Steam client DLLs are not runtime dependencies here.
+    # Preserve the complete folder tree for every installed Base/EP/SP pack.
+    # This avoids silently dropping auxiliary resources outside TSData. The
+    # exact subset the engine opens is still defined by its own port manifest.
     for pack in (*PACKS_REQUIRED, *PACKS_OPTIONAL):
         pack_dir = game_root / pack
         if pack_dir.is_symlink():
             raise BuildError(f"Symlinked pack directory is not allowed: {pack_dir}")
         if not pack_dir.is_dir():
             continue
-        tsdata = pack_dir / "TSData"
-        if tsdata.is_symlink():
-            raise BuildError(f"Symlinked TSData directory is not allowed: {tsdata}")
-        for path in sorted(tsdata.rglob("*")):
+        for path in sorted(pack_dir.rglob("*")):
             if path.is_symlink():
-                raise BuildError(f"Symlink in game data is not allowed: {path}")
+                raise BuildError(f"Symlink in game pack is not allowed: {path}")
             if path.is_file():
                 relative = path.relative_to(game_root).as_posix()
                 yield path, f"Sims2/{relative}"
-    for rel in ("EP9/TSBin/Sims2EP9.exe", "EP9/TSBin/ijl15.dll"):
-        source = game_root / Path(*PurePosixPath(rel).parts)
-        yield source, f"Sims2/{rel}"
 
 
 def zip_write_file(archive: zipfile.ZipFile, source: Path, package_path: str):
