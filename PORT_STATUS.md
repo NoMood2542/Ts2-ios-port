@@ -8,6 +8,29 @@
 - Pinned upstream commit: `3bebe11e1067af564a3e43e3b943a6a8ed82413b`
 - Intended deliverable: unsigned iOS ARM64 IPA, minimum iOS 16.
 
+
+
+## Latest R9 workstream update — 11 December 2026
+
+**R9 Gate 3A — guest-memory reconstruction: OPEN. R9 PARTIAL; R9.1 NOT PASSING.**
+
+This is a separate WebAssembly/Nagori workstream; do not treat it as evidence that the native ARM64 engine is built or playable.
+
+- **R7.1:** a minimal WASM memory smoke test is reported PASS in the project handoff; the original test evidence has not yet been committed here.
+- **R9:** WAT parsing/binary encoding is reported PASS, but module validation failed with `type mismatch: expected i32 but nothing on stack`. The reported cause is a `write_guest_memory` function declared with `(result i32)` but ending in `i32.store`, which leaves no result value.
+- **R9 instantiation:** NOT REACHED; module validation had not passed.
+- **R9.1:** the latest local LFM worker report describes a 487-byte experimental `guest_memory_r9_1.wat` (reported SHA-256 `7dd0b974809e9f243a80efc165f74b9666bdffff8f5e27e1e3b7d96a5470e6a0`). It reports a different failure: `expected an instruction` at line 11, column 28. A valid `guest_memory_r9_1.wasm` was **not generated**. The worker's suggested comma-separated WAT body explanation is unverified.
+- **API completeness:** guest-VA translation, allocation/free/reuse, bounds and overflow checks, region tracking, read/write correctness and protection semantics remain incomplete or unproven. WebAssembly `memory.grow` cannot shrink linear memory; a logical free/reuse design is required.
+- **Gemini Carbon:** independent review is pending. A prepared review packet is not a completed review.
+
+The two reported errors belong to different stages/candidates and must not be conflated: R9 reportedly encoded bytes before failing module validation; R9.1 reportedly fails parsing/translation before a valid binary is produced.
+
+**Next task:** preserve the original WAT and R9 evidence, reproduce the R9.1 line 11/column 28 failure using Wasmtime 51.0.0, identify the actual syntax defect, and validate/instantiate a real binary before claiming functional memory support.
+
+Detailed evidence ledger, API gaps, deliverables and Gate 3A acceptance criteria: [docs/R9_GATE3A_STATUS_2026-12-11.md](docs/R9_GATE3A_STATUS_2026-12-11.md).
+
+**Evidence note:** R9/R9.1 file paths, hashes and test outcomes above are handoff-reported, not independently re-executed or committed artifacts. No engine code or baseline WAT was modified in this documentation update.
+
 ## Latest verified update — 2 December 2026 (CI run #46808393603)
 
 - **CI run #46808393603: success** on macOS 15 / Apple Silicon / Xcode 16.4: [workflow run](https://github.com/NoMood2542/Ts2-ios-port/actions/runs/46808393603).
