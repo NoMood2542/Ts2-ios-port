@@ -189,6 +189,7 @@ The full ZIP entry listing was intentionally not committed: it mostly enumerates
 - **VERIFIED:** The symbol table includes Dolphin-style Metal renderer symbols such as `Metal::Gfx::PresentBackbuffer`, `Metal::Gfx::CreateShaderFromMSL`, `Metal::StateTracker::BeginRenderPass`, `Metal::StateTracker::SetTexture`, and `Metal::StateTracker::FlushEncoders`. The symbol-name scan found 334 matches for `Metal`/renderer terms.
 - **VERIFIED:** Two app-named global variables appear as defined symbols in `__DATA,__common`: `PPCAnalyst::g_nagori_no_follow` at value `0x1e7ce08`, and `Fifo::g_nagori_gpu_jobs_hook` at value `0x206f3f8`. Their names are present in the visible symbol table, not as readable function bodies.
 - **UNVERIFIED:** What `g_nagori_gpu_jobs_hook` changes, what consumes it, and whether it has any relationship to the Sims 2 D3D9 stream. The framework is FairPlay-encrypted, and no public source hit for these exact names was found in the scoped searches.
+- **VERIFIED (symbol-table scope):** The main app executable's visible symbol table has 3,841 entries and no names matching `nagori`, `gpu_jobs_hook`, `PPCAnalyst`, `Fifo`, `D3D9`, `Direct3D`, `DRAW_STREAM`, `g3_rec`, or `nd3d`. Thus there is no direct reference to these hook globals in its recorded symbol names. This does not rule out runtime lookup or an indirect call from encrypted code.
 - **NOT FOUND (scoped to visible symbol names and raw byte strings):** `D3D9`, `Direct3D`, `DRAW_STREAM`, `g3_rec`, `nd3d`, `bridge://h/draw`, and `WKURLSchemeHandler` in the framework scans. This is not a proof of absence inside encrypted code.
 - **VERIFIED:** The IPA also contains `Payload/Nagori.app/default.metallib`, 52,140 bytes, SHA-256 `81dfb7a085d2b9351da6d30a219554c9c3cca49b95b2be898b71e6b08472b6c6`, with Metal library magic `4d 54 4c 42` (`MTLB`). This confirms a compiled Metal library is packaged; it does not show that this library consumes Nagori's D3D9 stream.
 
@@ -215,3 +216,11 @@ DEFAULT_METALLIB_BYTES=52140 SHA256=81dfb7a085d2b9351da6d30a219554c9c3cca49b95b2
 ~~~
 
 **Assessment:** The IPA contains a real Metal backend inside the Dolphin framework, and the symbol table exposes a Nagori-named GPU-job hook. The available evidence does not connect that hook to Sims 2, D3D9, or `bridge://h/draw`. Both executable code images are FairPlay-encrypted, so native consumer logic remains **UNVERIFIED**.
+
+
+Main executable symbol-table cross-check:
+
+~~~text
+MAIN_SYMBOL_COUNT=3841 MATCH_COUNT=0
+FILTER=nagori|gpu_jobs_hook|PPCAnalyst|Fifo|Dolphin|Metal::Gfx|D3D9|Direct3D|DRAW_STREAM|g3_rec|nd3d|WKURLScheme
+~~~
