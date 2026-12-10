@@ -780,3 +780,62 @@ Raw static disassembly fragments:
 ~~~
 
 The specific D/N signatures and branches narrow the next static target to the argument/reference layer built by `method` (#2149) and the meaning of the parallel per-argument context vector. Exact native CALL decoding remains **UNVERIFIED**.
+
+
+## Follow-up static REA: method argument-vector order (2026-12-10)
+
+Function #2149 (`method`) confirms how the generic call frame reaches #2410:
+
+- **VERIFIED:** It reads the method argument-count byte, then copies that many 32-bit argument slots from the gcall frame into `local3 + 1296` in ascending index order. The unrolled four-slot copy at body offsets 192–313 uses source addresses `local4 + 0, +4, +8, +12` and destination `local3 + 1296 + 0, +4, +8, +12`; its remainder loop copies subsequent slots in order.
+- **VERIFIED:** Before calling #2410, the method passes type, slot, a call-frame value, the current context offset, the copied argument vector at `local3 + 1296`, and the parallel context vector at `local3 + 1248`. The serializer then pairs each signature byte with the argument at the same index.
+- **VERIFIED:** The named `m_DEV_84) stub has no parameters and directly calls `method(0,84)`; method arguments are supplied through that generic call frame. This does not itself reorder the argument vector.
+- **HIGH-CONFIDENCE INFERENCE:** Given the positional copy and signature loop, the D/N discrepancy is unlikely to be explained by a simple argument-order reversal in `method`. The extra context vector may affect pointer handling, but its effect on these two data-pointer branches remains **UNVERIFIED**.
+- The remaining question is whether these particular D/N handlers are mislabeled/defective or use a data representation not captured by the current static trace. The pinned Android D3D9 implementation and Microsoft API prototypes both distinguish vertex data from index data in the standard positions: [upstream DrawPrimitiveUP / DrawIndexedPrimitiveUP implementations](https://github.com/phys-winner/pc_decomp_ts2/blob/3bebe11e1067af564a3e43e3b943a6a8ed82413b/android/host/d3d9_device.c#L1187-L1218), [Microsoft DrawIndexedPrimitiveUP reference](https://learn.microsoft.com/en-us/windows/desktop/api/d3d9/nf-d3d9-idirect3ddevice9-drawindexedprimitiveup).
+
+Raw body fragments:
+
+~~~text
+#2149 method: copy argument slots in ascending order
+192 loop
+194 local.get 2
+196 i32.const 2
+198 i32.shl
+199 local.tee 5
+201 local.get 3
+203 i32.const 1296
+206 i32.add
+207 i32.add
+208 local.get 4
+210 local.get 5
+212 i32.add
+213 i32.load
+216 i32.store
+...
+244 local.get 5
+246 i32.const 8
+248 i32.or
+...
+269 local.get 5
+271 i32.const 12
+273 i32.or
+...
+301 local.get 7
+303 i32.const 4
+305 i32.add
+306 local.tee 7
+...
+319 end
+
+#2149 method: pass the argument and context vectors to call_record
+12257 local.get 0
+12259 local.get 1
+12261 local.get 16
+12263 local.get 9
+12265 local.get 3
+12267 i32.const 1296
+12270 i32.add
+12271 local.get 3
+12273 i32.const 1248
+12276 i32.add
+12277 call 2410
+~~~
