@@ -1,0 +1,153 @@
+name: Nagori private Sims 2 engine lift gate
+
+on:
+  workflow_dispatch:
+    inputs:
+      game_root:
+        description: Absolute path to your Steam The Sims 2 Legacy Collection install on the self-hosted Windows runner
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nagori-private-engine-lift
+  cancel-in-progress: false
+
+jobs:
+  lift-private-game:
+    # Deliberately self-hosted: proprietary game binaries and generated C stay on the user's PC.
+    runs-on: [self-hosted, windows, x64]
+    timeout-minutes: 360
+    steps:
+      - name: Checkout port workspace
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Fetch pinned upstream reverse-engineering source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $upstream = Join-Path $env:GITHUB_WORKSPACE "upstream"
+          git init $upstream
+          git -C $upstream remote add origin https://github.com/phys-winner/pc_decomp_ts2.git
+          git -C $upstream fetch --depth 1 origin 3bebe11e1067af564a3e43e3b943a6a8ed82413b
+          git -C $upstream checkout --detach FETCH_HEAD
+          $actual = (git -C $upstream rev-parse HEAD).Trim()
+          if ($actual -ne "3bebe11e1067af564a3e43e3b943a6a8ed82413b") {
+            throw "Upstream pin mismatch: $actual"
+          }
+          git -C $upstream submodule update --init --recursive
+
+      - name: Validate and stage private Steam executables
+        shell: pwsh
+        env:
+          GAME_ROOT: ${{ inputs.game_root }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $root = (Resolve-Path -LiteralPath $env:GAME_ROOT).Path
+          $exe = Join-Path $root "EP9\TSBin\Sims2EP9.exe"
+          $dll = Join-Path $root "EP9\TSBin\ijl15.dll"
+          if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Missing EP9\TSBin\Sims2EP9.exe under game_root" }
+          if (!(Test-Path -LiteralPath $dll -PathType Leaf)) { throw "Missing EP9\TSBin\ijl15.dll under game_root" }
+
+          $expected = @{
+            "Sims2EP9.exe" = "7b65c2e8cb3100368d3e10db422768d99ef07169a7cee3aa30e6908aefd0ea88"
+            "ijl15.dll" = "41d37bfb0a39017497e0aa373dc01f71ac9c5046c75f7cd269bee52112a5f3a1"
+          }
+          foreach ($name in $expected.Keys) {
+            $path = if ($name -eq "Sims2EP9.exe") { $exe } else { $dll }
+            $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash.ToLowerInvariant()
+            if ($actual -ne $expected[$name]) {
+              throw "$name SHA-256 mismatch. This workflow only accepts the pinned Steam Legacy build."
+            }
+          }
+
+          $original = Join-Path $env:GITHUB_WORKSPACE "upstream\original"
+          New-Item -ItemType Directory -Force -Path $original | Out-Null
+          Copy-Item -LiteralPath $exe -Destination (Join-Path $original "Sims2EP9.exe")
+          Copy-Item -LiteralPath $dll -Destination (Join-Path $original "ijl15.dll")
+          Write-Host "PASS: both local source binaries match the pinned hashes; no binaries are uploaded."
+
+      - name: Install pinned reverse-engineering dependencies
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          python -m pip install --disable-pip-version-check -r upstream\requirements.txt
+
+      - name: Lift Sims 2 executable and image library locally
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $log = Join-Path $env:RUNNER_TEMP "nagori-private-lift.log"
+          Push-Location upstream
+          try {
+            python tools\lift_sims2.py --module Sims2EP9 --module ijl15 --jobs 6 *> $log
+            if ($LASTEXITCODE -ne 0) {
+              Write-Host "FAIL: upstream static lift returned exit code $LASTEXITCODE. Full log remains only on this PC at $log"
+              exit $LASTEXITCODE
+            }
+          }
+          finally {
+            Pop-Location
+          }
+
+      - name: Write sanitized lift summary (no generated source or game data)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          @'
+          import json
+          from pathlib import Path
+
+          root = Path("upstream/generated")
+          rows = []
+          for prefix, module in (("sims2", "Sims2EP9"), ("ijl15", "ijl15")):
+              directory = root / f"{prefix}-x86"
+              report_path = directory / "report.json"
+              functions_path = directory / "functions.json"
+              if not report_path.is_file() or not functions_path.is_file():
+                  raise SystemExit(f"Missing completed lift outputs for {module}")
+              report = json.loads(report_path.read_text(encoding="utf-8"))
+              functions = json.loads(functions_path.read_text(encoding="utf-8"))
+              rows.append({
+                  "module": module,
+                  "status": report.get("status"),
+                  "catalog_entries": report.get("catalog_entries"),
+                  "rejected_non_catalog_entries": report.get("rejected_non_catalog_entries"),
+                  "lifted_function_count": len(functions),
+                  "input_sha256": report.get("sha256"),
+                  "pcrecomp_revision": report.get("pcrecomp_revision"),
+              })
+          summary = {
+              "gate": "NAGORI_PRIVATE_STATIC_LIFT",
+              "status": "PASS",
+              "upstream_commit": "3bebe11e1067af564a3e43e3b943a6a8ed82413b",
+              "modules": rows,
+              "privacy": {
+                  "original_game_binaries_uploaded": False,
+                  "generated_game_code_uploaded": False,
+                  "only_sanitized_counts_and_hashes_are_artifacted": True
+              },
+              "important_limit": "This is ARM64-oriented static C generation, not an Emscripten/WebAssembly build and not a playable Nagori port."
+          }
+          out = Path("build/nagori-private-lift-summary.json")
+          out.parent.mkdir(parents=True, exist_ok=True)
+          out.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+          print(json.dumps(summary, indent=2))
+          '@ | Set-Content -Encoding UTF8 "$env:RUNNER_TEMP\write_summary.py"
+          python "$env:RUNNER_TEMP\write_summary.py"
+
+      - name: Upload sanitized evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nagori-private-lift-summary
+          path: build/nagori-private-lift-summary.json
+          if-no-files-found: warn
+          retention-days: 7
