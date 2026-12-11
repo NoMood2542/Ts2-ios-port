@@ -327,3 +327,42 @@ The harness has 46 result-producing checks (39 ordinary assertions and 7 expecte
 - The script writes the WASM before module validation/instantiation. If validation or instantiation fails, the binary file may still exist; file existence alone is not a validation result.
 
 These findings do not invalidate the reported 46/46 for the cases actually exercised. They narrow what that result proves and identify cases to add in a subsequent expanded harness. Preserve this archived script as the historical R10 acceptance harness; add a new revision rather than silently editing this record.
+
+
+---
+
+## 13. Uploaded WASM binary archived and independently executed with Node.js
+
+The uploaded binary is now archived at [`nagori/wasm/guest_memory_r10.wasm`](../nagori/wasm/guest_memory_r10.wasm).
+
+Verified binary metadata:
+- Bytes: 1,244.
+- SHA-256: `a00f2e4b11d9a6251bd90b291ad5a6f726669f97786c770e6404bf5d886217ef`.
+- WASM magic/version header: valid.
+- Imports: 0.
+- Exports: 18, matching the acceptance transcript.
+
+A separate compatibility replay was executed using Node.js v22.16.0:
+- `WebAssembly.Module` validation: PASS.
+- `WebAssembly.Instance` creation with empty imports: PASS.
+- All 46 equivalent R10 operations: PASS.
+- 0 failures; verdict `R10_NODE_REPLAY_PASS`.
+
+Replay artifacts:
+- `nagori/wasm/r10_node_replay.cjs`
+- `nagori/wasm/r10_node_replay.log`
+
+This is independent execution of the uploaded binary in Node.js. It does **not** claim a second Wasmtime run and does **not** prove the target Nagori app can load the module.
+
+## 14. Target application: Nagori 4.9.4
+
+The user confirmed the target app version is **Nagori 4.9.4**. The official App Store version history records 4.9.4 dated 2 December 2026 with a bug-fixes note.
+
+The official Nagori Add Games guide documents PS1, GBA and GameCube import formats, plus ZIP/RAR archives containing those console game files. It describes importing from Files and copying selected games into Nagori's own storage. It does not publicly document a generic WebAssembly/Emscripten PC-port loader, arbitrary HTML/JavaScript package execution or a third-party engine host API. Its public guide specifies iOS 17.6 or later.
+
+Therefore:
+- R10 is validated/replayed as a standalone WASM module in Node.js.
+- Nagori 4.9.4's ability to execute this WASM or host a custom Legacy PC port is **UNVERIFIED**.
+- The experimental builder's `nagori_host.status` must not be marked `verified` until an on-device harmless import/launch probe establishes the actual supported package structure and host APIs.
+
+See [`docs/NAGORI_4_9_4_RUNTIME_GATE.md`](NAGORI_4_9_4_RUNTIME_GATE.md) for the sources and the required Gate N1 test.
