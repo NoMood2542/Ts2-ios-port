@@ -40,6 +40,21 @@ jobs:
           tmp = Path(os.environ["RUNNER_TEMP"])
           ua = "Mozilla/5.0 Sims2NagoriCompatibilityGate/1.0"
 
+          from html.parser import HTMLParser
+
+          class DriveFormParser(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.forms = []
+                  self.current = None
+              def handle_starttag(self, tag, attrs):
+                  a = dict(attrs)
+                  if tag == "form":
+                      self.current = {"action": a.get("action", ""), "method": a.get("method", "GET").upper(), "fields": {}}
+                      self.forms.append(self.current)
+                  elif tag == "input" and self.current and a.get("name"):
+                      self.current["fields"][a["name"]] = a.get("value", "")
+
           def download(url, name):
               jar = http.cookiejar.CookieJar()
               op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
@@ -47,26 +62,8 @@ jobs:
               with op.open(req, timeout=180) as r:
                   first = r.read(1024 * 1024)
                   final = r.geturl()
-                  if b"Google Drive can't scan" in first or b"confirm=" in first[:100000]:
-                      html = first.decode("utf-8", "ignore")
-                      m = re.search(r'[?&]confirm=([0-9A-Za-z_-]+)', html) or re.search(r'name="confirm"\\s+value="([^"]+)"', html)
-                      if not m:
-                          raise RuntimeError("Google Drive large-file confirmation token missing")
-                      u = urllib.parse.urlsplit(final)
-                      q = urllib.parse.parse_qs(u.query)
-                      q["confirm"] = [m.group(1)]
-                      final = urllib.parse.urlunsplit((u.scheme,u.netloc,u.path,urllib.parse.urlencode(q,doseq=True),u.fragment))
-                      req = urllib.request.Request(final, headers={"User-Agent": ua})
-                      with op.open(req, timeout=180) as rr:
-                          first = rr.read(1024 * 1024)
-                          path = tmp / name
-                          with path.open("wb") as f:
-                              f.write(first)
-                              while True:
-                                  b = rr.read(8 * 1024 * 1024)
-                                  if not b: break
-                                  f.write(b)
-                  else:
+                  ctype = r.headers.get("Content-Type", "")
+                  if first.startswith(b"PK"):
                       path = tmp / name
                       with path.open("wb") as f:
                           f.write(first)
@@ -74,6 +71,48 @@ jobs:
                               b = r.read(8 * 1024 * 1024)
                               if not b: break
                               f.write(b)
+                  else:
+                      html = first.decode("utf-8", "replace")
+                      parser = DriveFormParser()
+                      parser.feed(html)
+                      token = next((c.value for c in jar if c.name.startswith("download_warning")), None)
+                      if not token:
+                          m = re.search(r'[?&]confirm=([0-9A-Za-z_-]+)', html)
+                          if m: token = m.group(1)
+                      form = next((x for x in parser.forms if "confirm" in x["fields"] or "download" in x["action"].lower()), None)
+                      target = final
+                      fields = {}
+                      if form:
+                          target = urllib.parse.urljoin(final, form["action"])
+                          fields.update(form["fields"])
+                      if token:
+                          fields["confirm"] = token
+                      if not fields:
+                          raise RuntimeError(
+                              "Google Drive returned a non-ZIP response but no confirmation form/token was found; "
+                              f"content-type={ctype}; cookies={[c.name for c in jar]}; "
+                              f"html-prefix={html[:500]!r}"
+                          )
+                      parts = urllib.parse.urlsplit(target)
+                      query = urllib.parse.parse_qs(parts.query)
+                      query.update({k: [v] for k, v in fields.items()})
+                      target = urllib.parse.urlunsplit((parts.scheme, parts.netloc, parts.path,
+                                                        urllib.parse.urlencode(query, doseq=True), parts.fragment))
+                      req = urllib.request.Request(target, headers={"User-Agent": ua})
+                      with op.open(req, timeout=180) as rr:
+                          first = rr.read(1024 * 1024)
+                          if not first.startswith(b"PK"):
+                              raise RuntimeError(
+                                  "Google Drive confirmation response is still not a ZIP; "
+                                  f"content-type={rr.headers.get('Content-Type','')}; prefix={first[:300]!r}"
+                              )
+                          path = tmp / name
+                          with path.open("wb") as f:
+                              f.write(first)
+                              while True:
+                                  b = rr.read(8 * 1024 * 1024)
+                                  if not b: break
+                                  f.write(b)
               if not zipfile.is_zipfile(path):
                   raise RuntimeError(f"{name} download is not a ZIP")
               h=hashlib.sha256()
