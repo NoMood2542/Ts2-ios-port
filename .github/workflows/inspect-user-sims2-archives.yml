@@ -81,13 +81,13 @@ jobs:
               with zipfile.ZipFile(p) as z:
                   infos = z.infolist()
                   names = [i.filename for i in infos]
-                  interesting = [n for n in names if re.search(r'(Sims2EP9\\.exe|Sims2\\.exe|\\.app/|\\.wasm$|\\.html$|\\.js$|\\.dylib$|\\.dll$|\\.framework/|\\.ipa$|manifest|package\\.json|\\.exe$)',n,re.I)]
+                  interesting = [n for n in names if re.search(r'(Sims2EP9\.exe|Sims2\.exe|\.app/|\.wasm$|\.html$|\.js$|\.dylib$|\.dll$|\.framework/|\.ipa$|manifest|package\.json|\.exe$)',n,re.I)]
                   report = {
                     "archive": name, "size_bytes": size, "sha256": sha,
                     "zip_entries": len(infos),
                     "total_uncompressed_bytes": sum(i.file_size for i in infos),
                     "zip_test": "PASS" if z.testzip() is None else "FAIL",
-                    "matches": interesting[:500],
+                    "matches": interesting[:2000],\n                    "executables": [n for n in names if n.lower().endswith((".exe",".dll",".dylib",".wasm"))][:2000],\n                    "key_game_files": [n for n in names if re.search(r"(sims2ep9\\.exe|ijl15\\.dll|\\.package$|\\.sc4$|\\.dat$)", n, re.I)][:2000],
                     "top_level": sorted(set(n.split("/")[0] for n in names if n))[:200]
                   }
               OUT.joinpath(name+".json").write_text(json.dumps(report,indent=2)+"\n")
