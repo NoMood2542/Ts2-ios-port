@@ -123,7 +123,7 @@ jobs:
           set -euo pipefail
           mkdir -p build/wasm-probe/objects
           python3 - <<'PY'
-          import json, shutil, subprocess
+          import json, os, shutil, subprocess
           from pathlib import Path
 
           root = Path("upstream")
@@ -152,12 +152,11 @@ jobs:
 
           nm = shutil.which("llvm-nm")
           if not nm:
-              candidates = sorted(Path.home().glob("**/emsdk/upstream/bin/llvm-nm"))
-              if not candidates:
-                  candidates = sorted(Path("/opt").glob("**/emsdk/upstream/bin/llvm-nm"))
-              if not candidates:
-                  raise SystemExit("llvm-nm not found in the installed Emscripten toolchain")
-              nm = str(candidates[0])
+              candidate = Path(os.environ["EMSDK"]) / "upstream" / "bin" / "llvm-nm"
+              if candidate.is_file():
+                  nm = str(candidate)
+          if not nm:
+              raise SystemExit("llvm-nm not found on PATH or in EMSDK/upstream/bin")
 
           report = {
               "target": "wasm32-unknown-emscripten",
@@ -197,7 +196,7 @@ jobs:
               print(f"OBJECT_PASS {obj.name}: {obj.stat().st_size} bytes; {len(symbols)} undefined symbols", flush=True)
 
           report_path = Path("build/wasm-probe/object-symbol-report.json")
-          report_path.write_text(json.dumps(report, indent=2) + "\\n")
+          report_path.write_text(json.dumps(report, indent=2) + "\n")
           print(json.dumps(report, indent=2))
           PY
 
