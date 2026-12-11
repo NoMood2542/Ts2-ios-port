@@ -52,43 +52,34 @@ The Support page also links a dedicated PC games Telegram community.
 
 **This changes the previous Gate N1 assumption:** there is already a documented Nagori PC-port pathway. We do not need to start by testing a random HTML/WASM ZIP and hoping Nagori launches a web bundle.
 
-## 3. What remains unknown
+## 3. What the supplied reference archive establishes
 
-The public guides do not disclose:
-- the PC-port single-file extension, magic/header, container structure or executable payload format;
-- whether it is a native/AOT executable, interpreted bytecode, WebAssembly, or another format;
-- whether the per-game engine is embedded, supplied as a standard runtime component, or loaded through a private interface;
-- the metadata/catalog fields that determine a PC game's identity, launch path, artwork and controls;
-- the exact API for graphics, input, audio, filesystem, controller, save directories and lifecycle;
-- whether third-party developers can build custom PC ports for Nagori or whether builds are produced only by the app developer.
+The user supplied `serioussam-tfe-pc.port.zip`. The detailed byte-level report is [NAGORI_SERIOUS_SAM_REFERENCE_AUDIT_2026-12-11.md](NAGORI_SERIOUS_SAM_REFERENCE_AUDIT_2026-12-11.md).
 
-The general Add Games guide describes console formats and an “Add Anyway” option for unknown files. That is not a specification of the PC-port file format and must not be treated as proof any arbitrary binary can execute.
+The archive's readable package manifest declares:
+- format 1, id `serioussam-tfe-pc`, title Serious Sam: The First Encounter;
+- origin `pc`, runtime `web`, module `index.html`;
+- data kind `pc-folder`, root `SeriousSamTFE`, required marker `Levels/Intro.wld`;
+- 16:9 layout, gyro and pointer input, and SaveGame/Players/Controls/Scripts/Data save directories.
 
-## 4. Correct next gate: inspect a known-good Nagori PC-port file
+The package contains an HTML canvas launcher, an Emscripten JavaScript runtime, a 4,593,867-byte WebAssembly engine, a custom WasmFS/Nagori file bridge, and an AudioWorklet processor. The WASM module structurally validates in Node.js v22.16.0 and has 385 imports (384 functions plus one shared memory) and 67 exports (66 functions plus one table). Its shared memory import specifies 4,096 minimum and 16,384 maximum 64-KiB pages.
 
-The next engineering step is to obtain a known-good, legally distributed Nagori PC-port single-file artifact (Serious Sam or UT2004 is sufficient) and inspect it. A previously shared Google Drive sample may be suitable, but the link is not directly retrievable in this working session; it needs to be attached as a file for binary inspection.
+The launcher source uses `webkit.messageHandlers.xbox.postMessage` and polls `bridge://h/vsync` for gamepad plus optional gyro/swipe data. Its file bridge uses the app's `/disc-files/` interface, either `/disc-files/index.txt` or `nagori-files.json`, and six synchronous WasmFS JSImpl operations: allocFile, freeFile, read, write, getSize and setSize. Worker file reads use HTTP Range requests, 256-KiB blocks and an LRU cache. The audio processor consumes a shared-memory Int16 ring buffer.
 
-Analysis checklist:
-1. Record exact filename, extension, byte length and SHA-256.
-2. Inspect magic bytes, strings, section boundaries, compression and embedded archives.
-3. Determine whether the artifact is a wrapper/container or a loadable engine image, without executing it on a desktop.
-4. Compare the same file before/after Nagori import and record its stored name/path in On My iPhone/NGR/Games.
-5. Test that the known-good artifact launches in Nagori 4.9.4, and record library classification and launch behavior.
-6. If its internal format is not self-describing, use the official PC games community/developer support route to request a build SDK, file format or third-party port process.
+These are source-level findings from the attached artifact. They establish a reference implementation architecture, but do not prove that arbitrary third-party packages can use these hooks or that the app exposes a public SDK.
 
-No reverse engineering should rely on pretending the experimental engine-manifest.json is Nagori's official schema.
+### Archive integrity limitation
 
-## 5. Sims 2 implementation plan after format discovery
+The uploaded outer file is **truncated**. It is 247,463,936 bytes; the entry `SeriousSamTFE/1_00c.gro` declares 201,152,043 bytes but only 165,353,219 bytes remain, a shortfall of 35,798,824 bytes. The outer central directory/end record is absent from this upload, so full-package validation and total entry count are unknown.
 
-Once a known-good PC-port artifact and creation method are understood:
-1. Build a minimal non-game “hello engine” using the same confirmed loader/interface.
-2. Verify frame rendering, touch/controller input, audio, pause/resume, file access and persistence on Nagori 4.9.4.
-3. Integrate the Legacy Sims 2 engine against that host API. Do not assume direct Win32 APIs, SDL, Emscripten or browser DOM are supported until the host proves it.
-4. Route the R10 memory work into the actual pcrecomp/lifted-code memory-access paths; first add missing widths/bulk/string/SIMD/x87 operations and eliminate unchecked raw accesses.
-5. Keep Sims 2 game data user-imported if the confirmed host format supports that separation; do not bundle copyrighted game binaries into the public repository.
-6. Only then produce and test a single Nagori-compatible Sims 2 port artifact and verify actual gameplay.
+The six root runtime files listed above have ## 5. Sims 2 implementation plan after reference inspection
 
-## 6. Current status
+1. Obtain a complete, untruncated reference package and verify its outer archive structure and all entries.
+2. Launch the known-good reference file on Nagori 4.9.4 and record the actual import path, launch result, data delivery, and save behavior.
+3. Establish whether the observed Web/Emscripten/WasmFS bridge is available to third-party builds; request the official build process or SDK if it is not self-describing.
+4. Build a minimal non-game WebAssembly test against the confirmed loader and host hooks before integrating Sims 2.
+5. Generate a Sims 2 Legacy-derived Emscripten engine and connect its file, rendering, input, audio, lifecycle and persistence services to the verified Nagori contract. Do not assume the reference's hooks are public or stable until tested.
+6. Reconcile R10 only after choosing the actual engine memory model. R10 is a separate three-memory design; the## 6. Current status
 
 | Gate | Status |
 |---|---|
@@ -96,11 +87,15 @@ Once a known-good PC-port artifact and creation method are understood:
 | R10 standalone module, Node.js replay | PASS 46/46 |
 | Nagori version | 4.9.4, user-confirmed |
 | Nagori PC-port capability | CONFIRMED by official Serious Sam and UT2004 pages |
-| Nagori PC-port artifact format | UNKNOWN |
-| Third-party PC-port build/SDK process | UNKNOWN |
+| Reference port manifest / launcher / bridge | PARTIALLY INSPECTED from uploaded archive |
+| Reference WebAssembly structural validation | PASS in Node.js v22.16.0 |
+| Uploaded reference archive integrity | INCOMPLETE — truncated within 1_00c.gro by 35,798,824 bytes |
+| Reference launch on Nagori 4.9.4 device | NOT TESTED in this audit |
+| Public third-party PC-port SDK/build process | UNKNOWN |
+| Separate post-install game-folder import | NOT DEMONSTRATED by this reference |
 | Nagori 4.9.4 custom Sims 2 file launch | NOT TESTED |
 | pcrecomp full engine memory routing | OPEN |
 | Full Sims 2 Legacy-derived engine | NOT BUILT |
 | Actual Sims 2 gameplay in Nagori | NOT DEMONSTRATED |
 
-**Immediate next action:** inspect the known-good Nagori PC-port file, not build another speculative ZIP. The first technical blocker is now the undocumented Nagori PC-port artifact and host contract; the R10 helper is supporting work, not the port itself.
+**Immediate next gate:** obtain a complete reference package and test it on Nagori 4.9.4. Confirm the host contract and the third-party build path before creating a Sims 2 shell. Do not treat the reference's HTML/JS/WASM files as a public SDK merely because they are present in this one port.
