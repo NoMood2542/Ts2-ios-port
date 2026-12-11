@@ -197,6 +197,7 @@ jobs:
           d = Path("build/link-probe")
           compile_report = json.loads((d / "compile.json").read_text()) if (d / "compile.json").exists() else {}
           err = (d / "link.stderr").read_text(errors="replace") if (d / "link.stderr").exists() else ""
+          stdout = (d / "link.stdout").read_text(errors="replace") if (d / "link.stdout").exists() else ""
           out = d / "sims2-retained-code-probe.wasm"
           report = {
               "gate": "NAGORI_SIMS2_WASM_LINK_PROBE",
@@ -206,6 +207,8 @@ jobs:
               "wasm_created": out.is_file(),
               "wasm_bytes": out.stat().st_size if out.is_file() else 0,
               "link_error_line_count": sum(1 for line in err.splitlines() if "error:" in line.lower()),
+              "link_stderr_tail": err[-16000:],
+              "link_stdout_tail": stdout[-4000:],
               "undefined_symbol_samples": re.findall(r"undefined symbol: ([^\\s]+)", err)[:100],
               "warning_samples": [line[:240] for line in err.splitlines() if "warning:" in line.lower()][:30],
               "private_game_inputs_uploaded": False,
@@ -214,6 +217,9 @@ jobs:
               "scope": "Retained-code link probe only. It roots lifted functions through the generated dispatch table, but does not implement the Windows guest ABI, guest memory protection, graphics, audio, threading, file import, or prove gameplay."
           }
           (d / "report.json").write_text(json.dumps(report, indent=2) + "\n")
+          print("FULL_LINKER_STDERR_BEGIN")
+          print(err[-16000:])
+          print("FULL_LINKER_STDERR_END")
           print(json.dumps(report, indent=2))
           PY
 
