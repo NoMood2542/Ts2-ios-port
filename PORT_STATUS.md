@@ -12,20 +12,21 @@
 
 ## Latest Nagori WASM update — 11 December 2026
 
-**Gate 3A R10 guest-memory module: REPORTED PASS (46/46). Full lifted-engine/Nagori integration: OPEN.**
+**Gate 3A R10 guest-memory backend: REPORTED 46/46 PASS. Full lifted-engine/Nagori integration: OPEN.**
 
-- The new R10 module is reconstructed from the documented contract; the original 40,485-byte `guest_memory.wat` is reported malformed/non-WAT and is not being treated as a usable implementation to keep patching.
+- R10 is a new WAT implementation reconstructed from the documented contract. The original 40,485-byte `guest_memory.wat` is reported malformed/non-WAT and is retained as historical input, not an implementation that should continue to be patched.
 - R9 and R9.1 remain historical failed candidates (R9 validation type mismatch; R9.1 WAT parse error). R10 supersedes them as the active guest-memory module candidate.
-- R10 report: Wasmtime 51.0.0 on Windows x64; 1,244-byte `guest_memory_r10.wasm`; SHA-256 `a00f2e4b11d9a6251bd90b291ad5a6f726669f97786c770e6404bf5d886217ef`; `r10_acceptance.py`: 46 PASS / 0 FAIL, exit 0.
-- Reported design: 4 GiB maximum guest linear-memory window, one protection byte per 4 KiB guest page, region metadata, logical free/reuse, checked 4-byte scalar reads/writes and per-page READONLY/READWRITE behavior.
-- **Evidence boundary:** the report was supplied in the project conversation; WAT/WASM/test/JSON/log artifacts were not attached or independently rerun during this documentation update. The result is recorded as reported, not independently verified.
-- **Not yet implemented/verified:** 8/16/32/64-bit width-aware accessors, bulk/string, SIMD and x87 paths; complete pcrecomp emitter routing; performance/region-exhaustion tests; Nagori host integration; engine manifest; actual game boot/gameplay. Raw smoke exports `read0/write0` are unchecked and must not be used by lifted code.
-- **Next gate:** implement width-aware/bulk checked accessors, route every pcrecomp memory path through them, audit bypasses, benchmark, then integrate with the actual Legacy-derived WASM engine and Nagori host contract. Keep the ZIP builder's engine-manifest packaging guard in place until then.
+- R10 report: Wasmtime 51.0.0 on Windows x64; 1,244-byte `guest_memory_r10.wasm`; SHA-256 `a00f2e4b11d9a6251bd90b291ad5a6f726669f97786c770e6404bf5d886217ef`; `r10_acceptance.py`: 46 PASS / 0 FAIL, exit 0. **This result is report-claimed; binary and harness are not yet archived/reproduced.**
+- Actual WAT source is now archived at [`nagori/wasm/guest_memory_r10.wat`](nagori/wasm/guest_memory_r10.wat). Git blob SHA-1: `fa9a49d39c96c1e8e28318313b76eae5ee22af6a`.
+- Reported design: 4 GiB maximum guest linear-memory window, one protection byte per 4 KiB guest page, region metadata for 4,096 fixed 1 MiB slots, metadata-based free/reuse, checked 4-byte scalar reads/writes and per-page READONLY/READWRITE behavior.
+- **Source-review caveats:** free clears metadata but does not zero old guest bytes, so reallocation can expose stale contents; raw `read0/write0` bypass protection; `check_address` is always true for every i32 bit pattern and does not test commitment; access checks do not enforce region-table/requested-size boundaries; no synchronization is implemented; Nagori's actual runtime support for multi-memory remains unverified.
+- **Not yet implemented/verified:** 8/16/32/64-bit width-aware accessors, bulk/string, SIMD and x87 paths; complete pcrecomp emitter routing; performance and region-exhaustion tests; Nagori host integration; engine manifest; actual game boot/gameplay.
+- **Next gate:** reproduce the reported 46 checks from the archived WAT using the matching harness/binary, resolve source-level semantic issues, implement width-aware/bulk checked accessors, route every pcrecomp memory path through them, audit bypasses and benchmark. Keep the ZIP builder's engine-manifest packaging guard in place until a real Legacy-derived WASM engine and verified Nagori host contract exist.
 
-Detailed current status: [docs/R9_GATE3A_STATUS_2026-12-11.md](docs/R9_GATE3A_STATUS_2026-12-11.md).  
-R10 report transcription: [docs/GATE3A_R10_REPORT_2026-12-10.md](docs/GATE3A_R10_REPORT_2026-12-10.md).
+Detailed status: [docs/R9_GATE3A_STATUS_2026-12-11.md](docs/R9_GATE3A_STATUS_2026-12-11.md).  
+R10 report and source audit: [docs/GATE3A_R10_REPORT_2026-12-10.md](docs/GATE3A_R10_REPORT_2026-12-10.md).
 
-**Evidence note:** this is a documentation update only. No local R10 binaries or source files were copied into Git, and no test was executed by this Git update.
+**Evidence note:** this documentation/source archival work did not compile or execute the WAT. The WASM binary and acceptance harness/log/JSON remain outstanding artifacts. No native engine/gameplay claim is made.
 
 ## Latest verified update — 2 December 2026 (CI run #46808393603)
 
