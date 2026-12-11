@@ -162,7 +162,7 @@ jobs:
           for module in ("sims2", "ijl15"):
               fp = root / "generated" / f"{module}-x86" / "functions.json"
               dispatch_counts[module] = len(json.loads(fp.read_text()))
-          Path("build/link-probe/objects.rsp").write_text("\\n".join(objects) + "\\n")
+          Path("build/link-probe/objects.json").write_text(json.dumps(objects, indent=2) + "\\n")
           Path("build/link-probe/compile.json").write_text(json.dumps({
               "translation_units": len(files), "module_counts": counts,
               "object_count": len(objects), "dispatch_object_compiled": True,
@@ -176,14 +176,27 @@ jobs:
         continue-on-error: true
         run: |
           set +e
-          emcc @build/link-probe/objects.rsp -O0 -sSTANDALONE_WASM=1 -sERROR_ON_UNDEFINED_SYMBOLS=0 -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=4294967296 -sASSERTIONS=1 -o build/link-probe/sims2-retained-code-probe.wasm > build/link-probe/link.stdout 2> build/link-probe/link.stderr
-          code=$?
+          python3 - <<'PY'
+          import json, subprocess
+          from pathlib import Path
+          d = Path("build/link-probe")
+          objects = json.loads((d / "objects.json").read_text())
+          command = ["emcc", *objects, "-O0", "-sSTANDALONE_WASM=1",
+                     "-sERROR_ON_UNDEFINED_SYMBOLS=0", "-sALLOW_MEMORY_GROWTH=1",
+                     "-sMAXIMUM_MEMORY=4294967296", "-sASSERTIONS=1",
+                     "-o", str(d / "sims2-retained-code-probe.wasm")]
+          p = subprocess.run(command, capture_output=True, text=True)
+          (d / "link.stdout").write_text(p.stdout)
+          (d / "link.stderr").write_text(p.stderr)
+          Path("link_exit_code.txt").write_text(str(p.returncode))
+          print("LINK_EXIT_CODE=" + str(p.returncode))
+          print((p.stderr or p.stdout)[-12000:])
+          if p.returncode == 0:
+              out = d / "sims2-retained-code-probe.wasm"
+              print(f"LINKED_WASM_BYTES={out.stat().st_size}")
+          PY
+          code=$(cat link_exit_code.txt)
           echo "exit_code=$code" >> "$GITHUB_OUTPUT"
-          echo "LINK_EXIT_CODE=$code"
-          if [ -f build/link-probe/sims2-retained-code-probe.wasm ]; then
-            ls -lh build/link-probe/sims2-retained-code-probe.wasm
-            file build/link-probe/sims2-retained-code-probe.wasm
-          fi
           exit 0
 
       - name: Produce sanitized link report
@@ -234,4 +247,4 @@ jobs:
 
       - name: Remove private inputs and generated build outputs
         if: always()
-        run: rm -rf upstream/original upstream/generated upstream/build build/link-probe/objects build/link-probe/objects.rsp
+        run: rm -rf upstream/original upstream/generated upstream/build build/link-probe/objects build/link-probe/objects.json
