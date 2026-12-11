@@ -186,3 +186,46 @@ Additional limitations:
 - **End-to-end game boot/gameplay on Nagori or iOS:** NOT DEMONSTRATED.
 
 R10 replaces R9/R9.1 as the active guest-memory module candidate. R9 and R9.1 remain historical failed candidates and should be preserved as evidence, not repaired further unless a new finding requires it.
+
+
+---
+
+## 9. Source file now archived and static source review
+
+The complete WAT source was subsequently supplied in the project conversation and added to the public repository without logic changes:
+
+- Source: [`nagori/wasm/guest_memory_r10.wat`](../nagori/wasm/guest_memory_r10.wat)
+- Git blob SHA-1: `fa9a49d39c96c1e8e28318313b76eae5ee22af6a`
+- The source includes the original R10 header comments and module body.
+- This Git archival action did not run Wasmtime or regenerate the binary.
+
+### Code-level observations
+
+These observations are from reading the supplied WAT source, not from an execution test:
+
+1. **Checked access width is 4 bytes only.** `read_guest_memory` and `write_guest_memory` call `$check` with length 4, then perform one `i32.load` / `i32.store`. Their range check walks every 4 KiB metadata page touched by the 4-byte access, so unaligned/cross-page scalar 32-bit access is represented in the implementation. There are no 8/16/64-bit, bulk, SIMD or x87 accessors yet.
+
+2. **Raw smoke exports bypass protection.** `read0` and `write0` directly load/store `$guest` without consulting `$meta`. They are explicitly labelled smoke-compatible/raw in the source. They must stay test-only and must never be selected by generated game code or exposed as a guest memory safety API.
+
+3. **Free/reallocate retains old bytes.** `free_guest_memory` clears page flags and region metadata, but does not zero the corresponding bytes in `$guest`. Reallocating the same region sets the metadata back to READWRITE without clearing the old data. Therefore a read after reallocation can observe the previous allocation's bytes. This is a concrete semantic/security gap if the intended contract includes zero-on-commit/decommit behavior (as opposed to protection-only logical decommit). Add a write → free → reallocate → read test and explicitly decide whether reallocation must zero the committed range.
+
+4. **Protection is page-metadata enforcement, not host memory protection.** `$check` rejects NOACCESS pages and rejects writes unless the page flag is exactly 2. Reads accept both READONLY and READWRITE. This enforces 4 KiB permissions only for code paths that call the checked API. It does not prevent direct access through the exported `memory` object, the raw smoke exports, or other modules/host code with direct access to the guest memory.
+
+5. **Region boundaries are not independently enforced by access.** The checked API validates page flags across the access span; it does not consult the region table or compare an access against the exact `size_bytes` of a region. Adjacent allocated regions can therefore be crossed by a scalar access if both involved pages are committed. This may be intended flat-address-space behavior, but it must be an explicit contract decision rather than assumed region isolation.
+
+6. **`check_address` is intentionally trivial.** It always returns 1 because its comment defines every i32 bit pattern as a valid u32 address within a 4 GiB address window. It does not prove that the address is committed, in the current linear-memory size, or part of an allocated region. Callers must not treat it as a committed-memory/protection check.
+
+7. **No synchronization is present.** Allocation/free, metadata updates, protection transitions and checked accesses are ordinary non-atomic operations. The module does not establish safe concurrent access or race-free protection changes. If the Legacy runtime can issue concurrent memory operations, a separate threading/locking design and tests are required. Until then, state the supported execution/concurrency model explicitly.
+
+8. **Allocation layout is fixed-slot.** Each region index maps implicitly to base VA `idx * 1 MiB`; size is limited to 1 MiB and allocation returns the region index, not a byte pointer. The WAT does not export a base-address helper. Host/lifter code must share this mapping rule exactly.
+
+9. **Multi-memory compatibility remains a runtime integration gate.** The report claims multi-memory works in Wasmtime 51.0.0. That does not establish that the JavaScript/WebAssembly engine actually used by Nagori supports this module's three-memory import/export model. Test the exact target runtime before integration.
+
+10. **4 GiB is a configured maximum, not proof of full reservation/commit.** The guest memory is declared with initial 0 and maximum 65,536 64-KiB Wasm pages. Allocation grows it only as required. Region-exhaustion/full-4-GiB growth was explicitly not tested. Metadata makes sub-page permission decisions logically, but the source does not provide a native 4 KiB physical commit/decommit primitive.
+
+### Static-review disposition
+
+- The supplied source matches the documented 3-memory / 4 KiB metadata / fixed 1 MiB region design.
+- The intended 4-byte overflow and per-page checks are visible in the WAT.
+- The source review does **not** independently establish that the WAT parses, that the binary validates/instantiates, or that the reported 46 acceptance checks executed.
+- R10 should remain the active candidate. Before routing lifted code through it, resolve zero-on-reallocation semantics, isolation/boundary expectations, unchecked export exposure, concurrency assumptions, and target-runtime multi-memory support.
