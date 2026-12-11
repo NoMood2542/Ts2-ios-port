@@ -1,0 +1,19 @@
+name: Nagori runner smoke test
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Confirm runner starts
+        run: |
+          echo "RUNNER_STARTED"
+          uname -a
+          python3 --version
