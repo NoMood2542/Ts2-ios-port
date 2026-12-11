@@ -107,9 +107,9 @@ jobs:
               text = "\n".join(p.read_text(errors="replace") for p in cfiles)
               scan["generated_c_files"] += len(cfiles)
               scan["generated_c_bytes"] += sum(p.stat().st_size for p in cfiles)
-              scan["inline_asm_markers"] += len(re.findall(r"__asm__|\\basm\\s*\\(", text))
+              scan["inline_asm_markers"] += len(re.findall(r"__asm__|\basm\s*\(", text))
               scan["x18_register_markers"] += text.count("x18")
-              scan["host_memory_macro_markers"] += len(re.findall(r"\\b(MEM8|MEM16|MEM32|MEM64|ADDR|MEMSET|MEMCPY)\\b", text))
+              scan["host_memory_macro_markers"] += len(re.findall(r"\b(MEM8|MEM16|MEM32|MEM64|ADDR|MEMSET|MEMCPY)\b", text))
               modules.append({
                   "module": module, "status": report.get("status"),
                   "catalog_entries": report.get("catalog_entries"),
