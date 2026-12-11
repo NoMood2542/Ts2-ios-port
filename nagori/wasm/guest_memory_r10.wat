@@ -1,3 +1,15 @@
+;; Gate 3A R10 — WASM guest memory backend (reconstruction by QwenWork, 2026-12-10)
+;; Replaces the unrecoverable LLM-generated guest_memory.wat (SHA-256 a54fcdae...).
+;; Contract preserved from the original header + r8_source_audit.json:
+;;   - 4 GiB guest window starting at VA 0 (wasm32), initial 0 pages, max 65536
+;;   - 4 KiB guest pages with Win32-style protection metadata (software-enforced;
+;;     no host mprotect involved, so the 16 KiB Darwin host-page problem does not apply)
+;;   - 4096 regions of 1 MiB each; alloc returns region index, free decommits
+;;   - checked read/write trap on: overflow, uncommitted page, write to read-only page
+;; Page flags (meta memory, 1 byte per 4 KiB page, 1 MiB total):
+;;   0 = NOACCESS (reserved/uncommitted), 1 = READONLY, 2 = READWRITE
+;; Region table (regions memory, 16 B per entry, 4096 entries):
+;;   +0 u32 size_bytes, +4 u32 state (0 free / 1 allocated), +8..15 reserved
 (module
   ;; guest VA window — export name "memory" kept for smoke-test compatibility
   (memory $guest 0 65536)
