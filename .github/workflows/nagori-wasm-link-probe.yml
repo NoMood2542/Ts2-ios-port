@@ -125,7 +125,7 @@ jobs:
           counts = {}
           for i, (module, source) in enumerate(files, 1):
               obj = Path("build/link-probe/objects") / f"{module}_{i:04d}.o"
-              p = subprocess.run(["emcc", "-std=gnu11", "-O0", "-c", "-Wno-everything", *includes, str(source), "-o", str(obj)], capture_output=True, text=True)
+              p = subprocess.run(["emcc", "-std=gnu11", "-O0", "-c", "-Wno-everything", "-ffunction-sections", "-fno-strict-aliasing", "-fwrapv", "-fvisibility=hidden", "-ffp-contract=off", "-fno-math-errno", "-DRECOMP_GENERATED_CODE", "-DRECOMP_LOCAL_REGS", "-DRECOMP_PLAIN_MEMORY", *includes, str(source), "-o", str(obj)], capture_output=True, text=True)
               if p.returncode or not obj.is_file() or obj.stat().st_size == 0:
                   print((p.stderr or p.stdout)[-5000:])
                   raise SystemExit(f"Compile failed: {module}/{source.name}")
@@ -138,7 +138,7 @@ jobs:
           if not dispatch_source.is_file():
               raise SystemExit("Missing generated dispatch table")
           dispatch_obj = Path("build/link-probe/objects/dispatch.o")
-          p = subprocess.run(["emcc", "-std=gnu11", "-O0", "-c", "-Wno-everything", *includes, str(dispatch_source), "-o", str(dispatch_obj)], capture_output=True, text=True)
+          p = subprocess.run(["emcc", "-std=gnu11", "-O0", "-c", "-Wno-everything", "-ffunction-sections", "-DRECOMP_GENERATED_CODE", "-DRECOMP_LOCAL_REGS", "-DRECOMP_PLAIN_MEMORY", *includes, str(dispatch_source), "-o", str(dispatch_obj)], capture_output=True, text=True)
           if p.returncode or not dispatch_obj.is_file() or dispatch_obj.stat().st_size == 0:
               print((p.stderr or p.stdout)[-8000:])
               raise SystemExit("Dispatch table compilation failed")
@@ -154,7 +154,7 @@ jobs:
               ''
           ]))
           anchor_obj = Path("build/link-probe/objects/anchor.o")
-          p = subprocess.run(["emcc", "-std=gnu11", "-O0", "-c", *includes, str(anchor_source), "-o", str(anchor_obj)], capture_output=True, text=True)
+          p = subprocess.run(["emcc", "-std=gnu11", "-O0", "-c", "-ffunction-sections", *includes, str(anchor_source), "-o", str(anchor_obj)], capture_output=True, text=True)
           if p.returncode or not anchor_obj.is_file() or anchor_obj.stat().st_size == 0:
               print((p.stderr or p.stdout)[-8000:])
               raise SystemExit("Root anchor compilation failed")
@@ -182,7 +182,7 @@ jobs:
           d = Path("build/link-probe")
           objects = json.loads((d / "objects.json").read_text())
           command = ["emcc", *objects, "-O0", "-sSTANDALONE_WASM=1",
-                     "-sERROR_ON_UNDEFINED_SYMBOLS=0", "-sALLOW_MEMORY_GROWTH=1",
+                     "-sERROR_ON_UNDEFINED_SYMBOLS=1", "-Wl,--no-gc-sections", "-sALLOW_MEMORY_GROWTH=1",
                      "-sMAXIMUM_MEMORY=4294967296", "-sASSERTIONS=1",
                      "-o", str(d / "sims2-retained-code-probe.wasm")]
           p = subprocess.run(command, capture_output=True, text=True)
@@ -214,6 +214,7 @@ jobs:
               "upstream_commit": "3bebe11e1067af564a3e43e3b943a6a8ed82413b",
               "compile": compile_report,
               "link_exit_code": int((d / "link_exit_code.txt").read_text()) if (d / "link_exit_code.txt").exists() else -1,
+              "link_status": "LINKED" if (d / "link_exit_code.txt").exists() and (d / "link_exit_code.txt").read_text() == "0" else "BLOCKED_OR_FAILED",
               "wasm_created": out.is_file(),
               "wasm_bytes": out.stat().st_size if out.is_file() else 0,
               "link_error_line_count": sum(1 for line in err.splitlines() if "error:" in line.lower()),
