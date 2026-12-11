@@ -1,4 +1,5 @@
 name: Nagori private cloud lift probe
+# Report scanner regexes are raw Python regexes; keep single backslashes.
 
 on:
   workflow_dispatch:
