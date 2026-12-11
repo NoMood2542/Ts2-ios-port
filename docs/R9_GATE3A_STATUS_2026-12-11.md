@@ -221,7 +221,7 @@ Reported R10 evidence:
 
 **Source provenance:** the actual WAT source has now been supplied and archived at [`nagori/wasm/guest_memory_r10.wat`](../nagori/wasm/guest_memory_r10.wat), Git blob SHA-1 `fa9a49d39c96c1e8e28318313b76eae5ee22af6a`. This is a Git object identifier, not the source SHA-256. The supplied summary did not include the `wat_sha256` value from `r10_acceptance.json`.
 
-**Evidence boundary:** the WAT is now available in the repository and has received a static source review. The matching WASM binary, test source, JSON result and raw execution log have not been supplied or independently rerun here. The 46/46 result therefore remains **reported**, not independently reproduced.
+**Evidence boundary:** the WAT source and supplied acceptance transcript are now archived in the repository: [WAT](../nagori/wasm/guest_memory_r10.wat) and [acceptance log](../nagori/wasm/r10_acceptance.log). The matching WASM binary, Python test source and JSON result have not been supplied or independently rerun here. The 46/46 result is now supported by an archived transcript, but remains **reported**, not independently reproduced.
 
 **R10 source-level caveats:** only 4-byte scalar checked access exists. `free_guest_memory` clears metadata but does not clear old bytes, so a reused region can expose prior contents. Raw smoke helpers (`read0/write0`) bypass page protection. `check_address` is constant true for all i32 bit patterns and does not test commitment. Access checks enforce page metadata, not region-table/requested-size boundaries. There is no synchronization, and multi-memory support in the actual Nagori runtime is unverified.
 
