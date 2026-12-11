@@ -104,7 +104,7 @@ jobs:
               report = json.loads(report_path.read_text())
               functions = json.loads(functions_path.read_text())
               cfiles = list(directory.glob("*.c"))
-              text = "\\n".join(p.read_text(errors="replace") for p in cfiles)
+              text = "\n".join(p.read_text(errors="replace") for p in cfiles)
               scan["generated_c_files"] += len(cfiles)
               scan["generated_c_bytes"] += sum(p.stat().st_size for p in cfiles)
               scan["inline_asm_markers"] += len(re.findall(r"__asm__|\\basm\\s*\\(", text))
