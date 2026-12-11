@@ -1,0 +1,169 @@
+name: Sims 2 Nagori binary and runtime compatibility gate
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/nagori-binary-runtime-gate.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nagori-binary-runtime-gate
+  cancel-in-progress: false
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install inspection tools
+        run: |
+          python3 -m pip install --disable-pip-version-check pefile wasmtime
+
+      - name: Download archives once and inspect Windows PE plus Mac WASM runtime
+        env:
+          MAC_URL: https://drive.usercontent.google.com/download?id=11kpAIDvpbDNlTJxgAXK1xEMeBReBYDyB&export=download&authuser=0
+          LEGACY_URL: https://dl.apkvision.net/the-sims-2/The-Sims-2-apkvision.zip
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          python3 - <<'PY'
+          import hashlib, json, os, re, urllib.request, urllib.parse, http.cookiejar, zipfile, gzip
+          from pathlib import Path
+          import pefile, wasmtime
+
+          out = Path("evidence")
+          tmp = Path(os.environ["RUNNER_TEMP"])
+          ua = "Mozilla/5.0 Sims2NagoriCompatibilityGate/1.0"
+
+          def download(url, name):
+              jar = http.cookiejar.CookieJar()
+              op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+              req = urllib.request.Request(url, headers={"User-Agent": ua})
+              with op.open(req, timeout=180) as r:
+                  first = r.read(1024 * 1024)
+                  final = r.geturl()
+                  if b"Google Drive can't scan" in first or b"confirm=" in first[:100000]:
+                      html = first.decode("utf-8", "ignore")
+                      m = re.search(r'[?&]confirm=([0-9A-Za-z_-]+)', html) or re.search(r'name="confirm"\\s+value="([^"]+)"', html)
+                      if not m:
+                          raise RuntimeError("Google Drive large-file confirmation token missing")
+                      u = urllib.parse.urlsplit(final)
+                      q = urllib.parse.parse_qs(u.query)
+                      q["confirm"] = [m.group(1)]
+                      final = urllib.parse.urlunsplit((u.scheme,u.netloc,u.path,urllib.parse.urlencode(q,doseq=True),u.fragment))
+                      req = urllib.request.Request(final, headers={"User-Agent": ua})
+                      with op.open(req, timeout=180) as rr:
+                          first = rr.read(1024 * 1024)
+                          path = tmp / name
+                          with path.open("wb") as f:
+                              f.write(first)
+                              while True:
+                                  b = rr.read(8 * 1024 * 1024)
+                                  if not b: break
+                                  f.write(b)
+                  else:
+                      path = tmp / name
+                      with path.open("wb") as f:
+                          f.write(first)
+                          while True:
+                              b = r.read(8 * 1024 * 1024)
+                              if not b: break
+                              f.write(b)
+              if not zipfile.is_zipfile(path):
+                  raise RuntimeError(f"{name} download is not a ZIP")
+              h=hashlib.sha256()
+              with path.open("rb") as f:
+                  for b in iter(lambda:f.read(8*1024*1024),b""): h.update(b)
+              return path, h.hexdigest(), path.stat().st_size
+
+          legacy, legacy_sha, legacy_size = download(os.environ["LEGACY_URL"], "legacy.zip")
+          mac, mac_sha, mac_size = download(os.environ["MAC_URL"], "mac-port.zip")
+
+          report = {
+            "gate": "NAGORI_BINARY_RUNTIME_COMPATIBILITY",
+            "legacy_archive": {"bytes": legacy_size, "sha256": legacy_sha},
+            "mac_reference_archive": {"bytes": mac_size, "sha256": mac_sha},
+            "windows_pe": {},
+            "mac_wasm": {},
+            "limitations": [
+              "This gate inspects formats and ABI metadata; it does not build or execute the Windows game.",
+              "No proprietary game binaries or lifted code are uploaded."
+            ]
+          }
+
+          with zipfile.ZipFile(legacy) as z:
+              bad=z.testzip()
+              if bad: raise RuntimeError(f"Legacy ZIP CRC failure: {bad}")
+              exe=z.read("EP9/TSBin/Sims2EP9.exe")
+              dll=z.read("EP9/TSBin/ijl15.dll")
+              (tmp/"Sims2EP9.exe").write_bytes(exe)
+              (tmp/"ijl15.dll").write_bytes(dll)
+          for label, path in (("Sims2EP9.exe",tmp/"Sims2EP9.exe"),("ijl15.dll",tmp/"ijl15.dll")):
+              pe=pefile.PE(str(path), fast_load=False)
+              pe.parse_data_directories()
+              machine=pe.FILE_HEADER.Machine
+              machine_names={0x14c:"x86",0x8664:"x86_64",0x1c0:"ARM",0xaa64:"ARM64"}
+              imports=[]
+              if hasattr(pe,"DIRECTORY_ENTRY_IMPORT"):
+                  imports=[{"dll":entry.dll.decode("ascii","replace"),
+                            "symbols":[(imp.name or b"ordinal").decode("ascii","replace") if isinstance(imp.name,bytes) else str(imp.ordinal) for imp in entry.imports[:200]]}
+                           for entry in pe.DIRECTORY_ENTRY_IMPORT]
+              report["windows_pe"][label]={
+                "machine_hex":hex(machine),"machine":machine_names.get(machine,"unknown"),
+                "pe32_plus":bool(pe.OPTIONAL_HEADER.Magic==0x20b),
+                "image_base":hex(pe.OPTIONAL_HEADER.ImageBase),
+                "entry_point_rva":hex(pe.OPTIONAL_HEADER.AddressOfEntryPoint),
+                "section_count":len(pe.sections),
+                "sections":[{"name":s.Name.rstrip(b"\\0").decode("ascii","replace"),
+                             "virtual_size":s.Misc_VirtualSize,"raw_size":s.SizeOfRawData}
+                            for s in pe.sections],
+                "imports":imports
+              }
+              pe.close()
+
+          with zipfile.ZipFile(mac) as z:
+              wasm_name="sims2_recomp.wasm.gz"
+              wasm_gz=z.read(wasm_name)
+              wasm=gzip.decompress(wasm_gz)
+              module=wasmtime.Module(wasmtime.Engine(),wasm)
+              report["mac_wasm"]={
+                "compressed_bytes":len(wasm_gz),"wasm_bytes":len(wasm),
+                "wasm_sha256":hashlib.sha256(wasm).hexdigest(),
+                "imports":[{"module":i.module,"name":i.name,"kind":str(i.type)} for i in module.imports],
+                "exports":[{"name":e.name,"kind":str(e.type)} for e in module.exports],
+                "zip_top_level":sorted({n.split("/")[0] for n in z.namelist() if n})
+              }
+              js=z.read("sims2_recomp.js").decode("utf-8","replace")
+              report["mac_wasm"]["loader_features"]={
+                "mentions_shared_memory":"SharedArrayBuffer" in js,
+                "mentions_webgpu":"webgpu" in js.lower(),
+                "mentions_webgl":"webgl" in js.lower(),
+                "mentions_indexeddb":"indexeddb" in js.lower(),
+                "mentions_opfs":"opfs" in js.lower(),
+                "mentions_filesystem":"FS." in js or "wasmfs" in js.lower()
+              }
+
+          out.joinpath("compatibility.json").write_text(json.dumps(report,indent=2)+"\\n")
+          print(json.dumps(report,indent=2))
+          legacy.unlink()
+          mac.unlink()
+          (tmp/"Sims2EP9.exe").unlink(missing_ok=True)
+          (tmp/"ijl15.dll").unlink(missing_ok=True)
+          PY
+
+      - name: Upload sanitized compatibility evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: nagori-binary-runtime-compatibility
+          path: evidence/compatibility.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Clean temporary files
+        if: always()
+        run: rm -f "$RUNNER_TEMP/legacy.zip" "$RUNNER_TEMP/mac-port.zip" "$RUNNER_TEMP/Sims2EP9.exe" "$RUNNER_TEMP/ijl15.dll"
