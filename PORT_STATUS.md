@@ -10,26 +10,22 @@
 
 
 
-## Latest R9 workstream update — 11 December 2026
+## Latest Nagori WASM update — 11 December 2026
 
-**R9 Gate 3A — guest-memory reconstruction: OPEN. R9 PARTIAL; R9.1 NOT PASSING.**
+**Gate 3A R10 guest-memory module: REPORTED PASS (46/46). Full lifted-engine/Nagori integration: OPEN.**
 
-This is a separate WebAssembly/Nagori workstream; do not treat it as evidence that the native ARM64 engine is built or playable.
+- The new R10 module is reconstructed from the documented contract; the original 40,485-byte `guest_memory.wat` is reported malformed/non-WAT and is not being treated as a usable implementation to keep patching.
+- R9 and R9.1 remain historical failed candidates (R9 validation type mismatch; R9.1 WAT parse error). R10 supersedes them as the active guest-memory module candidate.
+- R10 report: Wasmtime 51.0.0 on Windows x64; 1,244-byte `guest_memory_r10.wasm`; SHA-256 `a00f2e4b11d9a6251bd90b291ad5a6f726669f97786c770e6404bf5d886217ef`; `r10_acceptance.py`: 46 PASS / 0 FAIL, exit 0.
+- Reported design: 4 GiB maximum guest linear-memory window, one protection byte per 4 KiB guest page, region metadata, logical free/reuse, checked 4-byte scalar reads/writes and per-page READONLY/READWRITE behavior.
+- **Evidence boundary:** the report was supplied in the project conversation; WAT/WASM/test/JSON/log artifacts were not attached or independently rerun during this documentation update. The result is recorded as reported, not independently verified.
+- **Not yet implemented/verified:** 8/16/32/64-bit width-aware accessors, bulk/string, SIMD and x87 paths; complete pcrecomp emitter routing; performance/region-exhaustion tests; Nagori host integration; engine manifest; actual game boot/gameplay. Raw smoke exports `read0/write0` are unchecked and must not be used by lifted code.
+- **Next gate:** implement width-aware/bulk checked accessors, route every pcrecomp memory path through them, audit bypasses, benchmark, then integrate with the actual Legacy-derived WASM engine and Nagori host contract. Keep the ZIP builder's engine-manifest packaging guard in place until then.
 
-- **R7.1:** a minimal WASM memory smoke test is reported PASS in the project handoff; the original test evidence has not yet been committed here.
-- **R9:** WAT parsing/binary encoding is reported PASS, but module validation failed with `type mismatch: expected i32 but nothing on stack`. The reported cause is a `write_guest_memory` function declared with `(result i32)` but ending in `i32.store`, which leaves no result value.
-- **R9 instantiation:** NOT REACHED; module validation had not passed.
-- **R9.1:** the latest local LFM worker report describes a 487-byte experimental `guest_memory_r9_1.wat` (reported SHA-256 `7dd0b974809e9f243a80efc165f74b9666bdffff8f5e27e1e3b7d96a5470e6a0`). It reports a different failure: `expected an instruction` at line 11, column 28. A valid `guest_memory_r9_1.wasm` was **not generated**. The worker's suggested comma-separated WAT body explanation is unverified.
-- **API completeness:** guest-VA translation, allocation/free/reuse, bounds and overflow checks, region tracking, read/write correctness and protection semantics remain incomplete or unproven. WebAssembly `memory.grow` cannot shrink linear memory; a logical free/reuse design is required.
-- **Gemini Carbon:** independent review is pending. A prepared review packet is not a completed review.
+Detailed current status: [docs/R9_GATE3A_STATUS_2026-12-11.md](docs/R9_GATE3A_STATUS_2026-12-11.md).  
+R10 report transcription: [docs/GATE3A_R10_REPORT_2026-12-10.md](docs/GATE3A_R10_REPORT_2026-12-10.md).
 
-The two reported errors belong to different stages/candidates and must not be conflated: R9 reportedly encoded bytes before failing module validation; R9.1 reportedly fails parsing/translation before a valid binary is produced.
-
-**Next task:** preserve the original WAT and R9 evidence, reproduce the R9.1 line 11/column 28 failure using Wasmtime 51.0.0, identify the actual syntax defect, and validate/instantiate a real binary before claiming functional memory support.
-
-Detailed evidence ledger, API gaps, deliverables and Gate 3A acceptance criteria: [docs/R9_GATE3A_STATUS_2026-12-11.md](docs/R9_GATE3A_STATUS_2026-12-11.md).
-
-**Evidence note:** R9/R9.1 file paths, hashes and test outcomes above are handoff-reported, not independently re-executed or committed artifacts. No engine code or baseline WAT was modified in this documentation update.
+**Evidence note:** this is a documentation update only. No local R10 binaries or source files were copied into Git, and no test was executed by this Git update.
 
 ## Latest verified update — 2 December 2026 (CI run #46808393603)
 
