@@ -143,15 +143,16 @@ jobs:
               print((p.stderr or p.stdout)[-8000:])
               raise SystemExit("Dispatch table compilation failed")
           anchor_source = Path("build/link-probe/anchor.c")
-          anchor_source.write_text(
-              '#include "recomp_types.h"\\n'
-              'int main(void) {\\n'
-              '  volatile uint32_t n = recomp_dispatch_count;\\n'
-              '  volatile uint32_t a = recomp_dispatch_table[0].address;\\n'
-              '  volatile recomp_func_t f = recomp_dispatch_table[0].func;\\n'
-              '  return (int)(n + a + (f != 0));\\n'
-              '}\\n'
-          )
+          anchor_source.write_text(chr(10).join([
+              '#include "recomp_types.h"',
+              'int main(void) {',
+              '  volatile uint32_t n = recomp_dispatch_count;',
+              '  volatile uint32_t a = recomp_dispatch_table[0].address;',
+              '  volatile recomp_func_t f = recomp_dispatch_table[0].func;',
+              '  return (int)(n + a + (f != 0));',
+              '}',
+              ''
+          ]))
           anchor_obj = Path("build/link-probe/objects/anchor.o")
           p = subprocess.run(["emcc", "-std=gnu11", "-O0", "-c", *includes, str(anchor_source), "-o", str(anchor_obj)], capture_output=True, text=True)
           if p.returncode or not anchor_obj.is_file() or anchor_obj.stat().st_size == 0:
@@ -176,7 +177,7 @@ jobs:
         continue-on-error: true
         run: |
           python3 - <<'PY'
-          import json, os, subprocess
+          import json, subprocess
           from pathlib import Path
           d = Path("build/link-probe")
           objects = json.loads((d / "objects.json").read_text())
@@ -187,8 +188,7 @@ jobs:
           p = subprocess.run(command, capture_output=True, text=True)
           (d / "link.stdout").write_text(p.stdout)
           (d / "link.stderr").write_text(p.stderr)
-          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-              output.write(f"exit_code={p.returncode}\\n")
+          (d / "link_exit_code.txt").write_text(str(p.returncode))
           print("LINK_EXIT_CODE=" + str(p.returncode))
           print((p.stderr or p.stdout)[-12000:])
           if p.returncode == 0:
@@ -200,11 +200,9 @@ jobs:
 
       - name: Produce sanitized link report
         if: always()
-        env:
-          LINK_EXIT_CODE: ${{ steps.link.outputs.exit_code }}
         run: |
           python3 - <<'PY'
-          import json, os, re
+          import json, re
           from pathlib import Path
           d = Path("build/link-probe")
           compile_report = json.loads((d / "compile.json").read_text()) if (d / "compile.json").exists() else {}
@@ -215,7 +213,7 @@ jobs:
               "gate": "NAGORI_SIMS2_WASM_LINK_PROBE",
               "upstream_commit": "3bebe11e1067af564a3e43e3b943a6a8ed82413b",
               "compile": compile_report,
-              "link_exit_code": int(os.environ.get("LINK_EXIT_CODE") or -1),
+              "link_exit_code": int((d / "link_exit_code.txt").read_text()) if (d / "link_exit_code.txt").exists() else -1,
               "wasm_created": out.is_file(),
               "wasm_bytes": out.stat().st_size if out.is_file() else 0,
               "link_error_line_count": sum(1 for line in err.splitlines() if "error:" in line.lower()),
