@@ -1,0 +1,150 @@
+name: Nagori private cloud lift probe
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/nagori-cloud-lift-probe.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nagori-private-cloud-lift
+  cancel-in-progress: false
+
+jobs:
+  lift:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout port workspace
+        uses: actions/checkout@v4
+
+      - name: Checkout pinned upstream source
+        env:
+          UPSTREAM_SHA: 3bebe11e1067af564a3e43e3b943a6a8ed82413b
+        run: |
+          set -euo pipefail
+          git init upstream
+          git -C upstream remote add origin https://github.com/phys-winner/pc_decomp_ts2.git
+          git -C upstream fetch --depth 1 origin "$UPSTREAM_SHA"
+          git -C upstream checkout --detach FETCH_HEAD
+          test "$(git -C upstream rev-parse HEAD)" = "$UPSTREAM_SHA"
+          git -C upstream submodule update --init --recursive
+          cp upstream/port.example.json upstream/port.json
+          mkdir -p upstream/original
+
+      - name: Download archive and extract only the two pinned engine inputs
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/sims2"
+          curl --fail --location --show-error --retry 5 --retry-all-errors \
+            --retry-delay 5 --connect-timeout 30 --max-time 5400 \
+            --output "$RUNNER_TEMP/sims2/source.zip" \
+            'https://dl.apkvision.net/the-sims-2/The-Sims-2-apkvision.zip'
+          python3 - <<'PY'
+          import hashlib, json, zipfile
+          from pathlib import Path
+          archive = Path(__import__("os").environ["RUNNER_TEMP"]) / "sims2/source.zip"
+          expected = {
+              "EP9/TSBin/Sims2EP9.exe": ("original/Sims2EP9.exe", "7b65c2e8cb3100368d3e10db422768d99ef07169a7cee3aa30e6908aefd0ea88"),
+              "EP9/TSBin/ijl15.dll": ("original/ijl15.dll", "41d37bfb0a39017497e0aa373dc01f71ac9c5046c75f7cd269bee52112a5f3a1"),
+          }
+          root = Path("upstream")
+          with zipfile.ZipFile(archive) as z:
+              bad = z.testzip()
+              if bad:
+                  raise SystemExit(f"ZIP CRC failure: {bad}")
+              names = set(z.namelist())
+              for source, (dest, wanted) in expected.items():
+                  if source not in names:
+                      raise SystemExit(f"Required source missing: {source}")
+                  data = z.read(source)
+                  actual = hashlib.sha256(data).hexdigest()
+                  print(f"{source}: {len(data)} bytes SHA256={actual}")
+                  if actual != wanted:
+                      raise SystemExit(f"Hash mismatch for {source}: expected {wanted}, got {actual}")
+                  target = root / dest
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  target.write_bytes(data)
+          print("PASS: archive contains both exact pinned Legacy Collection engine inputs")
+          PY
+          rm -f "$RUNNER_TEMP/sims2/source.zip"
+
+      - name: Install pinned lifter dependencies
+        run: |
+          set -euo pipefail
+          python3 -m pip install --disable-pip-version-check -r upstream/requirements.txt
+
+      - name: Run private Sims 2 static lift
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          python3 tools/lift_sims2.py --module Sims2EP9 --module ijl15 --jobs 6
+
+      - name: Produce sanitized lift and WebAssembly feasibility report
+        if: always()
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, re
+          from pathlib import Path
+          root = Path("upstream")
+          modules = []
+          scan = {"generated_c_files": 0, "generated_c_bytes": 0, "inline_asm_markers": 0,
+                  "x18_register_markers": 0, "host_memory_macro_markers": 0}
+          for prefix, module in (("sims2", "Sims2EP9"), ("ijl15", "ijl15")):
+              directory = root / "generated" / f"{prefix}-x86"
+              report_path = directory / "report.json"
+              functions_path = directory / "functions.json"
+              if not report_path.is_file() or not functions_path.is_file():
+                  modules.append({"module": module, "status": "MISSING_OUTPUT"})
+                  continue
+              report = json.loads(report_path.read_text())
+              functions = json.loads(functions_path.read_text())
+              cfiles = list(directory.glob("*.c"))
+              text = "\\n".join(p.read_text(errors="replace") for p in cfiles)
+              scan["generated_c_files"] += len(cfiles)
+              scan["generated_c_bytes"] += sum(p.stat().st_size for p in cfiles)
+              scan["inline_asm_markers"] += len(re.findall(r"__asm__|\\basm\\s*\\(", text))
+              scan["x18_register_markers"] += text.count("x18")
+              scan["host_memory_macro_markers"] += len(re.findall(r"\\b(MEM8|MEM16|MEM32|MEM64|ADDR|MEMSET|MEMCPY)\\b", text))
+              modules.append({
+                  "module": module, "status": report.get("status"),
+                  "catalog_entries": report.get("catalog_entries"),
+                  "rejected_non_catalog_entries": report.get("rejected_non_catalog_entries"),
+                  "lifted_function_count": len(functions),
+                  "input_sha256": report.get("sha256"),
+                  "pcrecomp_revision": report.get("pcrecomp_revision"),
+                  "generated_c_files": len(cfiles),
+                  "generated_c_bytes": sum(p.stat().st_size for p in cfiles)
+              })
+          summary = {
+              "gate": "NAGORI_PRIVATE_CLOUD_LIFT_PROBE",
+              "upstream_commit": "3bebe11e1067af564a3e43e3b943a6a8ed82413b",
+              "modules": modules, "generated_code_scan": scan,
+              "privacy": {"original_game_binaries_uploaded": False,
+                          "generated_game_code_uploaded": False,
+                          "only_sanitized_metadata_uploaded": True},
+              "scope": "Private ephemeral ARM64-oriented static C lift only. This is not an Emscripten/WebAssembly build, Nagori package, IPA, or gameplay test."
+          }
+          out = Path("build/nagori-cloud-lift-summary.json")
+          out.parent.mkdir(parents=True, exist_ok=True)
+          out.write_text(json.dumps(summary, indent=2) + "\\n")
+          print(json.dumps(summary, indent=2))
+          PY
+
+      - name: Upload sanitized evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nagori-private-cloud-lift-summary
+          path: build/nagori-cloud-lift-summary.json
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Remove private game inputs and generated code
+        if: always()
+        run: |
+          rm -rf upstream/original upstream/generated upstream/build
