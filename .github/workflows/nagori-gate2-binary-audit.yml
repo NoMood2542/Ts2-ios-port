@@ -1,0 +1,181 @@
+name: Nagori Gate 2 - Windows PE and Mac runtime audit
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/nagori-gate2-binary-audit.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nagori-gate2-binary-audit
+  cancel-in-progress: false
+
+jobs:
+  binary-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install PE inspection dependency
+        run: python3 -m pip install --disable-pip-version-check pefile
+
+      - name: Download archives once and inspect engine/runtime metadata
+        env:
+          MAC_PORT_URL: "https://drive.usercontent.google.com/download?id=11kpAIDvpbDNlTJxgAXK1xEMeBReBYDyB&export=download&authuser=0"
+          LEGACY_URL: "https://dl.apkvision.net/the-sims-2/The-Sims-2-apkvision.zip"
+        run: |
+          set -euo pipefail
+          mkdir -p build/gate2
+          python3 - <<'PY'
+          import hashlib, http.cookiejar, json, os, re, urllib.request, urllib.parse, zipfile
+          from pathlib import Path
+          import pefile
+
+          work = Path(os.environ["RUNNER_TEMP"]) / "nagori-gate2"
+          work.mkdir(parents=True, exist_ok=True)
+          out = Path("build/gate2")
+          ua = "Mozilla/5.0 (compatible; NagoriGate2/1.0)"
+
+          def download(name, url):
+              dest = work / (name + ".zip")
+              jar = http.cookiejar.CookieJar()
+              opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+              req = urllib.request.Request(url, headers={"User-Agent": ua})
+              with opener.open(req, timeout=180) as response:
+                  first = response.read(1024 * 1024)
+                  final_url = response.geturl()
+                  content_type = response.headers.get("Content-Type", "")
+                  if b"Google Drive can't scan" in first or b"confirm=" in first[:100000]:
+                      html = first.decode("utf-8", "ignore")
+                      match = re.search(r'[?&]confirm=([0-9A-Za-z_-]+)', html)
+                      if not match:
+                          match = re.search(r'name="confirm"\s+value="([^"]+)"', html)
+                      if not match:
+                          raise RuntimeError("Google Drive confirmation token not found")
+                      parts = urllib.parse.urlsplit(final_url)
+                      query = urllib.parse.parse_qs(parts.query)
+                      query["confirm"] = [match.group(1)]
+                      final_url = urllib.parse.urlunsplit((parts.scheme, parts.netloc, parts.path, urllib.parse.urlencode(query, doseq=True), parts.fragment))
+                      req = urllib.request.Request(final_url, headers={"User-Agent": ua})
+                      response = opener.open(req, timeout=180)
+                      content_type = response.headers.get("Content-Type", "")
+                      first = response.read(1024 * 1024)
+                  else:
+                      response = response
+                  with dest.open("wb") as f:
+                      f.write(first)
+                      while True:
+                          block = response.read(8 * 1024 * 1024)
+                          if not block:
+                              break
+                          f.write(block)
+              if not zipfile.is_zipfile(dest):
+                  raise RuntimeError(f"{name}: download is not a ZIP (Content-Type={content_type})")
+              digest = hashlib.sha256()
+              with dest.open("rb") as f:
+                  for block in iter(lambda: f.read(8 * 1024 * 1024), b""):
+                      digest.update(block)
+              return dest, {"bytes": dest.stat().st_size, "sha256": digest.hexdigest()}
+
+          def pe_report(zf, member, label):
+              data = zf.read(member)
+              target = work / (label + ".bin")
+              target.write_bytes(data)
+              pe = pefile.PE(data= data, fast_load=False)
+              imports = []
+              if hasattr(pe, "DIRECTORY_ENTRY_IMPORT"):
+                  for entry in pe.DIRECTORY_ENTRY_IMPORT:
+                      imports.append({
+                          "dll": entry.dll.decode("ascii", "replace"),
+                          "symbols": [((item.name or b"").decode("ascii", "replace") if item.name else f"ordinal:{item.ordinal}") for item in entry.imports[:500]]
+                      })
+              sections = []
+              for section in pe.sections:
+                  sections.append({
+                      "name": section.Name.rstrip(b"\0").decode("ascii", "replace"),
+                      "virtual_address": hex(section.VirtualAddress),
+                      "virtual_size": section.Misc_VirtualSize,
+                      "raw_size": section.SizeOfRawData,
+                      "characteristics": hex(section.Characteristics)
+                  })
+              result = {
+                  "archive_member": member,
+                  "size_bytes": len(data),
+                  "sha256": hashlib.sha256(data).hexdigest(),
+                  "machine": hex(pe.FILE_HEADER.Machine),
+                  "machine_name": {0x14c:"x86",0x8664:"x86_64",0x1c0:"ARM",0xaa64:"ARM64"}.get(pe.FILE_HEADER.Machine,"unknown"),
+                  "pe32_plus": bool(pe.OPTIONAL_HEADER.Magic == 0x20b),
+                  "entry_point_rva": hex(pe.OPTIONAL_HEADER.AddressOfEntryPoint),
+                  "image_base": hex(pe.OPTIONAL_HEADER.ImageBase),
+                  "subsystem": pe.OPTIONAL_HEADER.Subsystem,
+                  "dll_characteristics": hex(pe.OPTIONAL_HEADER.DllCharacteristics),
+                  "number_of_sections": pe.FILE_HEADER.NumberOfSections,
+                  "sections": sections,
+                  "imports": imports,
+                  "delay_imports": [x.dll.decode("ascii","replace") for x in getattr(pe, "DIRECTORY_ENTRY_DELAY_IMPORT", [])],
+                  "has_relocations": bool(pe.OPTIONAL_HEADER.DATA_DIRECTORY[5].VirtualAddress),
+                  "has_tls": bool(pe.OPTIONAL_HEADER.DATA_DIRECTORY[9].VirtualAddress),
+                  "has_exception_directory": bool(pe.OPTIONAL_HEADER.DATA_DIRECTORY[3].VirtualAddress)
+              }
+              target.unlink(missing_ok=True)
+              return result
+
+          print("Downloading Mac reference archive...", flush=True)
+          mac_path, mac_download = download("mac_reference", os.environ["MAC_PORT_URL"])
+          print("Downloading Windows Legacy archive...", flush=True)
+          win_path, win_download = download("legacy_collection", os.environ["LEGACY_URL"])
+
+          report = {
+              "gate": "NAGORI_GATE2_BINARY_RUNTIME_AUDIT",
+              "scope": "Metadata-only analysis of the Windows engine PE files and Mac Nagori reference archive. No game binaries or assets are uploaded.",
+              "downloads": {"mac_reference": mac_download, "legacy_collection": win_download},
+              "windows_engine": {},
+              "mac_reference": {}
+          }
+
+          with zipfile.ZipFile(win_path) as z:
+              names = set(z.namelist())
+              for member, key in [
+                  ("EP9/TSBin/Sims2EP9.exe", "Sims2EP9.exe"),
+                  ("EP9/TSBin/ijl15.dll", "ijl15.dll")
+              ]:
+                  if member not in names:
+                      raise RuntimeError("Required Legacy binary missing: " + member)
+                  report["windows_engine"][key] = pe_report(z, member, key)
+
+          with zipfile.ZipFile(mac_path) as z:
+              infos = z.infolist()
+              names = [i.filename for i in infos]
+              runtime = []
+              for info in infos:
+                  lower = info.filename.lower()
+                  if lower.endswith((".wasm", ".wasm.gz", ".html", ".js", ".json", ".plist")):
+                      runtime.append({"path": info.filename, "compressed_bytes": info.compress_size, "uncompressed_bytes": info.file_size})
+              report["mac_reference"] = {
+                  "zip_entries": len(infos),
+                  "total_uncompressed_bytes": sum(i.file_size for i in infos),
+                  "runtime_file_candidates": runtime[:1000],
+                  "top_level": sorted(set(n.split("/")[0] for n in names if n))[:100]
+              }
+
+          out.joinpath("gate2-binary-runtime-report.json").write_text(json.dumps(report, indent=2) + "\n")
+          print(json.dumps(report, indent=2))
+          mac_path.unlink(missing_ok=True)
+          win_path.unlink(missing_ok=True)
+          PY
+
+      - name: Upload sanitized Gate 2 report
+        uses: actions/upload-artifact@v4
+        with:
+          name: nagori-gate2-binary-runtime-report
+          path: build/gate2/gate2-binary-runtime-report.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Remove temporary game data
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/nagori-gate2" build/gate2
