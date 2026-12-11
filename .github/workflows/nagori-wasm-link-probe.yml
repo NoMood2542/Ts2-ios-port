@@ -1,8 +1,6 @@
 name: Nagori Sims 2 WASM link probe
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
