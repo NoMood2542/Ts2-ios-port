@@ -1,0 +1,182 @@
+name: Audit working Mac Nagori reference
+
+on:
+  push:
+    branches: [audit-mac-runtime]
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Download and inspect the known-working Mac Nagori package
+        env:
+          MAC_PORT_URL: "https://drive.usercontent.google.com/download?id=11kpAIDvpbDNlTJxgAXK1xEMeBReBYDyB&export=download&authuser=0"
+        run: |
+          python3 - <<'PY'
+          import gzip, hashlib, json, os, re, urllib.request, urllib.parse, http.cookiejar, zipfile
+          from pathlib import Path
+
+          url = os.environ["MAC_PORT_URL"]
+          archive = Path("/tmp/sims2-mac-nagori-reference.zip")
+          jar = http.cookiejar.CookieJar()
+          opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+          request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+          with opener.open(request, timeout=120) as response:
+              data = response.read(1024 * 1024)
+              final = response.geturl()
+              if b"Google Drive can't scan" in data or b"confirm=" in data[:100000]:
+                  html = data.decode("utf-8", "ignore")
+                  match = re.search(r'[?&]confirm=([0-9A-Za-z_-]+)', html)
+                  if not match:
+                      match = re.search(r'name="confirm"\\s+value="([^"]+)"', html)
+                  if not match:
+                      raise RuntimeError("Google Drive confirmation token not found")
+                  parts = urllib.parse.urlsplit(final)
+                  query = urllib.parse.parse_qs(parts.query)
+                  query["confirm"] = [match.group(1)]
+                  final = urllib.parse.urlunsplit((parts.scheme, parts.netloc, parts.path, urllib.parse.urlencode(query, doseq=True), parts.fragment))
+                  request = urllib.request.Request(final, headers={"User-Agent": "Mozilla/5.0"})
+                  response = opener.open(request, timeout=120)
+                  first = response.read(1024 * 1024)
+                  with archive.open("wb") as out:
+                      out.write(first)
+                      while True:
+                          block = response.read(8 * 1024 * 1024)
+                          if not block: break
+                          out.write(block)
+              else:
+                  with archive.open("wb") as out:
+                      out.write(data)
+                      while True:
+                          block = response.read(8 * 1024 * 1024)
+                          if not block: break
+                          out.write(block)
+
+          if not zipfile.is_zipfile(archive):
+              raise RuntimeError("Drive download is not a ZIP")
+          digest = hashlib.sha256()
+          with archive.open("rb") as stream:
+              for block in iter(lambda: stream.read(8 * 1024 * 1024), b""):
+                  digest.update(block)
+
+          def uleb(data, pos):
+              value = shift = 0
+              while True:
+                  byte = data[pos]; pos += 1
+                  value |= (byte & 0x7f) << shift
+                  if not byte & 0x80: return value, pos
+                  shift += 7
+                  if shift > 70: raise ValueError("invalid ULEB")
+
+          def wasm_name(data, pos):
+              size, pos = uleb(data, pos)
+              return data[pos:pos+size].decode("utf-8", "replace"), pos+size
+
+          def limits(data, pos):
+              flags, pos = uleb(data, pos)
+              minimum, pos = uleb(data, pos)
+              maximum = None
+              if flags & 1: maximum, pos = uleb(data, pos)
+              return {"flags": flags, "min": minimum, "max": maximum}, pos
+
+          def wasm_metadata(data):
+              if data[:4] != b"\\0asm": return {"valid_magic": False}
+              result = {"valid_magic": True, "imports": [], "exports": [], "memories": []}
+              pos = 8
+              while pos < len(data):
+                  section = data[pos]; pos += 1
+                  size, pos = uleb(data, pos)
+                  end = pos + size
+                  if section == 2:
+                      count, p = uleb(data, pos)
+                      for _ in range(count):
+                          module, p = wasm_name(data, p)
+                          name, p = wasm_name(data, p)
+                          kind = data[p]; p += 1
+                          item = {"module": module, "name": name, "kind": kind}
+                          if kind == 0: item["type_index"], p = uleb(data, p)
+                          elif kind == 1:
+                              item["element_type"] = data[p]; p += 1
+                              item["limits"], p = limits(data, p)
+                          elif kind == 2: item["limits"], p = limits(data, p)
+                          elif kind == 3:
+                              item["value_type"] = data[p]; item["mutable"] = data[p+1]; p += 2
+                          elif kind == 4:
+                              item["attribute"], p = uleb(data, p)
+                              item["type_index"], p = uleb(data, p)
+                          result["imports"].append(item)
+                  elif section == 5:
+                      count, p = uleb(data, pos)
+                      for _ in range(count):
+                          item, p = limits(data, p)
+                          result["memories"].append(item)
+                  elif section == 7:
+                      count, p = uleb(data, pos)
+                      for _ in range(count):
+                          name, p = wasm_name(data, p)
+                          kind = data[p]; p += 1
+                          index, p = uleb(data, p)
+                          result["exports"].append({"name": name, "kind": kind, "index": index})
+                  pos = end
+              return result
+
+          terms = re.compile(r"(Sims2EP9|ijl15|A0000000|60000000|void_game_main|void_guest_reserve|WebGPU|WebGL|SharedArrayBuffer|IndexedDB|OPFS|FileSystemSyncAccessHandle|showOpenFilePicker|PORT_MOUNT|ZMI1|zipmount|sims2_recomp)", re.I)
+          report = {
+              "archive_size_bytes": archive.stat().st_size,
+              "archive_sha256": digest.hexdigest(),
+              "entries": [],
+              "wasm": [],
+              "loader_files": [],
+              "top_level": []
+          }
+          with zipfile.ZipFile(archive) as z:
+              infos = z.infolist()
+              report["entry_count"] = len(infos)
+              report["uncompressed_bytes"] = sum(x.file_size for x in infos)
+              report["top_level"] = sorted({x.filename.split("/")[0] for x in infos if x.filename})[:200]
+              wasm_infos = [x for x in infos if x.filename.lower().endswith((".wasm", ".wasm.gz"))]
+              report["entries"] = [{"path": x.filename, "size": x.file_size, "compressed_size": x.compress_size, "method": x.compress_type} for x in wasm_infos]
+              for info in wasm_infos:
+                  raw = z.read(info)
+                  wasm = gzip.decompress(raw) if info.filename.lower().endswith(".gz") else raw
+                  meta = wasm_metadata(wasm)
+                  strings = re.findall(rb"[ -~]{6,}", wasm)
+                  matched = sorted({m.group(0).decode("ascii", "replace") for b in strings for m in [terms.search(b.decode("ascii", "ignore"))] if m})
+                  report["wasm"].append({
+                      "path": info.filename, "compressed_bytes": len(raw), "wasm_bytes": len(wasm),
+                      "wasm_sha256": hashlib.sha256(wasm).hexdigest(),
+                      "import_count": len(meta.get("imports", [])),
+                      "imports": meta.get("imports", [])[:300],
+                      "exports": meta.get("exports", [])[:300],
+                      "memories": meta.get("memories", []),
+                      "matched_strings": matched[:300]
+                  })
+              for info in infos:
+                  name = info.filename.lower()
+                  if not name.endswith((".js", ".html", ".json", ".mjs")) or info.file_size > 8 * 1024 * 1024:
+                      continue
+                  raw = z.read(info)
+                  source = raw.decode("utf-8", "replace")
+                  hits = []
+                  for number, line in enumerate(source.splitlines(), 1):
+                      if terms.search(line) or re.search(r"(WebAssembly|indexedDB|OPFS|FileSystem|SharedArrayBuffer|file input|type=[\\\"']file|archive|import game|game files)", line, re.I):
+                          hits.append({"line": number, "text": line[:500]})
+                          if len(hits) >= 160: break
+                  if hits:
+                      report["loader_files"].append({"path": info.filename, "size": info.file_size, "matches": hits})
+          Path("mac-reference-audit.json").write_text(json.dumps(report, indent=2))
+          print(json.dumps(report, indent=2))
+          archive.unlink()
+          PY
+
+      - name: Upload sanitized runtime audit only
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-nagori-runtime-audit
+          path: mac-reference-audit.json
+          if-no-files-found: error
+          retention-days: 14
