@@ -125,6 +125,16 @@ jobs:
           counts = {}
           for i, (module, source) in enumerate(files, 1):
               obj = Path("build/link-probe/objects") / f"{module}_{i:04d}.o"
+              # Match upstream build_android.py's NATIVE_OVERRIDES rule:
+              # kernel32.c owns sub_A01C906A, so rename the lifted duplicate
+              # while keeping its dispatch target bound to the native host.
+              if module == "Sims2EP9":
+                  raw = source.read_bytes()
+                  owner = b"\\nvoid sub_A01C906A(void) {"
+                  if owner in raw:
+                      raw = raw.replace(owner, b"\\nvoid sub_A01C906A_lifted(void) {", 1)
+                      source.write_bytes(raw)
+                      print(f"RENAMED NATIVE OVERRIDE in {source.name}: sub_A01C906A_lifted", flush=True)
               p = subprocess.run(["emcc", "-std=gnu11", "-O0", "-c", "-Wno-everything", "-ffunction-sections", "-fno-strict-aliasing", "-fwrapv", "-fvisibility=hidden", "-ffp-contract=off", "-fno-math-errno", "-DRECOMP_GENERATED_CODE", "-DRECOMP_LOCAL_REGS", "-DRECOMP_PLAIN_MEMORY", *includes, str(source), "-o", str(obj)], capture_output=True, text=True)
               if p.returncode or not obj.is_file() or obj.stat().st_size == 0:
                   print((p.stderr or p.stdout)[-5000:])
