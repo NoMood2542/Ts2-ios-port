@@ -226,7 +226,7 @@ jobs:
               "object_files_uploaded": False,
               "scope": "Retained-code link probe only. It roots lifted functions through the generated dispatch table, but does not implement the Windows guest ABI, guest memory protection, graphics, audio, threading, file import, or prove gameplay."
           }
-          (d / "report.json").write_text(json.dumps(report, indent=2) + "\n")
+          (d / "report.json").write_text(json.dumps(report, indent=2))
           print("FULL_LINKER_STDERR_BEGIN")
           print(err[-16000:])
           print("FULL_LINKER_STDERR_END")
