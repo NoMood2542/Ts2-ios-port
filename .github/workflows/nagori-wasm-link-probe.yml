@@ -186,7 +186,7 @@ jobs:
           # recomp_eh_push/pop live in eh.c; void_rdtsc lives in kernel32.c.
           # Compile them as real runtime objects, not test stubs.
           runtime_objects = []
-          for name in ("eh.c", "kernel32.c"):
+          for name in ("eh.c", "kernel32.c", "memory.c", "guest_jmp.c", "strings.c"):
               source = root / "android" / "host" / name
               if not source.is_file():
                   raise SystemExit(f"Missing upstream runtime source: {name}")
