@@ -151,7 +151,7 @@ jobs:
               print("COMPILE", module, path.name, f"({path.stat().st_size} bytes)", flush=True)
               subprocess.run(cmd, check=True)
               report["modules"].setdefault(module, []).append({"file": path.name, "bytes": path.stat().st_size, "result": "PASS"})
-          Path("build/wasm-probe/compile-report.json").write_text(json.dumps(report, indent=2) + "\\n")
+          Path("build/wasm-probe/compile-report.json").write_text(json.dumps(report, indent=2) + "\n")
           print(json.dumps(report, indent=2))
           PY
 
