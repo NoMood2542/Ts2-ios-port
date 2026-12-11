@@ -118,24 +118,28 @@ jobs:
           print("PASS: isolated wasm32 compile model inserted into ephemeral upstream checkout")
           PY
 
-      - name: Compile and inspect representative real lifted WebAssembly objects
+      - name: Compile real lifted WebAssembly objects and inventory undefined symbols
         run: |
           set -euo pipefail
-          mkdir -p build/wasm-probe
+          mkdir -p build/wasm-probe/objects
           python3 - <<'PY'
-          import json, os, subprocess
+          import json, shutil, subprocess
           from pathlib import Path
+
           root = Path("upstream")
           modules = [("sims2", "Sims2EP9"), ("ijl15", "ijl15")]
           selected = []
           for prefix, name in modules:
               directory = root / "generated" / f"{prefix}-x86"
-              files = sorted((p for p in directory.glob("*.c") if p.stat().st_size), key=lambda p: p.stat().st_size)
+              files = sorted(
+                  (p for p in directory.glob("*.c") if p.stat().st_size),
+                  key=lambda p: p.stat().st_size,
+              )
               if not files:
                   raise SystemExit(f"No generated C translation units for {name}")
-              # Compile three actual emitted chunks per module, selected by deterministic file size.
               for p in files[:3]:
                   selected.append((name, p))
+
           includes = [
               "-Iupstream/android/runtime",
               "-Iupstream/android/host",
@@ -145,25 +149,67 @@ jobs:
               "-Iupstream/reference/astcenc/Source",
               "-Iupstream/reference/etcpak",
           ]
-          report = {"target": "wasm32-unknown-emscripten", "emscripten_version": subprocess.check_output(["emcc", "--version"], text=True).splitlines()[0], "modules": {}, "scope": "Compiles six actual lifted translation units into wasm32 object files and inventories unresolved external symbols. This is not a linked engine or gameplay test."}
-          for module, path in selected:
-              cmd = ["emcc", "-std=gnu11", "-fsyntax-only", "-Wno-everything", *includes, str(path)]
-              print("COMPILE", module, path.name, f"({path.stat().st_size} bytes)", flush=True)
+
+          nm = shutil.which("llvm-nm")
+          if not nm:
+              candidates = sorted(Path.home().glob("**/emsdk/upstream/bin/llvm-nm"))
+              if not candidates:
+                  candidates = sorted(Path("/opt").glob("**/emsdk/upstream/bin/llvm-nm"))
+              if not candidates:
+                  raise SystemExit("llvm-nm not found in the installed Emscripten toolchain")
+              nm = str(candidates[0])
+
+          report = {
+              "target": "wasm32-unknown-emscripten",
+              "emscripten_version": subprocess.check_output(["emcc", "--version"], text=True).splitlines()[0],
+              "llvm_nm": nm,
+              "modules": {},
+              "scope": "Six real lifted translation units are compiled to wasm32 object files; undefined symbols are inventoried. This is not a linked engine or gameplay test.",
+          }
+
+          for index, (module, path) in enumerate(selected):
+              obj = Path("build/wasm-probe/objects") / f"{module}_{index}.o"
+              cmd = ["emcc", "-std=gnu11", "-O0", "-c", "-Wno-everything", *includes, str(path), "-o", str(obj)]
+              print("OBJECT_COMPILE", module, path.name, f"({path.stat().st_size} bytes)", flush=True)
               subprocess.run(cmd, check=True)
-              report["modules"].setdefault(module, []).append({"file": path.name, "bytes": path.stat().st_size, "result": "PASS"})
-          Path("build/wasm-probe/compile-report.json").write_text(json.dumps(report, indent=2) + "\n")
+              if not obj.is_file() or obj.stat().st_size == 0:
+                  raise SystemExit(f"Object output missing or empty: {obj}")
+
+              nm_output = subprocess.check_output(
+                  [nm, "--undefined-only", "--format=posix", str(obj)],
+                  text=True,
+                  stderr=subprocess.STDOUT,
+              )
+              symbols = sorted({
+                  line.split()[0]
+                  for line in nm_output.splitlines()
+                  if line.split()
+              })
+              report["modules"].setdefault(module, []).append({
+                  "source": path.name,
+                  "source_bytes": path.stat().st_size,
+                  "object_bytes": obj.stat().st_size,
+                  "object_compile": "PASS",
+                  "undefined_symbol_count": len(symbols),
+                  "undefined_symbols": symbols[:250],
+                  "undefined_symbols_truncated": len(symbols) > 250,
+              })
+              print(f"OBJECT_PASS {obj.name}: {obj.stat().st_size} bytes; {len(symbols)} undefined symbols", flush=True)
+
+          report_path = Path("build/wasm-probe/object-symbol-report.json")
+          report_path.write_text(json.dumps(report, indent=2) + "\\n")
           print(json.dumps(report, indent=2))
           PY
 
-      - name: Upload sanitized compile evidence only
+      - name: Upload sanitized object and symbol evidence only
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: nagori-wasm-object-symbol-report
-          path: build/wasm-probe/compile-report.json
+          path: build/wasm-probe/object-symbol-report.json
           if-no-files-found: warn
           retention-days: 7
 
       - name: Remove private game inputs, generated code, and object files
         if: always()
-        run: rm -rf upstream/original upstream/generated upstream/build build/wasm-probe/*.o
+        run: rm -rf upstream/original upstream/generated upstream/build build/wasm-probe/objects
