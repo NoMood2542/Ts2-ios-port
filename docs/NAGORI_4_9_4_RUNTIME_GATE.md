@@ -1,91 +1,106 @@
-# Nagori 4.9.4 — Runtime Compatibility Gate
+# Nagori 4.9.4 — PC-Port Compatibility Gate
 
-**Target app version:** Nagori 4.9.4 (user-confirmed)  
-**Public App Store version record:** 4.9.4 dated 2 December 2026; release note shown as bug fixes.  
-**Status:** R10 WASM module independently replays in Node.js; Nagori host integration remains **UNVERIFIED**.
+**Target app:** Nagori 4.9.4 (user-confirmed; App Store version history lists 4.9.4 on 2 December 2026).  
+**Project scope:** run The Sims 2 Legacy PC game in Nagori, with the user's own game data imported separately where technically supported.  
+**R10 status:** standalone WASM module replayed independently; not integrated into Nagori.  
+**Most important new finding:** Nagori publicly documents PC game ports. Those are Nagori-specific single-file builds, not normal Windows installations.
 
-## 1. R10 binary now archived
+## 1. R10 binary and replay evidence
 
-The user-supplied binary is stored at:
+The user-supplied binary is archived at nagori/wasm/guest_memory_r10.wasm:
+- Size: 1,244 bytes.
+- SHA-256: a00f2e4b11d9a6251bd90b291ad5a6f726669f97786c770e6404bf5d886217ef.
+- Imports: 0.
+- Exports: 18.
 
+It validated and instantiated under Node.js v22.16.0, and all 46 equivalent acceptance operations passed. The Wasmtime 51.0.0 report is separately archived. Artifacts:
+- nagori/wasm/guest_memory_r10.wat
 - nagori/wasm/guest_memory_r10.wasm
-- Size: 1,244 bytes
-- SHA-256: a00f2e4b11d9a6251bd90b291ad5a6f726669f97786c770e6404bf5d886217ef
-
-This exactly matches r10_acceptance.json and the original Wasmtime acceptance transcript.
-
-The archived binary has:
-- Valid WebAssembly magic/version header.
-- No imports.
-- 18 exports, including three memories: memory, meta and regions.
-
-## 2. Independent runtime replay
-
-The binary was validated and instantiated using Node.js v22.16.0's built-in WebAssembly runtime. All 46 equivalent R10 acceptance operations passed:
-
-- WebAssembly.Module: PASS
-- WebAssembly.Instance with empty imports: PASS
-- Export enumeration: 18 exports
-- Tests: 46 PASS / 0 FAIL
-- Verdict: R10_NODE_REPLAY_PASS
-
-Artifacts:
+- nagori/wasm/r10_acceptance.py
+- nagori/wasm/r10_acceptance.log
+- nagori/wasm/r10_acceptance.json
 - nagori/wasm/r10_node_replay.cjs
 - nagori/wasm/r10_node_replay.log
 
-This is an independent Node.js replay. It is **not** a second Wasmtime 51.0.0 run and is **not** evidence that Nagori 4.9.4 can load or execute the module.
+This validates the helper module in those runtimes only. It does not establish that Nagori uses WebAssembly, can load this module, or exposes these memory exports to a game engine.
 
-## 3. What Nagori publicly documents
+## 2. Confirmed public Nagori PC-port capability
 
-Official sources checked:
-- App Store listing: https://apps.apple.com/es/app/nagori-emulador-de-ps1-y-gba/id6790321094
-- Add Games guide: https://nagori.games/guides/how-to-add-games/
+Official pages:
+- [Nagori games catalogue](https://nagori.games/games/)
+- [Serious Sam for Nagori](https://nagori.games/games/serious-sam/)
+- [Unreal Tournament 2004 for Nagori](https://nagori.games/games/unreal-tournament-2004/)
+- [Nagori support](https://nagori.games/support/)
+- [General Add Games guide](https://nagori.games/guides/how-to-add-games/)
+- [App Store listing/version history](https://apps.apple.com/es/app/nagori-emulador-de-ps1-y-gba/id6790321094)
 
-The App Store version history lists 4.9.4 on 2 December 2026 with a bug-fixes-only note. The public guide identifies Nagori's supported systems as PlayStation, Game Boy Advance and GameCube; it lists their game formats as PS1 .chd, .cue/.bin, .pbp, .iso and .img; GBA .gba; and GameCube .rvz, .iso, .gcm, .ciso and .gcz. ZIP/RAR archives are accepted as containers for those game files.
+The catalogue lists two PC titles:
+- Serious Sam: The First Encounter / The Second Encounter.
+- Unreal Tournament 2004.
 
-The guide says imports are made through Files or the app's Add Games flow, and Nagori copies imported games into its own storage under On My iPhone/NGR/Games (with saves in its own storage). It also says unknown files can be offered through an “Add Anyway” path, but the documentation does not say that an arbitrary unknown file is executed as a custom engine.
+The individual PC-port guides make these points:
+- Nagori can run these PC games on iPhone/iPad through game builds made specifically for Nagori.
+- Serious Sam uses a build of Croteam's open-source Serious Engine rebuilt for Nagori.
+- UT2004 also has a build made specifically for Nagori.
+- Each PC title is supplied as a single file; the guide says not to unpack it.
+- The standard Windows PC installation does not start in Nagori.
+- The user must own the PC game and separately obtain the Nagori build.
+- The pages advertise operation without jailbreak, sideloading or JIT.
+- PC-port saves/settings are managed differently from console save states.
 
-The public guide and App Store metadata specify iOS 17.6 or later.
+The Support page also links a dedicated PC games Telegram community.
 
-**No public document located in this review describes a general-purpose PC-port loader, arbitrary HTML/JavaScript package loader, WASM engine loader, Emscripten runtime contract, custom renderer bridge, or third-party engine-manifest schema.** This is an evidence gap, not proof that no private or undocumented mechanism exists.
+**This changes the previous Gate N1 assumption:** there is already a documented Nagori PC-port pathway. We do not need to start by testing a random HTML/WASM ZIP and hoping Nagori launches a web bundle.
 
-## 4. Consequence for the current builder
+## 3. What remains unknown
 
-The experimental tools/nagori_zip_builder.py validates a WebAssembly/Emscripten engine and requires a Nagori host contract with status "verified", a contract ID/version and supporting evidence. It must not be given a fabricated verified status.
+The public guides do not disclose:
+- the PC-port single-file extension, magic/header, container structure or executable payload format;
+- whether it is a native/AOT executable, interpreted bytecode, WebAssembly, or another format;
+- whether the per-game engine is embedded, supplied as a standard runtime component, or loaded through a private interface;
+- the metadata/catalog fields that determine a PC game's identity, launch path, artwork and controls;
+- the exact API for graphics, input, audio, filesystem, controller, save directories and lifecycle;
+- whether third-party developers can build custom PC ports for Nagori or whether builds are produced only by the app developer.
 
-The builder's current archive behavior and Nagori's published game-import behavior must be reconciled before packaging:
-- The builder currently packages game folders and custom engine files into one ZIP.
-- Nagori's published ZIP/RAR importer is documented as unpacking supported console game files and filtering out other files.
-- The documentation does not establish that index.html, JavaScript glue, .wasm binaries or engine-manifest.json survive import or are launched by Nagori.
+The general Add Games guide describes console formats and an “Add Anyway” option for unknown files. That is not a specification of the PC-port file format and must not be treated as proof any arbitrary binary can execute.
 
-Do not treat “Add Anyway” as proof of executable support. Do not build a full Legacy engine package against an assumed host API.
+## 4. Correct next gate: inspect a known-good Nagori PC-port file
 
-## 5. Required on-device Gate N1 probe
+The next engineering step is to obtain a known-good, legally distributed Nagori PC-port single-file artifact (Serious Sam or UT2004 is sufficient) and inspect it. A previously shared Google Drive sample may be suitable, but the link is not directly retrievable in this working session; it needs to be attached as a file for binary inspection.
 
-Before full game-engine integration, test the exact Nagori 4.9.4 build on the target iPhone with a harmless non-game probe:
+Analysis checklist:
+1. Record exact filename, extension, byte length and SHA-256.
+2. Inspect magic bytes, strings, section boundaries, compression and embedded archives.
+3. Determine whether the artifact is a wrapper/container or a loadable engine image, without executing it on a desktop.
+4. Compare the same file before/after Nagori import and record its stored name/path in On My iPhone/NGR/Games.
+5. Test that the known-good artifact launches in Nagori 4.9.4, and record library classification and launch behavior.
+6. If its internal format is not self-describing, use the official PC games community/developer support route to request a build SDK, file format or third-party port process.
 
-1. Confirm Nagori's version/build in the app's About/settings screen.
-2. Import a small test archive containing a benign HTML entry, a tiny JS file and a harmless WASM module, alongside a manifest/readme.
-3. Record whether Nagori rejects it, offers “Add Anyway”, imports it as a library item, filters out the non-console files, or launches a custom runtime.
-4. Inspect the resulting On My iPhone/NGR/Games contents through Files and record which files survived.
-5. If the app exposes a port launch mode, capture its exact expected file layout, manifest keys, launch entry point, JavaScript/WASM APIs, rendering surface, input, audio, filesystem and save-state interfaces.
-6. Only after that evidence exists should nagori_host.status be changed to verified.
+No reverse engineering should rely on pretending the experimental engine-manifest.json is Nagori's official schema.
 
-The probe must not contain Sims 2 game data or copyrighted game binaries.
+## 5. Sims 2 implementation plan after format discovery
+
+Once a known-good PC-port artifact and creation method are understood:
+1. Build a minimal non-game “hello engine” using the same confirmed loader/interface.
+2. Verify frame rendering, touch/controller input, audio, pause/resume, file access and persistence on Nagori 4.9.4.
+3. Integrate the Legacy Sims 2 engine against that host API. Do not assume direct Win32 APIs, SDL, Emscripten or browser DOM are supported until the host proves it.
+4. Route the R10 memory work into the actual pcrecomp/lifted-code memory-access paths; first add missing widths/bulk/string/SIMD/x87 operations and eliminate unchecked raw accesses.
+5. Keep Sims 2 game data user-imported if the confirmed host format supports that separation; do not bundle copyrighted game binaries into the public repository.
+6. Only then produce and test a single Nagori-compatible Sims 2 port artifact and verify actual gameplay.
 
 ## 6. Current status
 
 | Gate | Status |
 |---|---|
-| R10 source / JSON / text acceptance log | Archived |
-| R10 WASM binary | Archived; hash matches supplied metadata |
-| R10 Node.js 22.16.0 replay | PASS, 46/46 |
-| Original Wasmtime 51.0.0 result | Reported 46/46; original transcript/JSON archived |
-| Nagori target version | 4.9.4, user-confirmed |
-| Nagori 4.9.4 arbitrary WASM loader | Unverified |
-| Nagori host contract | NOT VERIFIED |
-| PC-folder import and runtime access for Sims 2 | Unverified |
-| Full Legacy-derived WASM engine | Not built |
-| Actual Sims 2 gameplay in Nagori | Not demonstrated |
+| R10 standalone module, Wasmtime report | Reported PASS 46/46 |
+| R10 standalone module, Node.js replay | PASS 46/46 |
+| Nagori version | 4.9.4, user-confirmed |
+| Nagori PC-port capability | CONFIRMED by official Serious Sam and UT2004 pages |
+| Nagori PC-port artifact format | UNKNOWN |
+| Third-party PC-port build/SDK process | UNKNOWN |
+| Nagori 4.9.4 custom Sims 2 file launch | NOT TESTED |
+| pcrecomp full engine memory routing | OPEN |
+| Full Sims 2 Legacy-derived engine | NOT BUILT |
+| Actual Sims 2 gameplay in Nagori | NOT DEMONSTRATED |
 
-**Next action:** perform Gate N1 on Nagori 4.9.4 and document the actual import/launch behavior. The WASM module itself is no longer the current obstacle; the missing piece is a verified way for Nagori to host and launch the Legacy-derived engine.
+**Immediate next action:** inspect the known-good Nagori PC-port file, not build another speculative ZIP. The first technical blocker is now the undocumented Nagori PC-port artifact and host contract; the R10 helper is supporting work, not the port itself.
