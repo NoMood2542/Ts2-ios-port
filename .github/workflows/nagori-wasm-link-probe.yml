@@ -132,9 +132,43 @@ jobs:
               objects.append(str(obj))
               counts[module] = counts.get(module, 0) + 1
               if i % 25 == 0 or i == len(files): print(f"COMPILE {i}/{len(files)}", flush=True)
-          Path("build/link-probe/objects.rsp").write_text("\n".join(objects) + "\n")
-          Path("build/link-probe/compile.json").write_text(json.dumps({"translation_units": len(files), "module_counts": counts, "object_count": len(objects)}, indent=2))
-          print(f"OBJECTS READY: {len(objects)}")
+          # Root generated game code through the lifter's merged dispatch table.
+          # The old --no-entry probe discarded all functions (494-byte WASM).
+          dispatch_source = root / "generated" / "dispatch" / "recomp_dispatch.c"
+          if not dispatch_source.is_file():
+              raise SystemExit("Missing generated dispatch table")
+          dispatch_obj = Path("build/link-probe/objects/dispatch.o")
+          p = subprocess.run(["emcc", "-std=gnu11", "-O0", "-c", "-Wno-everything", *includes, str(dispatch_source), "-o", str(dispatch_obj)], capture_output=True, text=True)
+          if p.returncode or not dispatch_obj.is_file() or dispatch_obj.stat().st_size == 0:
+              print((p.stderr or p.stdout)[-8000:])
+              raise SystemExit("Dispatch table compilation failed")
+          anchor_source = Path("build/link-probe/anchor.c")
+          anchor_source.write_text(
+              '#include "recomp_types.h"\\n'
+              'int main(void) {\\n'
+              '  volatile uint32_t n = recomp_dispatch_count;\\n'
+              '  volatile uint32_t a = recomp_dispatch_table[0].address;\\n'
+              '  volatile recomp_func_t f = recomp_dispatch_table[0].func;\\n'
+              '  return (int)(n + a + (f != 0));\\n'
+              '}\\n'
+          )
+          anchor_obj = Path("build/link-probe/objects/anchor.o")
+          p = subprocess.run(["emcc", "-std=gnu11", "-O0", "-c", *includes, str(anchor_source), "-o", str(anchor_obj)], capture_output=True, text=True)
+          if p.returncode or not anchor_obj.is_file() or anchor_obj.stat().st_size == 0:
+              print((p.stderr or p.stdout)[-8000:])
+              raise SystemExit("Root anchor compilation failed")
+          objects.extend([str(dispatch_obj), str(anchor_obj)])
+          dispatch_counts = {}
+          for module in ("sims2", "ijl15"):
+              fp = root / "generated" / f"{module}-x86" / "functions.json"
+              dispatch_counts[module] = len(json.loads(fp.read_text()))
+          Path("build/link-probe/objects.rsp").write_text("\\n".join(objects) + "\\n")
+          Path("build/link-probe/compile.json").write_text(json.dumps({
+              "translation_units": len(files), "module_counts": counts,
+              "object_count": len(objects), "dispatch_object_compiled": True,
+              "root_anchor_compiled": True, "lifted_function_counts": dispatch_counts
+          }, indent=2))
+          print(f"OBJECTS READY: {len(objects)} including dispatch and root anchor")
           PY
 
       - name: Link all lifted game objects into diagnostic WASM
@@ -142,13 +176,13 @@ jobs:
         continue-on-error: true
         run: |
           set +e
-          emcc @build/link-probe/objects.rsp --no-entry -O0 -sSTANDALONE_WASM=1 -sERROR_ON_UNDEFINED_SYMBOLS=0 -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=4294967296 -sASSERTIONS=1 -Wl,--no-entry -o build/link-probe/sims2-link-probe.wasm > build/link-probe/link.stdout 2> build/link-probe/link.stderr
+          emcc @build/link-probe/objects.rsp -O0 -sSTANDALONE_WASM=1 -sERROR_ON_UNDEFINED_SYMBOLS=0 -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=4294967296 -sASSERTIONS=1 -o build/link-probe/sims2-retained-code-probe.wasm > build/link-probe/link.stdout 2> build/link-probe/link.stderr
           code=$?
           echo "exit_code=$code" >> "$GITHUB_OUTPUT"
           echo "LINK_EXIT_CODE=$code"
-          if [ -f build/link-probe/sims2-link-probe.wasm ]; then
-            ls -lh build/link-probe/sims2-link-probe.wasm
-            file build/link-probe/sims2-link-probe.wasm
+          if [ -f build/link-probe/sims2-retained-code-probe.wasm ]; then
+            ls -lh build/link-probe/sims2-retained-code-probe.wasm
+            file build/link-probe/sims2-retained-code-probe.wasm
           fi
           exit 0
 
@@ -163,7 +197,7 @@ jobs:
           d = Path("build/link-probe")
           compile_report = json.loads((d / "compile.json").read_text()) if (d / "compile.json").exists() else {}
           err = (d / "link.stderr").read_text(errors="replace") if (d / "link.stderr").exists() else ""
-          out = d / "sims2-link-probe.wasm"
+          out = d / "sims2-retained-code-probe.wasm"
           report = {
               "gate": "NAGORI_SIMS2_WASM_LINK_PROBE",
               "upstream_commit": "3bebe11e1067af564a3e43e3b943a6a8ed82413b",
@@ -177,7 +211,7 @@ jobs:
               "private_game_inputs_uploaded": False,
               "lifted_game_code_uploaded": False,
               "object_files_uploaded": False,
-              "scope": "Structural link probe only. It does not implement the Windows guest ABI, guest memory protection, graphics, audio, threading, file import, or prove gameplay."
+              "scope": "Retained-code link probe only. It roots lifted functions through the generated dispatch table, but does not implement the Windows guest ABI, guest memory protection, graphics, audio, threading, file import, or prove gameplay."
           }
           (d / "report.json").write_text(json.dumps(report, indent=2) + "\n")
           print(json.dumps(report, indent=2))
