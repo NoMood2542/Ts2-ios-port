@@ -1,0 +1,61 @@
+R10 independent compatibility replay
+Runtime: Node.js v22.16.0
+Input: guest_memory_r10.wasm
+WASM bytes: 1244
+WASM SHA-256: a00f2e4b11d9a6251bd90b291ad5a6f726669f97786c770e6404bf5d886217ef
+WASM validation: PASS (WebAssembly.Module)
+Instantiation: PASS (WebAssembly.Instance, empty imports)
+Imports: 0
+Exports: 18
+
+PASS smoke.initial_pages_0
+PASS smoke.read_before_growth_traps
+PASS smoke.grow_returns_prev_0
+PASS smoke.pages_after_grow_1
+PASS smoke.write_read_12345
+PASS smoke.memory_bytes_65536
+PASS alloc.first_index_0
+PASS alloc.region_size_4096
+PASS alloc.region_state_1
+PASS alloc.page_committed_rw
+PASS alloc.second_index_1
+PASS alloc.full_region_256_pages
+PASS alloc.zero_size_rejected
+PASS alloc.oversize_rejected
+PASS free.ok_0
+PASS free.double_free_rejected
+PASS free.invalid_index_rejected
+PASS free.decommitted_page
+PASS alloc.reuses_freed_region
+PASS rw.valid_write_read
+PASS rw.unaligned_write_read
+PASS rw.cross_page_write_read
+PASS rw.cross_region_access
+PASS oob.write_uncommitted_high_va
+PASS oob.read_uncommitted_high_va
+PASS overflow.write_va_near_4gib
+PASS overflow.read_va_near_4gib
+PASS reserve.grow_does_not_commit
+PASS reserve.checked_write_traps_on_grown_uncommitted
+PASS prot.set_readonly_ok
+PASS prot.read_still_works
+PASS prot.write_to_readonly_traps
+PASS prot.neighbor_page_unaffected
+PASS prot.set_writable_ok
+PASS prot.write_after_set_writable
+PASS prot.set_readonly_uncommitted_0
+PASS prot.set_writable_uncommitted_0
+PASS addr.check_address_0
+PASS addr.check_address_max
+PASS region.check_0
+PASS region.check_4095
+PASS region.check_4096
+PASS region.check_neg
+PASS stress.100_alloc_write_read_free_cycles
+PASS meta.memory_1mib
+PASS regions.memory_64kib
+
+TOTAL: 46  PASS: 46  FAIL: 0
+R10_NODE_REPLAY_PASS
+
+Scope: this was run under Node.js 22.16.0, not inside Nagori 4.9.4 or iOS WebKit. It confirms the uploaded binary's module-level behavior in Node's WebAssembly runtime only.
