@@ -299,3 +299,31 @@ Still outstanding for independent reproduction:
 - Reproduction environment/build command or captured execution environment details.
 
 The 46/46 verdict remains **report-backed and source-hash-consistent**, but not independently rerun from the repository.
+
+
+---
+
+## 12. R10 Python acceptance harness archived and reviewed
+
+The supplied test harness has been archived at [`nagori/wasm/r10_acceptance.py`](../nagori/wasm/r10_acceptance.py).
+
+It:
+1. Reads `C:\\ts2-nagori-wasm-probe\\gate3a\\guest_memory_r10.wat`.
+2. Calls `wasmtime.wat2wasm`.
+3. Writes `guest_memory_r10.wasm`.
+4. Constructs `Engine → Module → Store → Instance`, with no imports, and obtains the exports.
+5. Executes smoke, allocation/release, scalar read/write, out-of-bounds/overflow, protection, helper-boundary, repeated-allocation and metadata-size checks.
+6. Writes `r10_acceptance.json` and exits 0 only if all recorded checks pass.
+
+The harness has 46 result-producing checks (39 ordinary assertions and 7 expected-trap assertions), matching the 46 entries in the archived JSON and text transcript. The WAT source path in the harness points to the original Windows workspace. It writes only the R10 WASM and JSON artifacts in that workspace; the text log is captured from stdout by the worker/shell.
+
+### Harness-specific caveats found by source inspection
+
+- The JSON field `"wasmtime": "51.0.0"` is a hard-coded literal. The script does **not** query or assert the installed package version. The runtime version therefore comes from the supplied report/environment claim, not a check enforced by this script.
+- The test name `rw.cross_region_access` is misleading: it reads/writes at exactly `1 << 20`, the beginning of region 1. The 4-byte access lies inside region 1; it does not straddle a 1 MiB region boundary. It confirms access to the second region's base, not cross-region access.
+- The suite does not test whether a freed/reallocated region is zeroed. It writes new content to a reused region before reading it, so stale-data exposure is not tested.
+- `addr.check_address_0` and `addr.check_address_max` only assert the documented behavior that all i32 bit patterns are treated as valid unsigned 32-bit addresses. They do not test commitment or safe dereference; those checks are in `$check` and the memory accessors.
+- `expect_trap` catches `wasmtime.Trap` specifically. Unexpected non-trap exceptions abort the script rather than being converted into a named failed result. A reproduction should preserve the full process stderr/traceback as well as stdout.
+- The script writes the WASM before module validation/instantiation. If validation or instantiation fails, the binary file may still exist; file existence alone is not a validation result.
+
+These findings do not invalidate the reported 46/46 for the cases actually exercised. They narrow what that result proves and identify cases to add in a subsequent expanded harness. Preserve this archived script as the historical R10 acceptance harness; add a new revision rather than silently editing this record.
