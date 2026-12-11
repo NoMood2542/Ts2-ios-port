@@ -1,0 +1,183 @@
+name: Inspect Sims 2 Mac Nagori runtime package
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/inspect-mac-sims2-runtime.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: inspect-mac-sims2-runtime
+  cancel-in-progress: false
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install WASM inspection tools
+        run: python3 -m pip install --disable-pip-version-check wasmtime
+
+      - name: Download and inspect existing Mac/Nagori package
+        env:
+          MAC_URL: https://drive.usercontent.google.com/download?id=11kpAIDvpbDNlTJxgAXK1xEMeBReBYDyB&export=download&authuser=0
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          python3 - <<'PY'
+          import gzip, hashlib, http.cookiejar, json, os, re, urllib.parse, urllib.request, zipfile
+          from html.parser import HTMLParser
+          from pathlib import Path
+          import wasmtime
+
+          class FormParser(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.forms=[]
+                  self.current=None
+              def handle_starttag(self, tag, attrs):
+                  a=dict(attrs)
+                  if tag=="form":
+                      self.current={"action":a.get("action",""),"method":a.get("method","GET").upper(),"fields":{}}
+                      self.forms.append(self.current)
+                  elif tag=="input" and self.current and a.get("name"):
+                      self.current["fields"][a["name"]]=a.get("value","")
+
+          def download_drive(url, path):
+              jar=http.cookiejar.CookieJar()
+              opener=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+              headers={"User-Agent":"Mozilla/5.0 Sims2NagoriRuntimeAudit/1.0"}
+              with opener.open(urllib.request.Request(url,headers=headers),timeout=180) as response:
+                  first=response.read(1024*1024)
+                  final=response.geturl()
+                  if first.startswith(b"PK"):
+                      stream=response
+                  else:
+                      html=first.decode("utf-8","replace")
+                      parser=FormParser()
+                      parser.feed(html)
+                      token=next((c.value for c in jar if c.name.startswith("download_warning")),None)
+                      if not token:
+                          m=re.search(r"[?&]confirm=([0-9A-Za-z_-]+)",html)
+                          if m: token=m.group(1)
+                      form=next((x for x in parser.forms if "confirm" in x["fields"] or "download" in x["action"].lower()),None)
+                      target=final
+                      fields={}
+                      if form:
+                          target=urllib.parse.urljoin(final,form["action"])
+                          fields.update(form["fields"])
+                      if token: fields["confirm"]=token
+                      if not fields:
+                          raise RuntimeError("Drive virus-scan confirmation form/token not found")
+                      parts=urllib.parse.urlsplit(target)
+                      query=urllib.parse.parse_qs(parts.query)
+                      query.update({k:[v] for k,v in fields.items()})
+                      target=urllib.parse.urlunsplit((parts.scheme,parts.netloc,parts.path,urllib.parse.urlencode(query,doseq=True),parts.fragment))
+                      response=opener.open(urllib.request.Request(target,headers=headers),timeout=180)
+                      first=response.read(1024*1024)
+                      if not first.startswith(b"PK"):
+                          raise RuntimeError("Drive confirmation response is not a ZIP: "+repr(first[:160]))
+                      stream=response
+                  with path.open("wb") as out:
+                      out.write(first)
+                      while True:
+                          block=stream.read(8*1024*1024)
+                          if not block: break
+                          out.write(block)
+                  if stream is not response:
+                      stream.close()
+                  elif not response.closed:
+                      response.close()
+
+          archive_path=Path(os.environ["RUNNER_TEMP"])/"sims2-mac-port.zip"
+          download_drive(os.environ["MAC_URL"],archive_path)
+          digest=hashlib.sha256()
+          with archive_path.open("rb") as f:
+              for block in iter(lambda:f.read(8*1024*1024),b""): digest.update(block)
+
+          report={
+            "archive_bytes":archive_path.stat().st_size,
+            "archive_sha256":digest.hexdigest(),
+            "outer_zip_crc":"NOT_CHECKED",
+            "files":{},
+            "manifest":None,
+            "wasm":{},
+            "loader_features":{},
+            "data_contract":{}
+          }
+          basenames=["port.json","index.html","sims2_recomp.js","shrek2-glue.js","nopfs-page.js","ufront-audio.js","sims2_recomp.wasm.gz"]
+          texts={}
+          with zipfile.ZipFile(archive_path) as z:
+              bad=z.testzip()
+              report["outer_zip_crc"]="PASS" if bad is None else "FAIL: "+str(bad)
+              for basename in basenames:
+                  matches=[n for n in z.namelist() if n==basename or n.endswith("/"+basename)]
+                  if len(matches)!=1:
+                      report["files"][basename]={"matches":matches[:10],"count":len(matches)}
+                      continue
+                  name=matches[0]
+                  data=z.read(name)
+                  report["files"][basename]={"path":name,"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()}
+                  if basename in ("port.json","index.html") or basename.endswith(".js"):
+                      texts[basename]=data.decode("utf-8","replace")
+                  if basename=="port.json":
+                      report["manifest"]=json.loads(data)
+                  if basename=="sims2_recomp.wasm.gz":
+                      wasm=gzip.decompress(data)
+                      module=wasmtime.Module(wasmtime.Engine(),wasm)
+                      report["wasm"]={
+                        "compressed_bytes":len(data),
+                        "uncompressed_bytes":len(wasm),
+                        "sha256":hashlib.sha256(wasm).hexdigest(),
+                        "validates":True,
+                        "imports":[{"module":x.module,"name":x.name,"kind":type(x.type).__name__} for x in module.imports],
+                        "exports":[{"name":x.name,"kind":type(x.type).__name__} for x in module.exports]
+                      }
+          combined="\\n".join(texts.values())
+          patterns={
+            "nagori_disc_files":r"/disc-files/|disc-files/index\\.txt",
+            "wasmfs_jsimpl":r"wasmfs_create_jsimpl_backend|wasmfs_jsimpl",
+            "range_requests":r"Range|206|Content-Range",
+            "folder_picker":r"showDirectoryPicker|webkitdirectory|UIDocumentPicker|document picker",
+            "file_manifest":r"nagori-files\\.json|index\\.txt",
+            "shared_memory":r"SharedArrayBuffer|shared:true|sharedMemory",
+            "workers":r"new Worker|SharedWorker",
+            "audio_worklet":r"AudioWorklet|audioWorklet",
+            "webgl":r"webgl2?|WebGL2",
+            "webgpu":r"webgpu|WebGPU",
+            "steam_or_legacy":r"Steam|Legacy|EP9|Sims2EP9",
+            "mac_install_paths":r"Applications/|\\.app/|Mac OS"
+          }
+          report["loader_features"]={k:bool(re.search(v,combined,re.I)) for k,v in patterns.items()}
+          report["data_contract"]={
+            "has_external_folder_picker":report["loader_features"]["folder_picker"],
+            "has_nagori_disc_files_mount":report["loader_features"]["nagori_disc_files"],
+            "mentions_windows_legacy_assets":report["loader_features"]["steam_or_legacy"],
+            "has_wasmfs_bridge":report["loader_features"]["wasmfs_jsimpl"]
+          }
+          report["limitations"]=[
+            "Static package inspection only; no engine launch in Nagori.",
+            "A Mac-port WASM engine is not assumed compatible with Windows Steam Legacy data.",
+            "No proprietary game data, WASM binary, or source code is uploaded."
+          ]
+          Path("evidence/mac-runtime-inspection.json").write_text(json.dumps(report,indent=2)+"\\n")
+          print(json.dumps(report,indent=2))
+          archive_path.unlink()
+          PY
+
+      - name: Upload sanitized report only
+        uses: actions/upload-artifact@v4
+        with:
+          name: sims2-mac-runtime-inspection
+          path: evidence/mac-runtime-inspection.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Clean temporary archive
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sims2-mac-port.zip"
