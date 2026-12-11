@@ -207,7 +207,7 @@ Gemini's review must independently distinguish WAT parsing, binary validation, i
 
 ## R10 — current active module candidate (report dated 10 December 2026)
 
-**Verdict:** Wasmtime report says 46/46 PASS; an independent Node.js 22.16.0 replay also passed 46/46. Gate 3A's module prototype has reproducible evidence across these two runtimes. Nagori 4.9.4 host compatibility and full lifted-engine integration remain OPEN.
+**Verdict:** Wasmtime report says 46/46 PASS; an independent Node.js 22.16.0 replay also passed 46/46. Gate 3A's memory prototype has reproducible standalone evidence. Integration with the actual Nagori PC-port path and the full lifted Sims 2 engine remain OPEN.
 
 R10 is a **new module reconstructed from the documented contract**. It is not a continuation of syntax patching against the original `guest_memory.wat`. The source review says the 40,485-byte original is malformed/non-WAT and does not contain a recoverable implementation; preserve it as historical evidence rather than treating it as code to keep repairing.
 
@@ -244,25 +244,37 @@ Three-memory design: 4 GiB maximum guest window, 1 MiB protection metadata (one 
 - There is no synchronization.
 - The test named `rw.cross_region_access` accesses the start of region 1; it does not straddle the 1 MiB boundary.
 - The acceptance suite does not test zero-on-reallocation semantics.
-- Multi-memory support in Nagori 4.9.4 remains unverified.
 
-### Nagori 4.9.4 host gate
+### Nagori 4.9.4 PC-port pathway — corrected finding
 
-The target app version is **Nagori 4.9.4** (user-confirmed). The official App Store version history shows 4.9.4 dated 2 December 2026 with a bug-fixes note. The official Add Games guide documents PS1, GBA and GameCube file imports plus ZIP/RAR archives for those supported game files; it does not document a general-purpose WASM/HTML/JavaScript PC-port loader or Emscripten host API. Public instructions specify iOS 17.6 or later.
+The target app version is **Nagori 4.9.4** (user-confirmed); the App Store version history lists 4.9.4 on 2 December 2026.
 
-Do not assume that “Add Anyway” for an unknown file means Nagori can execute it as a custom engine. The builder's `nagori_host.status` must remain unverified until the actual 4.9.4 app is tested with a harmless runtime probe and its launch/host contract is evidenced.
+The official Nagori games catalogue includes PC game entries for **Serious Sam: The First/Second Encounter** and **Unreal Tournament 2004**. Their individual guides state that Nagori runs game-specific builds made for Nagori, delivered as a single file that must not be unpacked; the ordinary Windows installation does not run. The Serious Sam page says the game uses Croteam's open-source Serious Engine rebuilt specifically for Nagori. The pages advertise no jailbreak, sideloading or JIT requirement. Nagori Support also links a dedicated PC-games community.
 
-Full details: [Nagori 4.9.4 runtime compatibility gate](NAGORI_4_9_4_RUNTIME_GATE.md).
+Sources:
+- [Nagori PC game catalogue](https://nagori.games/games/)
+- [Serious Sam PC-port guide](https://nagori.games/games/serious-sam/)
+- [Unreal Tournament 2004 PC-port guide](https://nagori.games/games/unreal-tournament-2004/)
+- [Nagori Support / PC games community](https://nagori.games/support/)
+- [App Store listing and version history](https://apps.apple.com/es/app/nagori-emulador-de-ps1-y-gba/id6790321094)
+
+**What is not public:** the single-file format, extension/magic, container layout, launch ABI, engine API, and whether third-party developers can produce compatible builds. The general Add Games guide covers PS1/GBA/GameCube formats and Add Anyway for unknown files, but is not a PC-port SDK specification.
+
+This means the former generic HTML/JS/WASM ZIP probe is no longer the best next test. Do not assume Nagori hosts arbitrary web bundles, and do not mark the experimental `nagori_host.status` verified. First obtain and inspect a known-good Nagori PC-port single file; then determine how to build a minimal compatible port.
+
+Full details: [Nagori 4.9.4 PC-port compatibility gate](NAGORI_4_9_4_RUNTIME_GATE.md).
 
 ### Remaining work
 
-- Implement checked 8/16/32/64-bit accessors, bulk/string operations, SIMD and x87 paths.
-- Route every pcrecomp/liftlib memory-emission family and special path through checked helpers; audit generated code for raw-memory bypasses.
-- Resolve free/reallocate data semantics; define cross-region semantics and concurrency.
-- Benchmark representative lifted functions and test region exhaustion.
-- Establish Nagori 4.9.4's actual loader/runtime, import/storage, rendering, input, audio and save-state contract.
-- Generate the private Legacy-derived WASM engine only after memory routing and host integration are established.
-- Keep the ZIP builder's engine-manifest packaging guard in place until a real Legacy-derived WASM engine and verified Nagori host contract exist.
+- Obtain a known-good, legally distributed Nagori PC-port single-file artifact and inspect filename, extension, size, SHA-256, magic bytes, strings, sections and container structure.
+- Establish the actual import, library classification, storage path and launch behavior in Nagori 4.9.4.
+- Discover the PC-port build process/SDK/host ABI through artifact analysis and, if necessary, Nagori's PC-games support channel.
+- Build a minimal non-game proof using the confirmed port interface before integrating Sims 2.
+- Decide whether/how R10's WebAssembly memory module participates only after the real host/runtime format is understood.
+- Implement missing checked 8/16/32/64-bit accessors, bulk/string operations, SIMD and x87 paths, then route every pcrecomp/liftlib memory-emission family and special path through the verified helpers.
+- Resolve free/reallocate data semantics, define cross-region semantics and concurrency, benchmark representative lifted functions and test region exhaustion.
+- Preserve user-supplied game data separation where the discovered port format supports it; do not commit copyrighted Sims 2 game data/executables to the public repository.
+- Build the full Legacy-derived engine, produce a Nagori-compatible single-file artifact and verify actual gameplay only after the host interface is proven.
 
 ## Historical decision at the R9.1 stage (superseded by R10)
 
