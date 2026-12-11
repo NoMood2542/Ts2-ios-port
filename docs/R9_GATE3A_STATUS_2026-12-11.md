@@ -169,41 +169,41 @@ The local worker's next task remains R9.1: recover an actual valid module withou
 
 The local reports currently use some earlier names (`r9_parse.log`, `r9_execution.log`, `GATE3A_R9_REPORT.md`, `GEMINI_R9_REVIEW_PACKET.md`). Preserve those files; do not silently rename or overwrite prior evidence.
 
-## Gate 3A acceptance criteria
+## Gate 3A acceptance and integration gates
 
-Gate 3A must remain OPEN until these stages are reported separately:
+The R10 report claims that the **module-level** acceptance suite passed 46/46. These are the remaining evidence and correctness gates; they are separate from the historical R9.1 parser gate.
 
-- [ ] Original baseline provenance and hashes verified.
-- [ ] R9.1 WAT parsing succeeds with the actual Wasmtime parser.
-- [ ] Valid WASM binary generated and its hash recorded.
-- [ ] WASM module validation succeeds with `wasmtime.Module`.
-- [ ] Module instantiation succeeds.
-- [ ] Imports and exports are enumerated and understood.
-- [ ] Initial memory size and growth behavior are tested.
-- [ ] Read-before-growth and out-of-bounds traps behave as expected.
-- [ ] Write/read round trip (including value 12345) passes.
-- [ ] Address/range overflow and region overlap are rejected.
-- [ ] Allocation/free/reallocation behavior is demonstrated.
-- [ ] Protection semantics and limitations are explicitly tested/documented.
-- [ ] Every original operation is mapped to a real implementation and test evidence.
-- [ ] Independent Gemini Carbon review is completed and discrepancies are reconciled.
+- [ ] Preserve the exact R10 WAT source in Git and record its source hash/provenance. **Source now archived** at `nagori/wasm/guest_memory_r10.wat`.
+- [ ] Obtain the matching `r10_acceptance.py`, `r10_acceptance.log`, `r10_acceptance.json` and `guest_memory_r10.wasm`; verify the WAT→WASM source/binary identity.
+- [ ] Re-run Wasmtime 51.0.0 WAT translation, module validation, instantiation and all 46 checks from the archived source.
+- [ ] Verify that the test suite contains no tautological assertions or untested expectation paths.
+- [ ] Define and test free/reallocate data semantics. Current source clears metadata but leaves old guest bytes intact.
+- [ ] Keep raw `read0/write0` exports out of lifted/game access paths; test that checked APIs trap on every NOACCESS/READONLY case.
+- [ ] Decide whether cross-region scalar access is permitted when adjacent pages are both committed; current `$check` enforces page flags, not region-table boundaries or requested byte-size boundaries.
+- [ ] Define the concurrency model and add synchronization/race tests if simultaneous host calls or shared-memory execution are supported.
+- [ ] Verify multi-memory support and all required memory/export semantics in the actual Nagori runtime, not only Wasmtime on Windows.
+- [ ] Implement and test checked 8/16/32/64-bit scalar accessors, plus bulk/string copy/fill operations, SIMD (16-byte) and x87 (including 80-bit) access paths.
+- [ ] Route every pcrecomp/liftlib emitter family and special path through checked helpers; scan generated C to prove there are no raw guest-memory bypasses.
+- [ ] Benchmark representative lifted functions; document checked-access overhead and peak memory behavior, including region exhaustion.
+- [ ] Complete the Legacy-derived WASM engine, verify the Nagori host contract and only then create `engine-manifest.json` and enable ZIP packaging.
+- [ ] Independent Gemini Carbon source/binary/test review completed and discrepancies reconciled.
 
-A passing parser or validator alone is not Gate 3A completion.
+A 46/46 module test does not establish full lifted-instruction coverage, target-runtime compatibility, performance or gameplay.
 
 ## Gemini Carbon review boundary
 
-The existing `GEMINI_R9_REVIEW_PACKET.md` is a review packet, not evidence that Gemini has reviewed or approved the implementation.
+The prior `GEMINI_R9_REVIEW_PACKET.md` is a review packet, not evidence that Gemini reviewed or approved the R10 implementation.
 
-After R9.1 produces a genuinely valid module and its logs/function mapping are available, send Gemini Carbon:
+The independent R10 review should receive:
 
-- Original WAT baseline and hash.
-- R9 and R9.1 WAT files and diffs.
-- Actual R9.1 WASM binary, if generated.
-- Validation and execution logs.
-- Function mapping JSON.
-- R9.1 report and review packet.
+- Original malformed WAT and its verified hash, clearly labelled as historical source rather than an implementation baseline.
+- Archived `nagori/wasm/guest_memory_r10.wat`.
+- Matching `guest_memory_r10.wasm`, SHA-256 and Wasmtime version.
+- `r10_acceptance.py`, raw log and JSON result.
+- Function/export mapping and the R10 report.
+- The source-level caveats recorded in `GATE3A_R10_REPORT_2026-12-10.md`, especially stale data on reuse, raw unchecked exports, region-boundary semantics, concurrency and Nagori multi-memory compatibility.
 
-Gemini's task is independent provenance, parser, validator, instantiation and functional review. It must distinguish module validity from guest-memory correctness and must not approve incomplete allocator/protection behavior.
+Gemini's review must independently distinguish WAT parsing, binary validation, instantiation, acceptance-test behavior, memory-contract correctness, lifter coverage and actual Nagori integration.
 
 ## R10 — current active module candidate (report dated 10 December 2026)
 
@@ -219,11 +219,15 @@ Reported R10 evidence:
 - Software protection through checked accessors; allocation/release and 4-byte checked read/write reportedly implemented.
 - Tests include unaligned and cross-page access, 1 MiB boundary access, address overflow, allocator lifecycle/reuse, read-only/writable protection, neighboring 4 KiB page isolation, and reserve-versus-commit behavior.
 
-**Evidence boundary:** only the report summary was supplied in this conversation. The WAT, WASM, test source, JSON result, log, and `wat_sha256` were not uploaded or independently rerun as part of this Git update. Treat all R10 test results as **reported** until those artifacts are inspected and reproduced.
+**Source provenance:** the actual WAT source has now been supplied and archived at [`nagori/wasm/guest_memory_r10.wat`](../nagori/wasm/guest_memory_r10.wat), Git blob SHA-1 `fa9a49d39c96c1e8e28318313b76eae5ee22af6a`. This is a Git object identifier, not the source SHA-256. The supplied summary did not include the `wat_sha256` value from `r10_acceptance.json`.
 
-**R10 scope boundary:** only 4-byte scalar checked access is reported. Raw smoke helpers (`read0/write0`) remain unchecked and must not be used by lifted code. Width-aware 8/16/32/64-bit accessors, bulk/string operations, SIMD, x87, full pcrecomp emitter routing, performance, region exhaustion, Nagori host integration, engine manifest, and gameplay remain open.
+**Evidence boundary:** the WAT is now available in the repository and has received a static source review. The matching WASM binary, test source, JSON result and raw execution log have not been supplied or independently rerun here. The 46/46 result therefore remains **reported**, not independently reproduced.
 
-**Current next gate:** implement width-aware and bulk accessors, route every pcrecomp memory-emission family and special path through them, audit for unchecked bypasses, then benchmark representative lifted functions. Keep the Nagori ZIP builder's engine-manifest guard in place until a real Legacy-derived WASM engine and its host contract are verified.
+**R10 source-level caveats:** only 4-byte scalar checked access exists. `free_guest_memory` clears metadata but does not clear old bytes, so a reused region can expose prior contents. Raw smoke helpers (`read0/write0`) bypass page protection. `check_address` is constant true for all i32 bit patterns and does not test commitment. Access checks enforce page metadata, not region-table/requested-size boundaries. There is no synchronization, and multi-memory support in the actual Nagori runtime is unverified.
+
+**R10 scope boundary:** width-aware 8/16/32/64-bit accessors, bulk/string operations, SIMD, x87, full pcrecomp emitter routing, performance, region exhaustion, Nagori host integration, engine manifest and gameplay remain open.
+
+**Current next gate:** obtain and reproduce the exact 46-check harness and binary from the archived WAT; resolve zero-on-reallocation semantics and the other source-level caveats; implement width-aware/bulk accessors; route every pcrecomp memory-emission family and special path through them; audit bypasses; benchmark representative lifted functions. Keep the Nagori ZIP builder's engine-manifest guard in place until a real Legacy-derived WASM engine and its host contract are verified.
 
 ## Historical decision at the R9.1 stage (superseded by R10)
 
