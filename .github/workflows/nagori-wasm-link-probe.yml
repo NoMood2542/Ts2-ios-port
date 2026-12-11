@@ -2,8 +2,8 @@ name: Nagori Sims 2 WASM link probe
 
 on:
   push:
-    paths:
-      - ".github/workflows/nagori-wasm-link-probe.yml"
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
