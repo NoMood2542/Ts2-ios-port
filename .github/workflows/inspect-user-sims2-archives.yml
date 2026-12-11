@@ -1,0 +1,113 @@
+name: Inspect Sims 2 Nagori source archives
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/inspect-user-sims2-archives.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download and inspect user-provided archives
+        env:
+          MAC_PORT_URL: "https://drive.usercontent.google.com/download?id=11kpAIDvpbDNlTJxgAXK1xEMeBReBYDyB&export=download&authuser=0"
+          LEGACY_URL: "https://dl.apkvision.net/the-sims-2/The-Sims-2-apkvision.zip"
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, re, sys, time, urllib.request, urllib.parse, http.cookiejar, zipfile
+          from pathlib import Path
+
+          OUT = Path("archive-audit")
+          OUT.mkdir()
+          UA = "Mozilla/5.0 (compatible; Sims2NagoriArchiveAudit/1.0)"
+
+          def download(name, url):
+              path = Path("/tmp") / (name + ".zip")
+              jar = http.cookiejar.CookieJar()
+              opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+              req = urllib.request.Request(url, headers={"User-Agent": UA})
+              with opener.open(req, timeout=120) as response:
+                  data = response.read(1024 * 1024)
+                  final = response.geturl()
+                  ctype = response.headers.get("Content-Type", "")
+                  if b"Google Drive can't scan" in data or b"confirm=" in data[:100000]:
+                      html = data.decode("utf-8", "ignore")
+                      m = re.search(r'[?&]confirm=([0-9A-Za-z_-]+)', html)
+                      if not m:
+                          m = re.search(r'name="confirm"\s+value="([^"]+)"', html)
+                      if m:
+                          token = m.group(1)
+                          u = urllib.parse.urlsplit(final)
+                          q = urllib.parse.parse_qs(u.query)
+                          q["confirm"] = [token]
+                          final = urllib.parse.urlunsplit((u.scheme,u.netloc,u.path,urllib.parse.urlencode(q,doseq=True),u.fragment))
+                          req = urllib.request.Request(final, headers={"User-Agent": UA})
+                          with opener.open(req, timeout=120) as response:
+                              ctype = response.headers.get("Content-Type", "")
+                              data = response.read(1024 * 1024)
+                              with path.open("wb") as f:
+                                  f.write(data)
+                                  while True:
+                                      b = response.read(8 * 1024 * 1024)
+                                      if not b: break
+                                      f.write(b)
+                      else:
+                          raise RuntimeError("Google Drive confirmation token not found; response is not the ZIP.")
+                  else:
+                      with path.open("wb") as f:
+                          f.write(data)
+                          while True:
+                              b = response.read(8 * 1024 * 1024)
+                              if not b: break
+                              f.write(b)
+              if not zipfile.is_zipfile(path):
+                  head = path.read_bytes()[:500].decode("utf-8","replace")
+                  raise RuntimeError(f"{name}: response is not a ZIP (content-type={ctype}); prefix={head!r}")
+              h = hashlib.sha256()
+              with path.open("rb") as f:
+                  for block in iter(lambda:f.read(8*1024*1024), b""): h.update(block)
+              return path, h.hexdigest(), path.stat().st_size
+
+          def inspect(name, url):
+              p, sha, size = download(name,url)
+              with zipfile.ZipFile(p) as z:
+                  infos = z.infolist()
+                  names = [i.filename for i in infos]
+                  interesting = [n for n in names if re.search(r'(Sims2EP9\\.exe|Sims2\\.exe|\\.app/|\\.wasm$|\\.html$|\\.js$|\\.dylib$|\\.dll$|\\.framework/|\\.ipa$|manifest|package\\.json|\\.exe$)',n,re.I)]
+                  report = {
+                    "archive": name, "size_bytes": size, "sha256": sha,
+                    "zip_entries": len(infos),
+                    "total_uncompressed_bytes": sum(i.file_size for i in infos),
+                    "zip_test": "PASS" if z.testzip() is None else "FAIL",
+                    "matches": interesting[:500],
+                    "top_level": sorted(set(n.split("/")[0] for n in names if n))[:200]
+                  }
+              OUT.joinpath(name+".json").write_text(json.dumps(report,indent=2)+"\n")
+              p.unlink()
+              print(json.dumps({k:v for k,v in report.items() if k!="matches"},indent=2))
+              print("MATCHES:")
+              for n in interesting[:150]: print(n)
+              return report
+
+          reports=[]
+          for name, url in [("sims2_mac_nagori_reference",os.environ["MAC_PORT_URL"]),("legacy_collection_candidate",os.environ["LEGACY_URL"])]:
+              print(f"\n===== {name} =====",flush=True)
+              reports.append(inspect(name,url))
+          OUT.joinpath("summary.json").write_text(json.dumps(reports,indent=2)+"\n")
+          PY
+
+      - name: Upload sanitized archive audit (no game files)
+        uses: actions/upload-artifact@v4
+        with:
+          name: sims2-user-archive-audit
+          path: archive-audit/
+          if-no-files-found: error
+          retention-days: 14
