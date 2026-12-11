@@ -12,22 +12,45 @@
 
 ## Latest Nagori WASM update — 11 December 2026
 
-**Gate 3A R10 guest-memory backend: REPORTED 46/46 PASS. Full lifted-engine/Nagori integration: OPEN.**
+**Target app:** Nagori 4.9.4 (user-confirmed).  
+**R10 backend:** Wasmtime report PASS 46/46; independent Node.js v22.16.0 replay PASS 46/46.  
+**Full Legacy engine / Nagori runtime integration:** OPEN.
 
-- R10 is a new WAT implementation reconstructed from the documented contract. The original 40,485-byte `guest_memory.wat` is reported malformed/non-WAT and is retained as historical input, not an implementation that should continue to be patched.
-- R9 and R9.1 remain historical failed candidates (R9 validation type mismatch; R9.1 WAT parse error). R10 supersedes them as the active guest-memory module candidate.
-- R10 report/log/JSON: Wasmtime 51.0.0 on Windows x64; 1,244-byte `guest_memory_r10.wasm`; SHA-256 `a00f2e4b11d9a6251bd90b291ad5a6f726669f97786c770e6404bf5d886217ef`; structured results record 46 PASS / 0 FAIL, exit 0, and 18 exports. The WAT SHA-256 in JSON (`bdf42550b8a0c776143feeed8384772506c37b5cf0da8c9822e6459a1bcaa4fb`) was verified against the archived Git WAT source including its final newline.
-- The normalized supplied Python harness is archived at [`nagori/wasm/r10_acceptance.py`](nagori/wasm/r10_acceptance.py). It regenerates the WASM from the WAT and records the 46 checks. Its Wasmtime version field is hard-coded rather than detected; `rw.cross_region_access` tests an access at region 1's base, not one that straddles a 1 MiB region boundary.
-- Actual WAT source is archived at [`nagori/wasm/guest_memory_r10.wat`](nagori/wasm/guest_memory_r10.wat). Git blob SHA-1: `fa9a49d39c96c1e8e28318313b76eae5ee22af6a`. The acceptance transcript and structured results are archived at [`nagori/wasm/r10_acceptance.log`](nagori/wasm/r10_acceptance.log) and [`nagori/wasm/r10_acceptance.json`](nagori/wasm/r10_acceptance.json).
-- Reported design: 4 GiB maximum guest linear-memory window, one protection byte per 4 KiB guest page, region metadata for 4,096 fixed 1 MiB slots, metadata-based free/reuse, checked 4-byte scalar reads/writes and per-page READONLY/READWRITE behavior.
-- **Source-review caveats:** free clears metadata but does not zero old guest bytes, so reallocation can expose stale contents; raw `read0/write0` bypass protection; `check_address` is always true for every i32 bit pattern and does not test commitment; access checks do not enforce region-table/requested-size boundaries; no synchronization is implemented; Nagori's actual runtime support for multi-memory remains unverified.
-- **Not yet implemented/verified:** 8/16/32/64-bit width-aware accessors, bulk/string, SIMD and x87 paths; complete pcrecomp emitter routing; performance and region-exhaustion tests; Nagori host integration; engine manifest; actual game boot/gameplay.
-- **Next gate:** reproduce the reported 46 checks from the archived WAT using the matching harness/binary, resolve source-level semantic issues, implement width-aware/bulk checked accessors, route every pcrecomp memory path through them, audit bypasses and benchmark. Keep the ZIP builder's engine-manifest packaging guard in place until a real Legacy-derived WASM engine and verified Nagori host contract exist.
+### R10 artifacts archived and verified
 
-Detailed status: [docs/R9_GATE3A_STATUS_2026-12-11.md](docs/R9_GATE3A_STATUS_2026-12-11.md).  
-R10 report and source audit: [docs/GATE3A_R10_REPORT_2026-12-10.md](docs/GATE3A_R10_REPORT_2026-12-10.md).
+- WAT: [`nagori/wasm/guest_memory_r10.wat`](nagori/wasm/guest_memory_r10.wat); SHA-256 `bdf42550b8a0c776143feeed8384772506c37b5cf0da8c9822e6459a1bcaa4fb`.
+- WASM: [`nagori/wasm/guest_memory_r10.wasm`](nagori/wasm/guest_memory_r10.wasm); 1,244 bytes; SHA-256 `a00f2e4b11d9a6251bd90b291ad5a6f726669f97786c770e6404bf5d886217ef`.
+- Acceptance harness/log/JSON: `r10_acceptance.py`, `r10_acceptance.log`, `r10_acceptance.json`.
+- Node replay harness/log: `r10_node_replay.cjs`, `r10_node_replay.log`.
+- The JSON WAT SHA-256 matches the archived WAT bytes including the final newline. The WASM hash and size match the JSON/log.
+- Node.js v22.16.0 successfully validated and instantiated the uploaded binary (0 imports, 18 exports) and passed all 46 equivalent checks. This is not a test inside Nagori or iOS WebKit.
 
-**Evidence note:** the WAT, acceptance transcript and structured result JSON are archived. The JSON's WAT SHA-256 matches the archived WAT bytes (including final newline); the JSON and log agree on the WASM hash and 1,244-byte size. This archival work did not compile or execute the WAT. The WASM binary is not archived; the Python harness is now archived and regenerates it. Independent reproduction still requires running that harness under Wasmtime 51.0.0 and preserving actual stdout, stderr and exit code. No native engine/gameplay claim is made.
+### R10 limitations
+
+- Only 4-byte scalar checked accesses exist.
+- No checked 8/16/64-bit, bulk/string, SIMD or x87 accessors.
+- pcrecomp emitter integration and full generated-corpus bypass audit remain open.
+- Free clears metadata but does not zero old guest bytes; reallocation can reveal stale data.
+- Raw read0/write0 exports bypass protection.
+- check_address is constant true for all i32 patterns; it does not establish commitment.
+- Access checks enforce page metadata, not exact region-table/requested-size boundaries.
+- No concurrency/synchronization model has been implemented.
+- The acceptance test called rw.cross_region_access accesses region 1's base; it does not straddle a region boundary.
+
+### Nagori 4.9.4 compatibility gate
+
+Public Nagori documentation describes PS1/GBA/GameCube game imports and ZIP/RAR archives containing supported console-game files. It does not document an arbitrary WASM/Emscripten PC-port loader or custom-engine host API. The guide specifies iOS 17.6 or later. This is an undocumented-capability gap, not proof that a private port mechanism does not exist.
+
+The experimental ZIP builder requires a verified Nagori host contract; do not mark it verified on the basis of Node.js execution or a successful unknown-file import.
+
+**Next action:** run the harmless Gate N1 import/launch probe in Nagori 4.9.4 to establish whether a custom HTML/JS/WASM package can be launched and what files survive import. Full engine generation and packaging should wait for that host contract.
+
+Detailed reports:
+- [R10 status and Gate 3A history](docs/R9_GATE3A_STATUS_2026-12-11.md)
+- [R10 report / source audit](docs/GATE3A_R10_REPORT_2026-12-10.md)
+- [Nagori 4.9.4 runtime gate](docs/NAGORI_4_9_4_RUNTIME_GATE.md)
+
+**Evidence note:** no Sims 2 game data or copyrighted executable/DLL has been committed. No full engine, gameplay or Nagori 4.9.4 execution claim is made.
 
 ## Latest verified update — 2 December 2026 (CI run #46808393603)
 
