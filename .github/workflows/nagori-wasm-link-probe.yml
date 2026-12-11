@@ -158,7 +158,21 @@ jobs:
           if p.returncode or not anchor_obj.is_file() or anchor_obj.stat().st_size == 0:
               print((p.stderr or p.stdout)[-8000:])
               raise SystemExit("Root anchor compilation failed")
-          objects.extend([str(dispatch_obj), str(anchor_obj)])
+          # The generated translation units reference the runtime-owned
+          # machine register bank. Upstream defines g_m (and companion state)
+          # in android/host/core.c; include that real runtime object in this probe.
+          core_source = root / "android" / "host" / "core.c"
+          if not core_source.is_file():
+              raise SystemExit("Missing upstream runtime core.c")
+          core_obj = Path("build/link-probe/objects/runtime_core.o")
+          p = subprocess.run(["emcc", "-std=gnu11", "-O0", "-c", "-Wno-everything",
+                              "-fno-strict-aliasing", "-fwrapv", *includes,
+                              str(core_source), "-o", str(core_obj)],
+                             capture_output=True, text=True)
+          if p.returncode or not core_obj.is_file() or core_obj.stat().st_size == 0:
+              print((p.stderr or p.stdout)[-12000:])
+              raise SystemExit("Upstream runtime core compilation failed")
+          objects.extend([str(dispatch_obj), str(anchor_obj), str(core_obj)])
           dispatch_counts = {}
           for module in ("sims2", "ijl15"):
               fp = root / "generated" / f"{module}-x86" / "functions.json"
@@ -220,7 +234,7 @@ jobs:
               "link_error_line_count": sum(1 for line in err.splitlines() if "error:" in line.lower()),
               "link_stderr_tail": err[-16000:],
               "link_stdout_tail": stdout[-4000:],
-              "undefined_symbol_samples": re.findall(r"undefined symbol: ([^\\s]+)", err)[:100],
+              "undefined_symbol_samples": re.findall(r"undefined symbol: (\S+)", err)[:100],
               "warning_samples": [line[:240] for line in err.splitlines() if "warning:" in line.lower()][:30],
               "private_game_inputs_uploaded": False,
               "lifted_game_code_uploaded": False,
