@@ -10,11 +10,21 @@
 
 
 
-## Nagori 4.9.4 ZIP-0 probe — user-reported PASS
+## Nagori 4.9.4 — on-device runtime diagnostic evidence
 
-The first runtime probe was rejected because the ZIP used compression. Nagori displayed: “the port package is compressed. Pack it without compression (zip -0).” The same 7-entry probe was rebuilt with ZIP STORE (method 0) for every member. CRC verification passed; size 10,580 bytes; SHA-256 `900b8fb24429ee1d60e6b8f44e914627100393bba2ab146de52006f524af1b8f`.
+Three screenshots (IMG_2815.PNG–IMG_2817.PNG) were inspected by Gemini; the user's structured extraction has been recorded in [Nagori screenshot evidence](docs/NAGORI_494_SCREENSHOT_EVIDENCE_2026-12-11.md).
 
-**User reports the corrected ZIP-0 probe passed inside Nagori 4.9.4.** This is a user-reported device result; no screenshot or per-capability output was supplied. Do not infer that every individual WebAssembly/WebKit/Worker/WebGL/audio/filesystem check passed unless its output is captured. The result advances the package-format/runtime-probe gate, but does not prove the Serious Sam game launches, establish a public third-party SDK, or demonstrate Sims 2 gameplay.
+**Confirmed for this diagnostic package:**
+- Nagori lists the package on its shelf and exposes its Play action.
+- The package launches an HTML diagnostic page in iOS WebKit via local loopback HTTP at `127.0.0.1:47380`.
+- User agent/runtime check: PASS.
+- Cross-origin isolation: PASS (`crossOriginIsolated=true`).
+- SharedArrayBuffer: PASS badge visible (detail line cropped).
+- The earlier compressed package was rejected with a `zip -0` instruction; the all-STORE seven-entry replacement loaded and ran the diagnostic page.
+
+**Not demonstrated:** WebAssembly execution, Workers, Atomics, WebGL2, OffscreenCanvas, AudioWorklet, filesystem persistence, native bridge messaging, runtime game-folder import, Serious Sam game launch, Sims 2 engine launch, or gameplay.
+
+The diagnostic page expressly states that it does not execute a game engine. The screenshots do not identify or run The Sims 2. The ZIP-0 result applies to the tested Nagori package path and is not proof of all archive/parser behaviors.
 
 - Detailed gate and next actions: [Nagori 4.9.4 runtime gate](docs/NAGORI_4_9_4_RUNTIME_GATE.md).
 - Reference archive analysis: [Serious Sam reference package audit](docs/NAGORI_SERIOUS_SAM_REFERENCE_AUDIT_2026-12-11.md).
@@ -22,65 +32,10 @@ The first runtime probe was rejected because the ZIP used compression. Nagori di
 ## Latest Nagori update — 11 December 2026
 
 **Target app:** Nagori 4.9.4 (user-confirmed).  
+**Runtime screenshot evidence:** diagnostic page loaded in iOS WebKit; visible User agent/runtime, Cross-origin isolation and SharedArrayBuffer checks report PASS.  
 **R10 memory module:** Wasmtime report PASS 46/46; independent Node.js v22.16.0 replay PASS 46/46.  
 **Nagori PC ports:** confirmed. Nagori publicly documents Serious Sam and Unreal Tournament 2004 ports that use game-specific Nagori builds supplied as a single file.  
 **Sims 2 Legacy engine / Nagori integration:** OPEN.
-
-### R10 artifacts archived and verified
-
-- WAT: [`nagori/wasm/guest_memory_r10.wat`](nagori/wasm/guest_memory_r10.wat); SHA-256 `bdf42550b8a0c776143feeed8384772506c37b5cf0da8c9822e6459a1bcaa4fb`.
-- WASM: [`nagori/wasm/guest_memory_r10.wasm`](nagori/wasm/guest_memory_r10.wasm); 1,244 bytes; SHA-256 `a00f2e4b11d9a6251bd90b291ad5a6f726669f97786c770e6404bf5d886217ef`.
-- Acceptance harness/log/JSON: `r10_acceptance.py`, `r10_acceptance.log`, `r10_acceptance.json`.
-- Node replay harness/log: `r10_node_replay.cjs`, `r10_node_replay.log`.
-- The JSON WAT SHA-256 matches the archived WAT bytes including final newline. The WASM hash and size match the JSON/log.
-- Node.js v22.16.0 validated and instantiated the uploaded binary (0 imports, 18 exports) and passed all 46 equivalent checks. This is not a test inside Nagori or iOS WebKit.
-
-### R10 limitations
-
-- Only 4-byte scalar checked accesses exist.
-- No checked 8/16/64-bit, bulk/string, SIMD or x87 accessors.
-- pcrecomp emitter integration and full generated-corpus bypass audit remain open.
-- Free clears metadata but does not zero old guest bytes; reallocation can reveal stale data.
-- Raw read0/write0 exports bypass protection.
-- check_address is constant true for all i32 patterns; it does not establish commitment.
-- Access checks enforce page metadata, not exact region-table/requested-size boundaries.
-- No concurrency/synchronization model has been implemented.
-- The acceptance test called rw.cross_region_access accesses region 1's base; it does not straddle a region boundary.
-
-### Confirmed Nagori PC-port pathway
-
-Official pages list PC ports for Serious Sam: The First/Second Encounter and Unreal Tournament 2004:
-- [Nagori PC games catalogue](https://nagori.games/games/)
-- [Serious Sam port requirements](https://nagori.games/games/serious-sam/)
-- [UT2004 port requirements](https://nagori.games/games/unreal-tournament-2004/)
-- [Nagori support / PC games community](https://nagori.games/support/)
-
-The official guides say these games use builds made specifically for Nagori, supplied as one file with nothing to unpack; their normal Windows installations do not run. The Serious Sam port uses Croteam's open-source Serious Engine rebuilt for Nagori. The guides state no jailbreak, sideloading or JIT is needed.
-
-The public guides do **not** disclose a third-party SDK or stable public host ABI. However, the uploaded Serious Sam reference package has now been partially inspected: its manifest declares a PC-folder root and web module; it contains an HTML launcher, Emscripten JS/WASM, a custom WasmFS file bridge, AudioWorklet code, and source-level hooks for gamepad/gyro/swipe, pause and range-based file reads. These are observations from one reference package, not proof that arbitrary third-party packages can use the same hooks.
-
-**Integrity caveat:** this upload is truncated inside `SeriousSamTFE/1_00c.gro` by 35,798,824 bytes. Its full outer archive, total entry count and all game assets cannot be verified. The runtime files and four complete nested .gro ZIPs checked so far pass their individual integrity checks.
-
-### Next engineering gate
-
-The known-good reference package has been attached and partially inspected. Do not build a Sims 2 shell against unverified assumptions yet.
-
-**Next Gate N1:**
-1. Obtain a complete, untruncated copy of the reference package and verify its full outer ZIP structure and every entry.
-2. Launch that exact reference file on Nagori 4.9.4. Record import classification, launch result, stored location and runtime behavior.
-3. Confirm whether its Web/Emscripten/WasmFS hooks are supported for third-party builds; obtain the official SDK/build process if needed.
-4. Build a minimal non-game test port against the confirmed interfaces.
-5. Only then integrate the Sims 2 Legacy-derived engine and decide how the user's game folder is supplied. Separate post-install game-folder import is not demonstrated by this reference.
-
-Detailed byte-level findings and integrity caveats: [Serious Sam reference package audit](docs/NAGORI_SERIOUS_SAM_REFERENCE_AUDIT_2026-12-11.md).
-
-Detailed reports:
-- [R10 status and Gate 3A history](docs/R9_GATE3A_STATUS_2026-12-11.md)
-- [R10 report / source audit](docs/GATE3A_R10_REPORT_2026-12-10.md)
-- [Nagori 4.9.4 PC-port compatibility gate](docs/NAGORI_4_9_4_RUNTIME_GATE.md)
-- [Serious Sam reference package audit](docs/NAGORI_SERIOUS_SAM_REFERENCE_AUDIT_2026-12-11.md)
-
-**Evidence note:** no Sims 2 game data or copyrighted executable/DLL has been committed. No full engine, gameplay or Nagori 4.9.4 Sims 2 execution claim is made.
 
 ## Latest verified update — 2 December 2026 (CI run #46808393603)
 
