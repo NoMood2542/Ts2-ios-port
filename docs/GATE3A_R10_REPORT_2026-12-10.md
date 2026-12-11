@@ -366,3 +366,25 @@ Therefore:
 - The experimental builder's `nagori_host.status` must not be marked `verified` until an on-device harmless import/launch probe establishes the actual supported package structure and host APIs.
 
 See [`docs/NAGORI_4_9_4_RUNTIME_GATE.md`](NAGORI_4_9_4_RUNTIME_GATE.md) for the sources and the required Gate N1 test.
+
+
+## 15. Clarification: Nagori has a documented PC-port pathway
+
+The earlier section 14 correctly noted that Nagori's public Add Games guide does not specify a general WebAssembly/Emscripten host API. However, a separate part of Nagori's own site documents PC game ports. This additional evidence must be considered before choosing the runtime strategy.
+
+Nagori's catalogue lists Serious Sam: The First/Second Encounter and Unreal Tournament 2004 as PC games. Their specific guides state that:
+- the app runs a build made specifically for Nagori;
+- the PC game is delivered as a single file that should not be unpacked;
+- a normal Windows installation does not run in Nagori;
+- the Serious Sam version uses Croteam's open-source Serious Engine rebuilt specifically for Nagori;
+- no jailbreak, sideloading or JIT is required.
+
+Sources:
+- https://nagori.games/games/
+- https://nagori.games/games/serious-sam/
+- https://nagori.games/games/unreal-tournament-2004/
+- https://nagori.games/support/
+
+**Updated conclusion:** Nagori 4.9.4 does have a published PC-port pathway, so it is inaccurate to characterize Nagori as console-only. What remains unknown is the PC-port single-file artifact format, how those builds are produced, the launch ABI and whether third parties can create compatible ports. The public documents do not state whether those single-file builds use native/AOT code, interpreted bytecode, WebAssembly or another execution model.
+
+Accordingly, do not assume the 1,244-byte R10 helper is directly loadable by Nagori, and do not proceed with a generic HTML/JS/WASM ZIP as the next integration experiment. First inspect a known-good Nagori PC-port single-file artifact and establish the supported build workflow. See [NAGORI_4_9_4_RUNTIME_GATE.md](NAGORI_4_9_4_RUNTIME_GATE.md).
