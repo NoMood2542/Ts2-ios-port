@@ -5,15 +5,17 @@
 **Workstream:** R9 WebAssembly guest-memory reconstruction  
 **Gate:** 3A — establish a valid and functionally meaningful guest-memory module
 
-> **Evidence boundary:** This status consolidates the R9 and R9.1 handoffs supplied in the project conversation. The local worker's files are reported under local Windows paths and have not been committed to this repository or independently re-executed during this documentation update. Hashes and test outcomes below are therefore recorded as **reported**, not independently verified.
+> **Evidence boundary:** This status consolidates the R7.1/R9/R9.1 history and the R10 report supplied in the project conversation. R10's source, binary and test artifacts were not attached to this Git update or independently re-executed here. R10's 46/46 result and hashes are therefore recorded as **reported**, not independently reproduced.
 
 ## Executive status
 
-**R9 is PARTIAL. R9.1 is NOT PASSING. Gate 3A is OPEN.**
+**R10 module-level Gate 3A: REPORTED PASS (46/46). Full lifted-code and Nagori integration: OPEN.**
 
-The work has progressed beyond a blank-slate investigation: the project handoff reports that R7.1 passed a minimal WebAssembly memory smoke test, and R9 produced WAT-to-WASM bytes. However, the original R9 candidate failed WebAssembly module validation, and the subsequent R9.1 experimental WAT still failed at the parsing/translation stage. There is no verified R9.1 WASM binary, module instantiation, or complete guest-memory implementation.
+R10 is a new valid-WAT/WASM backend reconstructed from the documented guest-memory contract, not a repair of the malformed original 40,485-byte WAT. The supplied report states that Wasmtime 51.0.0 produced, validated, instantiated and executed a 1,244-byte module and that the acceptance suite passed 46/46 with exit 0. The underlying WAT/WASM/Python/JSON/log files have not yet been attached to this repository or independently rerun here, so this remains a report-claimed result pending artifact reproduction.
 
-The objective is not merely to make a WAT file compile. It is to reconstruct enough of the original Sims 2 Legacy guest-memory contract for the existing lifted game code to operate correctly under the R9 WebAssembly/Nagori architecture.
+R9 and R9.1 remain historical failed candidates: R9 reportedly failed module validation; R9.1 reportedly failed WAT parsing. R10 supersedes them as the active module candidate. R10's scope is still module-level and 4-byte scalar access. Width-aware/bulk/SIMD/x87 accessors, pcrecomp lifted-code routing, Nagori host integration, engine-manifest generation and gameplay have not been demonstrated.
+
+The objective is to provide a software-checked guest-memory backend for the Sims 2 Legacy-derived WASM engine, then route every lifted guest-memory operation through that backend before integrating the engine with Nagori.
 
 ## Milestone ledger
 
@@ -26,7 +28,11 @@ The objective is not merely to make a WAT file compile. It is to reconstruct eno
 | R9 allocator / free / region / protection semantics | **INCOMPLETE** | Original contract not fully represented or tested. |
 | R9.1 WAT parsing / translation | **FAIL — REPORTED** | Newer LFM report says `expected an instruction` at line 11, column 28. |
 | R9.1 WASM binary generation | **NOT GENERATED** | Worker explicitly reports no valid `guest_memory_r9_1.wasm`. A placeholder, if present, is not a generated or validated module. |
-| R9.1 module validation / instantiation | **NOT REACHED** | The R9.1 candidate did not get past the reported WAT parsing/translation failure. |
+| R9.1 module validation / instantiation | **NOT REACHED** | Historical R9.1 candidate did not get past the reported WAT parsing/translation failure. |
+| R10 WAT/WASM generation, validation and instantiation | **REPORTED PASS** | Supplied report states Wasmtime 51.0.0 executed the 1,244-byte R10 module; source and raw logs are not yet in this repository. |
+| R10 acceptance suite | **REPORTED PASS — 46/46** | `r10_acceptance.py` / log / JSON claimed; independent reproduction pending. |
+| Width-aware and bulk/SIMD/x87 guest access | **NOT IMPLEMENTED** | R10 report covers only 4-byte scalar checked access. |
+| pcrecomp and Nagori integration | **NOT VERIFIED** | R10 is not connected to the lifted game corpus or Nagori host. |
 | Gemini Carbon independent review | **PENDING** | The review packet is prepared material, not a completed independent review. |
 | Gate 3A closure | **OPEN** | Requires reproducible validation, instantiation and functional memory tests, plus an API completeness assessment. |
 
@@ -199,19 +205,29 @@ After R9.1 produces a genuinely valid module and its logs/function mapping are a
 
 Gemini's task is independent provenance, parser, validator, instantiation and functional review. It must distinguish module validity from guest-memory correctness and must not approve incomplete allocator/protection behavior.
 
-## Relationship to the native ARM64 workstream
+## R10 — current active module candidate (report dated 10 December 2026)
 
-This R9 WASM experiment is a separate workstream from the native ARM64/Darwin guest-memory-accessor experiment documented elsewhere in this repository.
+**Verdict in supplied report: `GATE3A_R10_PASS`, 46/46 checks, exit 0.** The detailed report transcription and limitations are recorded in [GATE3A_R10_REPORT_2026-12-10.md](GATE3A_R10_REPORT_2026-12-10.md).
 
-The native workstream identified a 4 KiB guest-page versus 16 KiB host-page protection problem and found that direct lifted memory accesses can bypass metadata checks. Those findings are important background, but they do **not** prove the R9 WASM implementation works or that the two designs are interchangeable.
+R10 is a **new module reconstructed from the documented contract**. It is not a continuation of syntax patching against the original `guest_memory.wat`. The source review now says the 40,485-byte original is malformed/non-WAT and does not contain a recoverable implementation; preserve it as historical input/evidence rather than treating it as code to keep repairing.
 
-Keep the workstreams separate in status reports and do not transfer PASS claims between them.
+Reported R10 evidence:
 
-## Current decision
+- `guest_memory_r10.wasm`: 1,244 bytes; SHA-256 `a00f2e4b11d9a6251bd90b291ad5a6f726669f97786c770e6404bf5d886217ef`.
+- Wasmtime 51.0.0, Windows x64; 46 PASS, 0 FAIL; exit code 0.
+- Three-memory design: 4 GiB maximum guest window, 1 MiB protection metadata (one byte per 4 KiB guest page), and a region table with 4,096 1 MiB region slots.
+- Software protection through checked accessors; allocation/release and 4-byte checked read/write reportedly implemented.
+- Tests include unaligned and cross-page access, 1 MiB boundary access, address overflow, allocator lifecycle/reuse, read-only/writable protection, neighboring 4 KiB page isolation, and reserve-versus-commit behavior.
 
-**Continue R9.1 recovery. Do not proceed to full Legacy engine integration or describe the WASM memory layer as complete.**
+**Evidence boundary:** only the report summary was supplied in this conversation. The WAT, WASM, test source, JSON result, log, and `wat_sha256` were not uploaded or independently rerun as part of this Git update. Treat all R10 test results as **reported** until those artifacts are inspected and reproduced.
 
-The next meaningful result is a reproducible R9.1 module that parses, encodes, validates and instantiates, followed by demonstrable guest-memory operations. Only then should Gate 3A proceed to independent review and closure.
+**R10 scope boundary:** only 4-byte scalar checked access is reported. Raw smoke helpers (`read0/write0`) remain unchecked and must not be used by lifted code. Width-aware 8/16/32/64-bit accessors, bulk/string operations, SIMD, x87, full pcrecomp emitter routing, performance, region exhaustion, Nagori host integration, engine manifest, and gameplay remain open.
+
+**Current next gate:** implement width-aware and bulk accessors, route every pcrecomp memory-emission family and special path through them, audit for unchecked bypasses, then benchmark representative lifted functions. Keep the Nagori ZIP builder's engine-manifest guard in place until a real Legacy-derived WASM engine and its host contract are verified.
+
+## Historical decision at the R9.1 stage (superseded by R10)
+
+At the time of the R9.1 report, the next task was to recover a parseable R9.1 module. That instruction is now **superseded by R10**. Do not continue R9.1 parser repair as the active path unless later artifact review establishes a reason to return to it.
 
 
 ---
@@ -297,6 +313,6 @@ The worker's attempted change removing `(result i32)` from `write_guest_memory` 
 - Treat protection as logical metadata unless all guest access paths demonstrably enforce it.
 - No full Legacy engine integration or Nagori gameplay claim is justified until the guest-memory module and its contract pass the staged tests.
 
-## Nagori-only scope
+## Scope
 
-This document tracks only the Sims 2 Legacy → Nagori WebAssembly workstream (R7.1, R9, R9.1, Gate 3A and Gemini Carbon review). It does not report or incorporate the separate native ARM64 port, ChaosFlyLab, MaleCNS or trading research.
+This document tracks the Sims 2 Legacy → Nagori WebAssembly workstream: R7.1 smoke test, R9/R9.1 historical attempts, R10 guest-memory backend, subsequent lifted-code accessors, and Nagori integration.
