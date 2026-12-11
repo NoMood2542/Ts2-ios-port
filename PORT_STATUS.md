@@ -48,23 +48,28 @@ Official pages list PC ports for Serious Sam: The First/Second Encounter and Unr
 
 The official guides say these games use builds made specifically for Nagori, supplied as one file with nothing to unpack; their normal Windows installations do not run. The Serious Sam port uses Croteam's open-source Serious Engine rebuilt for Nagori. The guides state no jailbreak, sideloading or JIT is needed.
 
-The public docs do **not** disclose the single-file extension/magic, internal format, engine launch ABI, runtime APIs or whether third parties can build compatible files. The console ZIP/RAR importer and “Add Anyway” behavior do not establish those details.
+The public guides do **not** disclose a third-party SDK or stable public host ABI. However, the uploaded Serious Sam reference package has now been partially inspected: its manifest declares a PC-folder root and web module; it contains an HTML launcher, Emscripten JS/WASM, a custom WasmFS file bridge, AudioWorklet code, and source-level hooks for gamepad/gyro/swipe, pause and range-based file reads. These are observations from one reference package, not proof that arbitrary third-party packages can use the same hooks.
+
+**Integrity caveat:** this upload is truncated inside `SeriousSamTFE/1_00c.gro` by 35,798,824 bytes. Its full outer archive, total entry count and all game assets cannot be verified. The runtime files and four complete nested .gro ZIPs checked so far pass their individual integrity checks.
 
 ### Next engineering gate
 
-**Do not build a speculative HTML/JS/WASM ZIP as the next step.** First obtain a known-good Nagori PC-port single-file artifact (Serious Sam or UT2004, or the user's previously referenced sample) and inspect filename, extension, size, SHA-256, magic bytes, strings and internal sections. Then confirm the same artifact's import path, stored filename/location and launch behavior on Nagori 4.9.4.
+The known-good reference package has been attached and partially inspected. Do not build a Sims 2 shell against unverified assumptions yet.
 
-After that:
-1. Establish whether a public/third-party PC-port SDK or build process exists; contact the Nagori PC games support/community if the binary alone cannot reveal it.
-2. Build a minimal non-game port using the confirmed loader/API.
-3. Verify display, input, audio, filesystem, lifecycle and save behavior.
-4. Integrate and optimize the Sims 2 Legacy engine; decide the role of the R10 memory module only after the real host/runtime format is identified.
-5. Preserve user-imported game data where the confirmed package format supports it; do not commit copyrighted Sims 2 files to this public repository.
+**Next Gate N1:**
+1. Obtain a complete, untruncated copy of the reference package and verify its full outer ZIP structure and every entry.
+2. Launch that exact reference file on Nagori 4.9.4. Record import classification, launch result, stored location and runtime behavior.
+3. Confirm whether its Web/Emscripten/WasmFS hooks are supported for third-party builds; obtain the official SDK/build process if needed.
+4. Build a minimal non-game test port against the confirmed interfaces.
+5. Only then integrate the Sims 2 Legacy-derived engine and decide how the user's game folder is supplied. Separate post-install game-folder import is not demonstrated by this reference.
+
+Detailed byte-level findings and integrity caveats: [Serious Sam reference package audit](docs/NAGORI_SERIOUS_SAM_REFERENCE_AUDIT_2026-12-11.md).
 
 Detailed reports:
 - [R10 status and Gate 3A history](docs/R9_GATE3A_STATUS_2026-12-11.md)
 - [R10 report / source audit](docs/GATE3A_R10_REPORT_2026-12-10.md)
 - [Nagori 4.9.4 PC-port compatibility gate](docs/NAGORI_4_9_4_RUNTIME_GATE.md)
+- [Serious Sam reference package audit](docs/NAGORI_SERIOUS_SAM_REFERENCE_AUDIT_2026-12-11.md)
 
 **Evidence note:** no Sims 2 game data or copyrighted executable/DLL has been committed. No full engine, gameplay or Nagori 4.9.4 Sims 2 execution claim is made.
 
