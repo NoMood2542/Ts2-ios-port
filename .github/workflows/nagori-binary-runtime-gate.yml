@@ -187,6 +187,60 @@ jobs:
                 "mentions_filesystem":"FS." in js or "wasmfs" in js.lower()
               }
 
+              def find_one(basename):
+                  matches=[n for n in z.namelist() if n == basename or n.endswith("/"+basename)]
+                  if len(matches) != 1:
+                      return None, matches
+                  return matches[0], matches
+
+              manifest_name, manifest_matches = find_one("port.json")
+              manifest = None
+              if manifest_name:
+                  try: manifest=json.loads(z.read(manifest_name))
+                  except Exception as exc: manifest={"parse_error":str(exc)}
+              report["mac_package"]={
+                "manifest_path":manifest_name,
+                "manifest":manifest,
+                "runtime_files":{},
+                "loader_contract":{}
+              }
+              script_names=["index.html","shrek2-glue.js","nopfs-page.js","ufront-audio.js"]
+              script_text={}
+              for basename in script_names:
+                  path, matches=find_one(basename)
+                  if path:
+                      data=z.read(path)
+                      script_text[basename]=data.decode("utf-8","replace")
+                      report["mac_package"]["runtime_files"][basename]={
+                        "path":path,"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()
+                      }
+                  else:
+                      report["mac_package"]["runtime_files"][basename]={"matches":matches}
+              all_scripts="\\n".join(script_text.values())
+              patterns={
+                "nagori_disc_files":r"/disc-files/|disc-files/index\\.txt",
+                "wasmfs_jsimpl":r"wasmfs_create_jsimpl_backend|wasmfs_jsimpl",
+                "range_requests":r"Range|206|Content-Range",
+                "folder_picker":r"showDirectoryPicker|webkitdirectory|UIDocumentPicker|document picker",
+                "file_manifest":r"nagori-files\\.json|index\\.txt",
+                "shared_memory":r"SharedArrayBuffer|shared:true|sharedMemory",
+                "workers":r"new Worker|SharedWorker",
+                "audio_worklet":r"AudioWorklet|audioWorklet",
+                "webgl":r"webgl2?|WebGL2",
+                "webgpu":r"webgpu|WebGPU",
+                "steam_or_legacy":r"Steam|Legacy|EP9|Sims2EP9",
+                "mac_install_paths":r"Applications/|\\.app/|Mac OS"
+              }
+              report["mac_package"]["loader_contract"]={
+                key:bool(re.search(pattern,all_scripts,re.I))
+                for key,pattern in patterns.items()
+              }
+              report["mac_package"]["data_contract_conclusion"]=(
+                "folder_picker_or_disc_files_interface_detected"
+                if report["mac_package"]["loader_contract"]["folder_picker"] or report["mac_package"]["loader_contract"]["nagori_disc_files"]
+                else "no_known_external_folder_interface_detected_in_selected_loader_files"
+              )
+
           out.joinpath("compatibility.json").write_text(json.dumps(report,indent=2)+"\\n")
           print(json.dumps(report,indent=2))
           legacy.unlink()
