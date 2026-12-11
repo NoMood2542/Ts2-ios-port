@@ -16,8 +16,8 @@
 
 - R10 is a new WAT implementation reconstructed from the documented contract. The original 40,485-byte `guest_memory.wat` is reported malformed/non-WAT and is retained as historical input, not an implementation that should continue to be patched.
 - R9 and R9.1 remain historical failed candidates (R9 validation type mismatch; R9.1 WAT parse error). R10 supersedes them as the active guest-memory module candidate.
-- R10 report/log: Wasmtime 51.0.0 on Windows x64; 1,244-byte `guest_memory_r10.wasm`; SHA-256 `a00f2e4b11d9a6251bd90b291ad5a6f726669f97786c770e6404bf5d886217ef`; acceptance transcript records 46 PASS / 0 FAIL, exit 0, and lists 18 exports. **The log is archived; its originating test harness and WASM binary are not yet archived or independently rerun.**
-- Actual WAT source is archived at [`nagori/wasm/guest_memory_r10.wat`](nagori/wasm/guest_memory_r10.wat). Git blob SHA-1: `fa9a49d39c96c1e8e28318313b76eae5ee22af6a`. The supplied acceptance transcript is archived at [`nagori/wasm/r10_acceptance.log`](nagori/wasm/r10_acceptance.log).
+- R10 report/log/JSON: Wasmtime 51.0.0 on Windows x64; 1,244-byte `guest_memory_r10.wasm`; SHA-256 `a00f2e4b11d9a6251bd90b291ad5a6f726669f97786c770e6404bf5d886217ef`; structured results record 46 PASS / 0 FAIL, exit 0, and 18 exports. The WAT SHA-256 in JSON (`bdf42550b8a0c776143feeed8384772506c37b5cf0da8c9822e6459a1bcaa4fb`) was verified against the archived Git WAT source including its final newline.
+- Actual WAT source is archived at [`nagori/wasm/guest_memory_r10.wat`](nagori/wasm/guest_memory_r10.wat). Git blob SHA-1: `fa9a49d39c96c1e8e28318313b76eae5ee22af6a`. The acceptance transcript and structured results are archived at [`nagori/wasm/r10_acceptance.log`](nagori/wasm/r10_acceptance.log) and [`nagori/wasm/r10_acceptance.json`](nagori/wasm/r10_acceptance.json).
 - Reported design: 4 GiB maximum guest linear-memory window, one protection byte per 4 KiB guest page, region metadata for 4,096 fixed 1 MiB slots, metadata-based free/reuse, checked 4-byte scalar reads/writes and per-page READONLY/READWRITE behavior.
 - **Source-review caveats:** free clears metadata but does not zero old guest bytes, so reallocation can expose stale contents; raw `read0/write0` bypass protection; `check_address` is always true for every i32 bit pattern and does not test commitment; access checks do not enforce region-table/requested-size boundaries; no synchronization is implemented; Nagori's actual runtime support for multi-memory remains unverified.
 - **Not yet implemented/verified:** 8/16/32/64-bit width-aware accessors, bulk/string, SIMD and x87 paths; complete pcrecomp emitter routing; performance and region-exhaustion tests; Nagori host integration; engine manifest; actual game boot/gameplay.
@@ -26,7 +26,7 @@
 Detailed status: [docs/R9_GATE3A_STATUS_2026-12-11.md](docs/R9_GATE3A_STATUS_2026-12-11.md).  
 R10 report and source audit: [docs/GATE3A_R10_REPORT_2026-12-10.md](docs/GATE3A_R10_REPORT_2026-12-10.md).
 
-**Evidence note:** the supplied WAT and acceptance transcript are archived; the log's export list matches the WAT's 18 exports and records the reported WASM hash. This archival work did not compile or execute the WAT. The WASM binary and originating Python harness/JSON remain outstanding; independent reproduction has not yet occurred. No native engine/gameplay claim is made.
+**Evidence note:** the WAT, acceptance transcript and structured result JSON are archived. The JSON's WAT SHA-256 matches the archived WAT bytes (including final newline); the JSON and log agree on the WASM hash and 1,244-byte size. This archival work did not compile or execute the WAT. The WASM binary and originating Python harness remain outstanding for independent reproduction. No native engine/gameplay claim is made.
 
 ## Latest verified update — 2 December 2026 (CI run #46808393603)
 
