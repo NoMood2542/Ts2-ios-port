@@ -10,6 +10,15 @@
 
 
 
+## Nagori 4.9.4 ZIP-0 probe — user-reported PASS
+
+The first runtime probe was rejected because the ZIP used compression. Nagori displayed: “the port package is compressed. Pack it without compression (zip -0).” The same 7-entry probe was rebuilt with ZIP STORE (method 0) for every member. CRC verification passed; size 10,580 bytes; SHA-256 `900b8fb24429ee1d60e6b8f44e914627100393bba2ab146de52006f524af1b8f`.
+
+**User reports the corrected ZIP-0 probe passed inside Nagori 4.9.4.** This is a user-reported device result; no screenshot or per-capability output was supplied. Do not infer that every individual WebAssembly/WebKit/Worker/WebGL/audio/filesystem check passed unless its output is captured. The result advances the package-format/runtime-probe gate, but does not prove the Serious Sam game launches, establish a public third-party SDK, or demonstrate Sims 2 gameplay.
+
+- Detailed gate and next actions: [Nagori 4.9.4 runtime gate](docs/NAGORI_4_9_4_RUNTIME_GATE.md).
+- Reference archive analysis: [Serious Sam reference package audit](docs/NAGORI_SERIOUS_SAM_REFERENCE_AUDIT_2026-12-11.md).
+
 ## Latest Nagori update — 11 December 2026
 
 **Target app:** Nagori 4.9.4 (user-confirmed).  
