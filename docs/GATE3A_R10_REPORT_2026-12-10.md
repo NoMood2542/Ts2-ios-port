@@ -263,3 +263,39 @@ The log also demonstrates that the suite intentionally permits a checked scalar 
 - The supplied log's export list agrees with the 18 exports found in the archived WAT source. This is a useful consistency check, not proof that the binary was compiled from that exact source revision; the reported `wat_sha256` and matching build inputs are still needed.
 
 **Updated evidence disposition:** R10 now has its WAT source and acceptance transcript archived. The 46/46 result is better documented, but independent reproduction still requires the exact `r10_acceptance.py`, `r10_acceptance.json`, binary and Wasmtime environment/build command. Do not describe the test as independently reproduced from Git yet.
+
+
+## 11. Structured acceptance JSON archived and source hash reconciled
+
+The supplied structured result has been archived at [`nagori/wasm/r10_acceptance.json`](../nagori/wasm/r10_acceptance.json).
+
+Recorded fields:
+
+- Schema: `gate3a-r10-acceptance-v1`
+- WAT SHA-256: `bdf42550b8a0c776143feeed8384772506c37b5cf0da8c9822e6459a1bcaa4fb`
+- WASM SHA-256: `a00f2e4b11d9a6251bd90b291ad5a6f726669f97786c770e6404bf5d886217ef`
+- WASM size: 1,244 bytes
+- Runtime: Wasmtime 51.0.0
+- Structured outcomes: 46 pass, 0 fail; verdict `GATE3A_R10_PASS`.
+
+### Hash reconciliation
+
+The WAT source archived at `nagori/wasm/guest_memory_r10.wat` was fetched from the Git `main` branch and hashed as UTF-8 bytes with the final newline included. Its SHA-256 matches the JSON's `wat_sha256` exactly:
+
+`bdf42550b8a0c776143feeed8384772506c37b5cf0da8c9822e6459a1bcaa4fb`
+
+The JSON's `wasm_sha256` also matches the 1,244-byte WASM hash recorded in the acceptance transcript. Therefore the archived WAT source identity is now reconciled with the structured result. This confirms source-file identity against the reported test metadata; it does not independently reproduce WAT compilation or WASM execution.
+
+### Evidence status update
+
+Archived in Git:
+- WAT source: `nagori/wasm/guest_memory_r10.wat`
+- Text transcript: `nagori/wasm/r10_acceptance.log`
+- Structured results: `nagori/wasm/r10_acceptance.json`
+
+Still outstanding for independent reproduction:
+- Exact `r10_acceptance.py` test harness.
+- The actual 1,244-byte `guest_memory_r10.wasm` binary.
+- Reproduction environment/build command or captured execution environment details.
+
+The 46/46 verdict remains **report-backed and source-hash-consistent**, but not independently rerun from the repository.
