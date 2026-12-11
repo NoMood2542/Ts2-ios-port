@@ -168,3 +168,10 @@ Do not copy the Serious Sam engine. Reuse its architectural pattern only after i
 - Only then build a minimal Sims 2-specific host shell against the proven interface.
 
 **Current status:** reference architecture partially reverse-engineered from source files in the uploaded archive; package integrity incomplete; live Nagori launch unverified; Sims 2 engine integration not started by this audit.
+
+## Addendum — Nagori 4.9.4 ZIP-0 probe result (11 December 2026)
+
+After this archive audit, the first custom diagnostic package was rejected by Nagori because its ZIP entries were compressed. The package was rebuilt with ZIP STORE (compression method 0) for all seven entries. The rebuilt file passed local CRC verification; size 10,580 bytes; SHA-256 `900b8fb24429ee1d60e6b8f44e914627100393bba2ab146de52006f524af1b8f`.
+
+The user reports that this corrected probe passed inside Nagori 4.9.4. No screenshot or per-capability output accompanied the report, so record this as a user-reported device pass, not an independently verified pass for every individual capability. It does not prove the Serious Sam reference game launches or that Sims 2 runs.
+
