@@ -229,3 +229,37 @@ These observations are from reading the supplied WAT source, not from an executi
 - The intended 4-byte overflow and per-page checks are visible in the WAT.
 - The source review does **not** independently establish that the WAT parses, that the binary validates/instantiates, or that the reported 46 acceptance checks executed.
 - R10 should remain the active candidate. Before routing lifted code through it, resolve zero-on-reallocation semantics, isolation/boundary expectations, unchecked export exposure, concurrency assumptions, and target-runtime multi-memory support.
+
+
+---
+
+## 10. R10 acceptance transcript archived
+
+The acceptance transcript was subsequently supplied and archived verbatim at:
+
+[`nagori/wasm/r10_acceptance.log`](../nagori/wasm/r10_acceptance.log)
+
+The transcript identifies:
+
+- WASM byte length: `1244`.
+- WASM SHA-256: `a00f2e4b11d9a6251bd90b291ad5a6f726669f97786c770e6404bf5d886217ef`.
+- Exports: 18 names — `alloc_guest_memory`, `check_address`, `check_region`, `free_guest_memory`, `grow_one`, `memory`, `meta`, `page_flag`, `pages`, `read0`, `read_guest_memory`, `region_size`, `region_state`, `regions`, `set_readonly`, `set_writable`, `write0`, `write_guest_memory`.
+- Final result: `TOTAL: 46 PASS: 46 FAIL: 0`; terminal marker `GATE3A_R10_PASS`.
+
+### What the transcript supports
+
+The transcript enumerates 46 passing cases across smoke memory growth, allocator and free/reuse, checked scalar read/write, unaligned and cross-page access, cross-region access, uncommitted-address traps, 32-bit overflow traps, reserve-versus-commit, per-page protection, boundary helpers, 100 repeated allocation/write/read/free cycles, and metadata/region memory sizes.
+
+The log's `prot.neighbor_page_unaffected` and `reserve.grow_does_not_commit` entries support the intended software-metadata model: protection is checked through the module's accessors, and merely growing the linear-memory window does not set a guest page to committed. They do **not** prove that direct access through exported `memory`, raw `read0/write0`, or host-side access is protected.
+
+The log also demonstrates that the suite intentionally permits a checked scalar access crossing a region boundary when the relevant pages are committed (`rw.cross_region_access`). The contract should explicitly state whether region slots are bookkeeping/allocation units only or are expected to provide hard isolation.
+
+### Evidence limitations
+
+- The transcript is a text report supplied in conversation and archived in Git. It is not a new execution by this assistant.
+- It does not include the full Python test source, JSON result, full exception/backtrace payloads, or the WASM binary itself. The trap entries show that a trap occurred but abbreviate the details after the backtrace prefix.
+- The source-level issues in Section 9 remain. In particular, the transcript does not test that reallocated pages are zeroed; the implementation leaves old bytes intact. The 100-cycle stress case does not, from the transcript alone, prove absence of stale-data exposure.
+- Some separator text in the supplied transcript contains the literal sequence `โ€` (an apparent encoding artifact). It was preserved rather than silently normalizing the supplied log.
+- The supplied log's export list agrees with the 18 exports found in the archived WAT source. This is a useful consistency check, not proof that the binary was compiled from that exact source revision; the reported `wat_sha256` and matching build inputs are still needed.
+
+**Updated evidence disposition:** R10 now has its WAT source and acceptance transcript archived. The 46/46 result is better documented, but independent reproduction still requires the exact `r10_acceptance.py`, `r10_acceptance.json`, binary and Wasmtime environment/build command. Do not describe the test as independently reproduced from Git yet.
