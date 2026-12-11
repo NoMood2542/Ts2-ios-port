@@ -43,6 +43,8 @@ jobs:
             throw "Upstream pin mismatch: $actual"
           }
           git -C $upstream submodule update --init --recursive
+          Copy-Item -LiteralPath (Join-Path $upstream "port.example.json") -Destination (Join-Path $upstream "port.json")
+          New-Item -ItemType Directory -Force -Path (Join-Path $upstream "original") | Out-Null
 
       - name: Validate and stage private Steam executables
         shell: pwsh
