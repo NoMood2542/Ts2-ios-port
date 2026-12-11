@@ -1,0 +1,242 @@
+{
+  "schema": "gate3a-r10-acceptance-v1",
+  "wat_sha256": "bdf42550b8a0c776143feeed8384772506c37b5cf0da8c9822e6459a1bcaa4fb",
+  "wasm_sha256": "a00f2e4b11d9a6251bd90b291ad5a6f726669f97786c770e6404bf5d886217ef",
+  "wasm_bytes": 1244,
+  "wasmtime": "51.0.0",
+  "results": [
+    {
+      "test": "smoke.initial_pages_0",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "smoke.read_before_growth_traps",
+      "pass": true,
+      "detail": "trapped: error while executing at wasm backtrace:"
+    },
+    {
+      "test": "smoke.grow_returns_prev_0",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "smoke.pages_after_grow_1",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "smoke.write_read_12345",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "smoke.memory_bytes_65536",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "alloc.first_index_0",
+      "pass": true,
+      "detail": "got 0"
+    },
+    {
+      "test": "alloc.region_size_4096",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "alloc.region_state_1",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "alloc.page_committed_rw",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "alloc.second_index_1",
+      "pass": true,
+      "detail": "got 1"
+    },
+    {
+      "test": "alloc.full_region_256_pages",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "alloc.zero_size_rejected",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "alloc.oversize_rejected",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "free.ok_0",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "free.double_free_rejected",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "free.invalid_index_rejected",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "free.decommitted_page",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "alloc.reuses_freed_region",
+      "pass": true,
+      "detail": "got 0"
+    },
+    {
+      "test": "rw.valid_write_read",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "rw.unaligned_write_read",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "rw.cross_page_write_read",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "rw.cross_region_access",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "oob.write_uncommitted_high_va",
+      "pass": true,
+      "detail": "trapped: error while executing at wasm backtrace:"
+    },
+    {
+      "test": "oob.read_uncommitted_high_va",
+      "pass": true,
+      "detail": "trapped: error while executing at wasm backtrace:"
+    },
+    {
+      "test": "overflow.write_va_near_4gib",
+      "pass": true,
+      "detail": "trapped: error while executing at wasm backtrace:"
+    },
+    {
+      "test": "overflow.read_va_near_4gib",
+      "pass": true,
+      "detail": "trapped: error while executing at wasm backtrace:"
+    },
+    {
+      "test": "reserve.grow_does_not_commit",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "reserve.checked_write_traps_on_grown_uncommitted",
+      "pass": true,
+      "detail": "trapped: error while executing at wasm backtrace:"
+    },
+    {
+      "test": "prot.set_readonly_ok",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "prot.read_still_works",
+      "pass": true,
+      "detail": "got 0xBEEFFE"
+    },
+    {
+      "test": "prot.write_to_readonly_traps",
+      "pass": true,
+      "detail": "trapped: error while executing at wasm backtrace:"
+    },
+    {
+      "test": "prot.neighbor_page_unaffected",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "prot.set_writable_ok",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "prot.write_after_set_writable",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "prot.set_readonly_uncommitted_0",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "prot.set_writable_uncommitted_0",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "addr.check_address_0",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "addr.check_address_max",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "region.check_0",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "region.check_4095",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "region.check_4096",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "region.check_neg",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "stress.100_alloc_write_read_free_cycles",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "meta.memory_1mib",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "test": "regions.memory_64kib",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "pass": 46,
+  "fail": 0,
+  "verdict": "GATE3A_R10_PASS"
+}
