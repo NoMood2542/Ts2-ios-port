@@ -1,0 +1,80 @@
+name: Inspect Sims 2 source archive for Nagori
+
+on:
+  push:
+    paths:
+      - ".github/workflows/inspect-sims2-source.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sims2-source-inspection
+  cancel-in-progress: false
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Download source archive (temporary runner only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          URL='https://dl.apkvision.net/the-sims-2/The-Sims-2-apkvision.zip'
+          mkdir -p /tmp/sims2-inspection
+          cd /tmp/sims2-inspection
+          curl --fail --location --show-error --retry 5 --retry-all-errors \
+            --retry-delay 5 --connect-timeout 30 --max-time 5400 \
+            --continue-at - --output source.zip "$URL"
+          echo "Downloaded bytes: $(stat -c%s source.zip)"
+          sha256sum source.zip
+
+      - name: Inspect ZIP structure and CRC
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd /tmp/sims2-inspection
+          python3 - <<'PY'
+          import zipfile, hashlib, os
+          from pathlib import Path
+          p = Path("source.zip")
+          h = hashlib.sha256()
+          with p.open("rb") as f:
+              for block in iter(lambda: f.read(8 * 1024 * 1024), b""):
+                  h.update(block)
+          report = []
+          report.append("# Sims 2 source archive inspection")
+          report.append("")
+          report.append(f"- Archive size: {p.stat().st_size:,} bytes")
+          report.append(f"- SHA-256: `{h.hexdigest()}`")
+          try:
+              with zipfile.ZipFile(p) as z:
+                  infos = z.infolist()
+                  report.append(f"- ZIP central directory: valid")
+                  report.append(f"- Entry count: {len(infos):,}")
+                  report.append(f"- Uncompressed total: {sum(x.file_size for x in infos):,} bytes")
+                  roots = sorted({x.filename.replace(chr(92), '/').split('/')[0] for x in infos if x.filename})
+                  report += ["", "## Top-level entries"] + [f"- `{x}`" for x in roots]
+                  suffixes = (".exe", ".dll", ".so", ".wasm", ".apk", ".json", ".ini", ".cfg")
+                  hits = [x for x in infos if x.filename.lower().endswith(suffixes)]
+                  report += ["", "## Executables and runtime/config files"]
+                  report += [f"- {x.file_size:,} bytes — `{x.filename}`" for x in hits[:300]]
+                  if len(hits) > 300:
+                      report.append(f"- ... plus {len(hits)-300} more")
+                  bad = z.testzip()
+                  report += ["", f"- CRC validation: {'PASS' if bad is None else 'FAIL: ' + bad}"]
+                  if bad is not None:
+                      raise SystemExit(2)
+          except zipfile.BadZipFile as e:
+              report += ["", f"- ZIP validation: FAIL — {e}"]
+              Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text("\n".join(report))
+              raise SystemExit(2)
+          Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text("\n".join(report))
+          print("\n".join(report))
+          PY
+
+      - name: Remove temporary game archive
+        if: always()
+        run: rm -rf /tmp/sims2-inspection
