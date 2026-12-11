@@ -172,7 +172,25 @@ jobs:
           if p.returncode or not core_obj.is_file() or core_obj.stat().st_size == 0:
               print((p.stderr or p.stdout)[-12000:])
               raise SystemExit("Upstream runtime core compilation failed")
-          objects.extend([str(dispatch_obj), str(anchor_obj), str(core_obj)])
+          # Add the real upstream providers for the next unresolved symbols:
+          # recomp_eh_push/pop live in eh.c; void_rdtsc lives in kernel32.c.
+          # Compile them as real runtime objects, not test stubs.
+          runtime_objects = []
+          for name in ("eh.c", "kernel32.c"):
+              source = root / "android" / "host" / name
+              if not source.is_file():
+                  raise SystemExit(f"Missing upstream runtime source: {name}")
+              obj = Path("build/link-probe/objects") / f"runtime_{source.stem}.o"
+              p = subprocess.run(["emcc", "-std=gnu11", "-O0", "-c", "-Wno-everything",
+                                  "-fno-strict-aliasing", "-fwrapv", *includes,
+                                  str(source), "-o", str(obj)],
+                                 capture_output=True, text=True)
+              if p.returncode or not obj.is_file() or obj.stat().st_size == 0:
+                  print((p.stderr or p.stdout)[-12000:])
+                  raise SystemExit(f"Upstream runtime source compilation failed: {name}")
+              runtime_objects.append(str(obj))
+              print(f"RUNTIME OBJECT READY: {name}", flush=True)
+          objects.extend([str(dispatch_obj), str(anchor_obj), str(core_obj), *runtime_objects])
           dispatch_counts = {}
           for module in ("sims2", "ijl15"):
               fp = root / "generated" / f"{module}-x86" / "functions.json"
@@ -180,7 +198,7 @@ jobs:
           Path("build/link-probe/objects.json").write_text(json.dumps(objects, indent=2))
           Path("build/link-probe/compile.json").write_text(json.dumps({
               "translation_units": len(files), "module_counts": counts,
-              "object_count": len(objects), "dispatch_object_compiled": True,
+              "object_count": len(objects), "runtime_objects": [Path(x).name for x in runtime_objects], "dispatch_object_compiled": True,
               "root_anchor_compiled": True, "lifted_function_counts": dispatch_counts
           }, indent=2))
           print(f"OBJECTS READY: {len(objects)} including dispatch and root anchor")
@@ -196,7 +214,7 @@ jobs:
           d = Path("build/link-probe")
           objects = json.loads((d / "objects.json").read_text())
           command = ["emcc", *objects, "-O0", "-sSTANDALONE_WASM=1",
-                     "-sERROR_ON_UNDEFINED_SYMBOLS=1", "-Wl,--no-gc-sections", "-sALLOW_MEMORY_GROWTH=1",
+                     "-sERROR_ON_UNDEFINED_SYMBOLS=1", "-Wl,--no-gc-sections", "-Wl,--error-limit=0", "-sALLOW_MEMORY_GROWTH=1",
                      "-sMAXIMUM_MEMORY=4294967296", "-sASSERTIONS=1",
                      "-o", str(d / "sims2-retained-code-probe.wasm")]
           p = subprocess.run(command, capture_output=True, text=True)
