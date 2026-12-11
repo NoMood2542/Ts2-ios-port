@@ -1,0 +1,195 @@
+name: Nagori Sims 2 WASM link probe
+
+on:
+  push:
+    paths:
+      - ".github/workflows/nagori-wasm-link-probe.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nagori-wasm-link-probe
+  cancel-in-progress: false
+
+jobs:
+  link-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout port workspace
+        uses: actions/checkout@v4
+
+      - name: Checkout pinned upstream source
+        env:
+          UPSTREAM_SHA: 3bebe11e1067af564a3e43e3b943a6a8ed82413b
+        run: |
+          set -euo pipefail
+          git init upstream
+          git -C upstream remote add origin https://github.com/phys-winner/pc_decomp_ts2.git
+          git -C upstream fetch --depth 1 origin "$UPSTREAM_SHA"
+          git -C upstream checkout --detach FETCH_HEAD
+          test "$(git -C upstream rev-parse HEAD)" = "$UPSTREAM_SHA"
+          git -C upstream submodule update --init --recursive
+          cp upstream/port.example.json upstream/port.json
+          mkdir -p upstream/original
+
+      - name: Download and verify Legacy executable inputs
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/sims2"
+          curl --fail --location --show-error --retry 5 --retry-all-errors --retry-delay 5 --connect-timeout 30 --max-time 5400 --output "$RUNNER_TEMP/sims2/source.zip" 'https://dl.apkvision.net/the-sims-2/The-Sims-2-apkvision.zip'
+          python3 - <<'PY'
+          import hashlib, os, zipfile
+          from pathlib import Path
+          archive = Path(os.environ["RUNNER_TEMP"]) / "sims2/source.zip"
+          expected = {
+            "EP9/TSBin/Sims2EP9.exe": ("Sims2EP9.exe", "7b65c2e8cb3100368d3e10db422768d99ef07169a7cee3aa30e6908aefd0ea88"),
+            "EP9/TSBin/ijl15.dll": ("ijl15.dll", "41d37bfb0a39017497e0aa373dc01f71ac9c5046c75f7cd269bee52112a5f3a1")
+          }
+          with zipfile.ZipFile(archive) as z:
+            bad=z.testzip()
+            if bad: raise SystemExit(f"ZIP CRC failure: {bad}")
+            names=set(z.namelist())
+            for source,(dest,wanted) in expected.items():
+              if source not in names: raise SystemExit(f"Missing {source}")
+              data=z.read(source); actual=hashlib.sha256(data).hexdigest()
+              if actual != wanted: raise SystemExit(f"SHA mismatch {source}: {actual}")
+              (Path("upstream/original")/dest).write_bytes(data)
+              print(f"VERIFIED {source} {len(data)} bytes {actual}")
+          PY
+          rm -f "$RUNNER_TEMP/sims2/source.zip"
+
+      - name: Install lifter dependencies
+        run: python3 -m pip install --disable-pip-version-check -r upstream/requirements.txt
+
+      - name: Lift complete Sims 2 and IJL modules
+        working-directory: upstream
+        run: python3 tools/lift_sims2.py --module Sims2EP9 --module ijl15 --jobs 6
+
+      - name: Install Emscripten
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 3.1.74
+          actions-cache-folder: emsdk-cache
+
+      - name: Apply compile-only wasm guest address model
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("upstream/android/runtime/recomp_types.h")
+          s=p.read_text()
+          old='''#if defined(_MSC_VER) || (!defined(__aarch64__) && !defined(__arm__) && \\\
+              !(defined(VOID_DESKTOP_TEST) && defined(__linux__) && defined(__x86_64__)))'''
+          new='''#if defined(_MSC_VER) || (!defined(__aarch64__) && !defined(__arm__) && !defined(__wasm32__) && \\\
+              !(defined(VOID_DESKTOP_TEST) && defined(__linux__) && defined(__x86_64__)))'''
+          if old not in s: raise SystemExit("Architecture guard not found")
+          s=s.replace(old,new,1)
+          old='''#if defined(__aarch64__) || (defined(VOID_DESKTOP_TEST) && defined(__x86_64__))
+#ifndef VOID_GUEST_BASE'''
+          new='''#if defined(__wasm32__)
+#ifndef VOID_GUEST_BASE
+#define VOID_GUEST_BASE 0ull
+#endif
+#define VOID_GUEST_SPAN 0x100000000ull
+#define VOID_GUEST_SEGMENTED 0
+#elif defined(__aarch64__) || (defined(VOID_DESKTOP_TEST) && defined(__x86_64__))
+#ifndef VOID_GUEST_BASE'''
+          if old not in s: raise SystemExit("Guest address model not found")
+          p.write_text(s.replace(old,new,1))
+          PY
+
+      - name: Compile all objects and generated dispatch table
+        run: |
+          set -euo pipefail
+          mkdir -p build/link-probe/objects
+          python3 - <<'PY'
+          import json, subprocess
+          from pathlib import Path
+          root=Path("upstream")
+          files=[]
+          for module,prefix in (("Sims2EP9","sims2"),("ijl15","ijl15")):
+            directory=root/"generated"/f"{prefix}-x86"
+            src=sorted(p for p in directory.glob("*.c") if p.is_file() and p.stat().st_size)
+            if not src: raise SystemExit(f"No sources for {module}")
+            files.extend((module,p) for p in src)
+          includes=["-Iupstream/android/runtime","-Iupstream/android/host","-Iupstream/android/launcher/native","-Iupstream/reference/dlmalloc","-Iupstream/reference/mojoshader","-Iupstream/reference/astcenc/Source","-Iupstream/reference/etcpak"]
+          objects=[]
+          for i,(module,src) in enumerate(files,1):
+            obj=Path("build/link-probe/objects")/f"{module}_{i:04d}.o"
+            p=subprocess.run(["emcc","-std=gnu11","-O0","-c","-Wno-everything",*includes,str(src),"-o",str(obj)],capture_output=True,text=True)
+            if p.returncode or not obj.exists() or obj.stat().st_size==0:
+              print((p.stderr or p.stdout)[-5000:])
+              raise SystemExit(f"Compile failed: {module}/{src.name}")
+            objects.append(str(obj))
+            if i%25==0 or i==len(files): print(f"COMPILE {i}/{len(files)}",flush=True)
+          dispatch=root/"generated/dispatch/recomp_dispatch.c"
+          if not dispatch.is_file(): raise SystemExit("Generated dispatch table missing")
+          dispatch_obj=Path("build/link-probe/objects/dispatch.o")
+          p=subprocess.run(["emcc","-std=gnu11","-O0","-c","-Wno-everything",*includes,str(dispatch),"-o",str(dispatch_obj)],capture_output=True,text=True)
+          if p.returncode:
+            print((p.stderr or p.stdout)[-10000:])
+            raise SystemExit("Dispatch compile failed")
+          objects.append(str(dispatch_obj))
+          Path("build/link-probe/objects.rsp").write_text("\n".join(objects)+"\n")
+          Path("build/link-probe/compile.json").write_text(json.dumps({"game_translation_units":len(files),"objects":len(objects),"dispatch_object":True},indent=2))
+          print(f"OBJECTS READY: {len(objects)}")
+          PY
+
+      - name: Link all game objects into diagnostic standalone WASM
+        id: link
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          emcc @build/link-probe/objects.rsp --no-entry -O0 -sSTANDALONE_WASM=1 -sERROR_ON_UNDEFINED_SYMBOLS=0 -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=4294967296 -sASSERTIONS=1 -Wl,--no-entry -o build/link-probe/sims2-link-probe.wasm > build/link-probe/link.stdout 2> build/link-probe/link.stderr
+          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+          if [ -f build/link-probe/sims2-link-probe.wasm ]; then
+            ls -lh build/link-probe/sims2-link-probe.wasm
+            file build/link-probe/sims2-link-probe.wasm
+          fi
+
+      - name: Produce sanitized link report
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          d=Path("build/link-probe")
+          compile_report=json.loads((d/"compile.json").read_text()) if (d/"compile.json").exists() else {}
+          err=(d/"link.stderr").read_text(errors="replace") if (d/"link.stderr").exists() else ""
+          out=d/"sims2-link-probe.wasm"
+          report={
+            "gate":"NAGORI_SIMS2_WASM_LINK_PROBE",
+            "upstream_commit":"3bebe11e1067af564a3e43e3b943a6a8ed82413b",
+            "compile":compile_report,
+            "link_exit_code":int(os.environ.get("LINK_EXIT_CODE","-1")),
+            "wasm_created":out.is_file(),
+            "wasm_bytes":out.stat().st_size if out.is_file() else 0,
+            "link_error_line_count":sum(1 for x in err.splitlines() if "error:" in x.lower()),
+            "undefined_symbol_samples":re.findall(r"undefined symbol: ([^\s]+)",err)[:100],
+            "link_warning_samples":[x[:300] for x in err.splitlines() if "warning:" in x.lower()][:40],
+            "scope":"A successful link with unresolved imports tolerated is a structural link probe only. It does not implement the Windows host ABI, guest memory, graphics, audio, threading, file import, or prove execution/gameplay.",
+            "private_game_inputs_uploaded":False,
+            "lifted_game_code_uploaded":False,
+            "object_files_uploaded":False
+          }
+          (d/"report.json").write_text(json.dumps(report,indent=2)+"\n")
+          print(json.dumps(report,indent=2))
+          PY
+        env:
+          LINK_EXIT_CODE: ${{ steps.link.outputs.exit_code }}
+
+      - name: Upload sanitized link report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nagori-sims2-wasm-link-report
+          path: build/link-probe/report.json
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Remove private source and build outputs
+        if: always()
+        run: rm -rf upstream/original upstream/generated upstream/build build/link-probe/objects build/link-probe/objects.rsp
