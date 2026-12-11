@@ -30,7 +30,7 @@ The objective is to provide a software-checked guest-memory backend for the Sims
 | R9.1 WASM binary generation | **NOT GENERATED** | Worker explicitly reports no valid `guest_memory_r9_1.wasm`. A placeholder, if present, is not a generated or validated module. |
 | R9.1 module validation / instantiation | **NOT REACHED** | Historical R9.1 candidate did not get past the reported WAT parsing/translation failure. |
 | R10 WAT/WASM generation, validation and instantiation | **REPORTED PASS** | Supplied report states Wasmtime 51.0.0 executed the 1,244-byte R10 module; source and raw logs are not yet in this repository. |
-| R10 acceptance suite | **REPORTED PASS — 46/46** | `r10_acceptance.py` / log / JSON claimed; independent reproduction pending. |
+| R10 acceptance suite | **REPORTED PASS — 46/46** | WAT, normalized supplied Python harness, text log and JSON are archived; independent reproduction pending. |
 | Width-aware and bulk/SIMD/x87 guest access | **NOT IMPLEMENTED** | R10 report covers only 4-byte scalar checked access. |
 | pcrecomp and Nagori integration | **NOT VERIFIED** | R10 is not connected to the lifted game corpus or Nagori host. |
 | Gemini Carbon independent review | **PENDING** | The review packet is prepared material, not a completed independent review. |
@@ -221,7 +221,7 @@ Reported R10 evidence:
 
 **Source provenance:** the actual WAT source has now been supplied and archived at [`nagori/wasm/guest_memory_r10.wat`](../nagori/wasm/guest_memory_r10.wat), Git blob SHA-1 `fa9a49d39c96c1e8e28318313b76eae5ee22af6a`. This is a Git object identifier, not the source SHA-256. The supplied summary did not include the `wat_sha256` value from `r10_acceptance.json`.
 
-**Evidence boundary:** the WAT source, acceptance transcript and structured JSON result are now archived: [WAT](../nagori/wasm/guest_memory_r10.wat), [acceptance log](../nagori/wasm/r10_acceptance.log), and [acceptance JSON](../nagori/wasm/r10_acceptance.json). The WAT SHA-256 in the JSON matches the archived WAT (including final newline); the WASM hash and size match the transcript. The actual WASM binary and Python test source are still absent, so 46/46 remains report-backed and hash-consistent, but not independently rerun.
+**Evidence boundary:** the WAT source, acceptance transcript and structured JSON result are now archived: [WAT](../nagori/wasm/guest_memory_r10.wat), [acceptance log](../nagori/wasm/r10_acceptance.log), and [acceptance JSON](../nagori/wasm/r10_acceptance.json). The WAT SHA-256 in the JSON matches the archived WAT (including final newline); the WASM hash and size match the transcript. The actual WASM binary is not yet archived. The normalized supplied harness is now archived at [r10_acceptance.py](../nagori/wasm/r10_acceptance.py); it regenerates the WASM from the WAT when run. The 46/46 result remains report-backed and hash-consistent, but not independently rerun in this environment.
 
 **R10 source-level caveats:** only 4-byte scalar checked access exists. `free_guest_memory` clears metadata but does not clear old bytes, so a reused region can expose prior contents. Raw smoke helpers (`read0/write0`) bypass page protection. `check_address` is constant true for all i32 bit patterns and does not test commitment. Access checks enforce page metadata, not region-table/requested-size boundaries. There is no synchronization, and multi-memory support in the actual Nagori runtime is unverified.
 
@@ -320,3 +320,17 @@ The worker's attempted change removing `(result i32)` from `write_guest_memory` 
 ## Scope
 
 This document tracks the Sims 2 Legacy → Nagori WebAssembly workstream: R7.1 smoke test, R9/R9.1 historical attempts, R10 guest-memory backend, subsequent lifted-code accessors, and Nagori integration.
+
+
+### Acceptance-harness audit
+
+The archived [`r10_acceptance.py`](../nagori/wasm/r10_acceptance.py) is a normalized, runnable transcription of the supplied script. It matches the 46 result cases in the JSON/log and reads the exact WAT path `C:\\ts2-nagori-wasm-probe\\gate3a\\guest_memory_r10.wat`.
+
+Source-review qualifications:
+- Its JSON field `wasmtime: "51.0.0"` is hard-coded, not detected or asserted from the installed Python package.
+- The test called `rw.cross_region_access` performs a 4-byte operation at the start of region 1 (1 MiB); it does not actually straddle a 1 MiB region boundary.
+- No test checks whether free/reallocate clears old bytes.
+- `check_address` tests the documented constant-true u32-window interpretation, not commitment.
+- Unexpected exceptions other than `wasmtime.Trap` abort the script rather than generating a named FAIL record.
+
+The harness writes the WASM before module validation, so its output file can exist even if validation/instantiation later fails. The archived JSON/log records a successful reported run, but future reproduction must preserve full stdout/stderr and exit code.
