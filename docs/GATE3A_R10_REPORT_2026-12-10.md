@@ -1,0 +1,188 @@
+# Gate 3A R10 — Guest Memory WASM Backend Report
+
+**Report date:** 10 December 2026  
+**Recorded in Git:** 11 December 2026  
+**Reported author:** QwenWork (continuing opencode's Gate 3A workstream)  
+**Reported workspace:** `C:\\ts2-nagori-wasm-probe\\gate3a`  
+**Reported verdict:** `GATE3A_R10_PASS` — 46/46 checks, exit code 0  
+**Implementation runtime:** Wasmtime 51.0.0 on Windows x64
+
+> **Evidence status:** This document records the R10 report supplied in the project conversation. The WAT, WASM, Python test, JSON result and raw log were not attached to this Git update and have not been independently re-executed here. The 46/46 verdict and all artifact hashes are therefore **REPORT-CLAIMED**, not independently reproduced. Do not present this documentation commit as a test run.
+
+## 1. Executive result
+
+R10 is a new guest-memory module reconstructed from the documented contract, rather than another syntax repair of the original malformed `guest_memory.wat`.
+
+The report states:
+
+- `guest_memory_r10.wat` implements 18 exports.
+- The compiled `guest_memory_r10.wasm` is 1,244 bytes.
+- Wasmtime 51.0.0 successfully translated, validated, instantiated and executed the module through the Python API sequence.
+- `r10_acceptance.py` completed 46 checks: 46 PASS, 0 FAIL, process exit 0.
+- The test report emitted `GATE3A_R10_PASS`.
+
+**Current decision:** accept R10 as the reported module-level Gate 3A candidate and move the engineering focus to width-aware accessors and lifter integration. Do not claim that the complete Legacy engine runs in Nagori, a browser or iOS; those integrations are not part of this test.
+
+## 2. Findings from the preceding work
+
+### 2.1 Original WAT is not a recoverable implementation
+
+The read-only review reports that the 40,485-byte original `guest_memory.wat` is not valid WAT. Reported SHA-256:
+
+`a54fcdaecda057ec5406819c3b72ff8b8fb2443706c480a89495a3119f38bbef`
+
+The review identifies non-WAT or hallucinated constructs including:
+
+- `(memory guest-memory 0 65536)` with an invalid third argument.
+- Export strings containing whole function signatures.
+- `(do ...)`, `(seti ...)`, and `(while (<= i j) (j = j + 1))`.
+- Hundreds of declarations resembling `(local (i32) *pN (mem))`.
+
+The report's conclusion is that the original file contains an intended contract in its header comments/export names, but not a usable implementation to repair. Earlier R7/R7.1/R8/R9/R9.1 attempts did not produce a valid full module. This revises the earlier working assumption that R9 was simply repairing a mostly valid original WAT.
+
+### 2.2 R7.1 smoke test
+
+The small `r7_1_smoke.py` module reportedly passed 6/6 checks. It established that the Wasmtime Python API works in this environment and that the expected sequence is:
+
+```python
+wasmtime.wat2wasm(...)
+wasmtime.Module(engine, wasm_bytes)
+wasmtime.Store(engine)
+wasmtime.Instance(store, module, [])
+instance.exports(store)
+```
+
+This was a runtime/API smoke test, not an implementation of the Legacy guest-memory contract.
+
+### 2.3 Nagori ZIP builder boundary
+
+The report states that `tools/nagori_zip_builder.py` passed 6/6 tests and `--inspect-game` against `D:\\The-Sims-2-apkvision` returned VALID because both pinned hashes matched.
+
+Packaging remains intentionally blocked until a Legacy-PE-derived WASM game engine and a verified Nagori host contract are available through `engine-manifest.json`. The preceding compatibility audit is reported as verdict C: **NEW GAME ENGINE REQUIRED**. A valid guest-memory module alone is not the game engine and must not be used to bypass this packaging guard.
+
+## 3. R10 architecture
+
+R10 is reported as a three-memory design:
+
+| Memory | Reported configuration | Purpose |
+|---|---|---|
+| `$guest` | Initial 0, maximum 65,536 pages (4 GiB); exported as `memory` | Guest linear-memory window |
+| `$meta` | 16 pages (1 MiB) | One protection byte for each 4 KiB guest page |
+| `$regions` | 1 page | 4,096 region records × 16 bytes |
+
+Protection byte values:
+
+| Value | Meaning |
+|---:|---|
+| 0 | NOACCESS |
+| 1 | READONLY |
+| 2 | READWRITE |
+
+Protection is implemented in software by the checked module API; it does not depend on host `mprotect`. The report's intended benefit is that 4 KiB guest-page permissions can be isolated even where the host page size is 16 KiB. This property applies only to operations that actually pass through the checked accessors.
+
+### Reported exported operations and semantics
+
+- `alloc_guest_memory(size)`: returns a region index or -1; rounds commit size to 4 KiB pages, commits READWRITE metadata and grows the guest window only to the committed end.
+- `free_guest_memory(idx)`: returns 0/-1 and logically decommits page metadata. It does not shrink WebAssembly linear memory.
+- `read_guest_memory` / `write_guest_memory`: checked 4-byte scalar access; traps on unsigned-address overflow, NOACCESS, or a write to READONLY memory. Reads from READONLY pages are allowed.
+- `set_readonly(va)` / `set_writable(va)`: change protection at 4 KiB granularity and refuse uncommitted pages.
+- `check_address`, `check_region`, `page_flag`, `region_state`, `region_size`: reported validation/metadata helpers.
+- `pages`, `grow_one`, `write0`, `read0`: retained as raw smoke-compatibility helpers.
+
+**Important access-control caveat:** the raw smoke helpers are not checked guest-memory accessors. They must remain limited to smoke/diagnostic use and must not become paths used by lifted game code. All engine memory operations must be routed through the checked width-aware interface before claiming protection enforcement for the game.
+
+### WebAssembly memory semantics
+
+- A 65,536-page memory32 maximum represents a 4 GiB address window; it does not mean all 4 GiB is physically committed at startup.
+- `memory.grow` grows the linear-memory window; it is not the same as committing a guest page in the software metadata.
+- WebAssembly linear memory does not shrink. `free_guest_memory` therefore uses metadata decommit/reuse and must not attempt negative `memory.grow`.
+- Software protection is meaningful only when every relevant read/write path enforces the metadata rules.
+
+## 4. Reported acceptance evidence — 46/46
+
+Raw test summary reported:
+
+```
+wasm bytes: 1244
+sha256: a00f2e4b11d9a6251bd90b291ad5a6f726669f97786c770e6404bf5d886217ef
+wasmtime 51.0.0
+TOTAL: 46  PASS: 46  FAIL: 0
+GATE3A_R10_PASS (exit 0)
+```
+
+Reported coverage:
+
+| Category | Reported checks / behavior |
+|---|---|
+| Valid read/write | `rw.valid_write_read` |
+| Unaligned access | `rw.unaligned_write_read`, address 1 |
+| Page crossing | `rw.cross_page_write_read`, address 4094 spans two 4 KiB pages |
+| Region crossing | `rw.cross_region_access`, 1 MiB boundary |
+| Out-of-range | Read/write at uncommitted high VA `0x7FFFFFF0` trap |
+| 32-bit overflow | Read/write at `0xFFFFFFFE` with width 4 trap rather than wrapping |
+| Allocation/release | Zero/oversize rejection, double-free, invalid index, region reuse |
+| Read-only | READONLY page permits read (reported value `0xBEEFFE`) and traps write |
+| Writable | READWRITE transition permits write; uncommitted page refuses protection transition |
+| Address validation | `check_address` / `check_region` boundary cases: 0, 4095, 4096 and -1 |
+| Repeated lifecycle | 100 allocate → write → read → free cycles; region index reused consistently |
+| Neighbor isolation | Page 0 READONLY while page 1 remains writable |
+| Reserve versus commit | Growing linear memory alone does not grant guest-page access |
+
+The report says two test-suite defects were corrected before the final 46/46 rerun: an initial tautological assertion containing `or True`, and an incorrectly calculated expected value (the reported correct value after overlapping writes is `0xBEEFFE`, not `0xBEEF`). The report says no module change was required for those corrections.
+
+## 5. Artifact manifest
+
+| Artifact | Reported detail |
+|---|---|
+| `guest_memory_r10.wat` | WAT source; hash is referenced in `r10_acceptance.json` as `wat_sha256`, but the value was not included in the supplied summary |
+| `guest_memory_r10.wasm` | 1,244 bytes; SHA-256 `a00f2e4b11d9a6251bd90b291ad5a6f726669f97786c770e6404bf5d886217ef` |
+| `r10_acceptance.py` | Acceptance test source |
+| `r10_acceptance.log` | Raw execution log |
+| `r10_acceptance.json` | Structured result; reportedly includes `wat_sha256` |
+
+The report states that all pre-existing Gate 3A files were left untouched and the original WAT hash remained `a54fcdaecda057ec5406819c3b943a6a8ed82413b` (case-insensitive SHA-256 notation).
+
+**Repository handling:** these source/binary/test files were not supplied as attachments in this update and have not been copied into the public repository by this commit. This report records their claimed state without inventing their contents or hashes.
+
+## 6. Explicit scope limits
+
+R10 is described as a **module-level prototype tested under Wasmtime 51.0.0 on Windows x64**. It is not:
+
+- integrated with the pcrecomp-lifted Sims 2 C corpus;
+- connected to a browser or Nagori runtime;
+- built or executed on iOS;
+- linked into a complete Legacy game engine;
+- a gameplay demonstration.
+
+Only 4-byte scalar checked accesses are reported as implemented. The following access families remain for the lifted game:
+
+- 8-, 16-, 32- and 64-bit scalar read/write accessors;
+- bulk copy/fill and string operations, including REP MOVS/STOS;
+- 16-byte SIMD loads/stores;
+- x87 80-bit and other floating-point memory forms;
+- any remaining special emitter paths identified by the lifter audit.
+
+Additional limitations:
+
+- Region exhaustion across all 4,096 region entries was not tested because it could grow the guest window to 4 GiB and create multi-gigabyte memory pressure.
+- Performance has not been measured; metadata-check overhead must be benchmarked on representative lifted functions.
+- Free does not return address space or reduce linear-memory size; it decommits through metadata and depends on the host/allocator contract.
+- The raw smoke helpers are not protected by the checked API and must not be exposed to untrusted or lifted code paths.
+
+## 7. Next gates
+
+1. Implement width-aware checked accessors: `read/write_guest_memory8/16/32/64`, bulk copy/fill helpers, and the SIMD/x87 paths.
+2. Route the pcrecomp lifter's `_fmt_read/_fmt_write` and all inventoried special paths through those accessors. Re-audit generated code to ensure no direct access path bypasses checks.
+3. Benchmark representative lifted functions (checked versus plain) and record overhead before accepting the design for the complete game corpus.
+4. Generate the private lifted C corpus from the locally owned `Sims2EP9.exe` and `ijl15.dll` inputs under the pinned source/configuration. Keep game-derived code and original binaries out of the public repository.
+5. Produce an `engine-manifest.json` only after a real Legacy-derived WASM engine and the Nagori host contract are implemented and verified. Keep the ZIP builder's packaging refusal in place until then.
+
+## 8. Current gate interpretation
+
+- **R10 module-level Gate 3A acceptance:** PASS as reported by the supplied 46/46 test report; independent reproduction is pending artifact access.
+- **Checked-memory coverage for the full lifted instruction set:** NOT YET PASSING / NOT IMPLEMENTED.
+- **pcrecomp integration:** NOT YET VERIFIED.
+- **Nagori host integration and engine manifest:** NOT YET VERIFIED.
+- **End-to-end game boot/gameplay on Nagori or iOS:** NOT DEMONSTRATED.
+
+R10 replaces R9/R9.1 as the active guest-memory module candidate. R9 and R9.1 remain historical failed candidates and should be preserved as evidence, not repaired further unless a new finding requires it.
