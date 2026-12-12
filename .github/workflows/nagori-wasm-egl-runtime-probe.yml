@@ -1,0 +1,113 @@
+name: Nagori Emscripten EGL WebGL runtime probe
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/nagori-wasm-egl-runtime-probe.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  egl-webgl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 3.1.74
+          actions-cache-folder: emsdk-cache
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build Emscripten EGL to WebGL2 worker probe
+        run: |
+          set -euo pipefail
+          cat > egl_probe.c <<'EOF'
+          #include <stdio.h>
+          #include <EGL/egl.h>
+          #include <GLES3/gl3.h>
+          int main(void) {
+            EGLDisplay d=eglGetDisplay(EGL_DEFAULT_DISPLAY);
+            EGLint major=0,minor=0;
+            if(d==EGL_NO_DISPLAY || !eglInitialize(d,&major,&minor)) {
+              printf("FAIL: eglInitialize error=0x%04X\\n",eglGetError()); return 1;
+            }
+            const EGLint cfg_attr[]={EGL_SURFACE_TYPE,EGL_WINDOW_BIT,
+              EGL_RENDERABLE_TYPE,EGL_OPENGL_ES3_BIT,EGL_NONE};
+            EGLConfig cfg=0; EGLint count=0;
+            if(!eglChooseConfig(d,cfg_attr,&cfg,1,&count) || count<1) {
+              printf("FAIL: eglChooseConfig error=0x%04X\\n",eglGetError()); return 2;
+            }
+            const EGLint ctx_attr[]={EGL_CONTEXT_CLIENT_VERSION,3,EGL_NONE};
+            EGLContext ctx=eglCreateContext(d,cfg,EGL_NO_CONTEXT,ctx_attr);
+            if(ctx==EGL_NO_CONTEXT) {
+              printf("FAIL: eglCreateContext error=0x%04X\\n",eglGetError()); return 3;
+            }
+            EGLSurface surface=eglCreateWindowSurface(d,cfg,(EGLNativeWindowType)0,NULL);
+            if(surface==EGL_NO_SURFACE) {
+              printf("FAIL: eglCreateWindowSurface error=0x%04X\\n",eglGetError()); return 4;
+            }
+            if(!eglMakeCurrent(d,surface,surface,ctx)) {
+              printf("FAIL: eglMakeCurrent error=0x%04X\\n",eglGetError()); return 5;
+            }
+            const char *version=(const char*)glGetString(GL_VERSION);
+            const char *renderer=(const char*)glGetString(GL_RENDERER);
+            if(!version || !renderer) { printf("FAIL: GL strings unavailable\\n"); return 6; }
+            glViewport(0,0,640,480);
+            glClearColor(0.15f,0.25f,0.35f,1.0f);
+            glClear(GL_COLOR_BUFFER_BIT);
+            if(!eglSwapBuffers(d,surface)) {
+              printf("FAIL: eglSwapBuffers error=0x%04X\\n",eglGetError()); return 7;
+            }
+            printf("GL_VERSION: %s\\n",version);
+            printf("GL_RENDERER: %s\\n",renderer);
+            printf("PASS: EGL window surface on OffscreenCanvas worker; WebGL2 clear/swap\\n");
+            eglMakeCurrent(d,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT);
+            eglDestroySurface(d,surface); eglDestroyContext(d,ctx); eglTerminate(d);
+            return 0;
+          }
+          EOF
+          emcc egl_probe.c -O2 -pthread -sPROXY_TO_PTHREAD=1 -sOFFSCREENCANVAS_SUPPORT=1 \
+            -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 -sPTHREAD_POOL_SIZE=4 \
+            -sEXIT_RUNTIME=1 -sALLOW_MEMORY_GROWTH=1 -Wno-error=pthreads-mem-growth -o egl_probe.html
+      - name: Run WebGL2 worker probe in headless Chromium
+        run: |
+          set -euo pipefail
+          npm init -y >/dev/null
+          npm install --no-save playwright >/dev/null
+          npx playwright install --with-deps chromium
+          cat > server.py <<'PY'
+          from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+          class Handler(SimpleHTTPRequestHandler):
+              def end_headers(self):
+                  self.send_header("Cross-Origin-Opener-Policy", "same-origin")
+                  self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
+                  super().end_headers()
+          ThreadingHTTPServer(("127.0.0.1", 8765), Handler).serve_forever()
+          PY
+          python3 server.py >/tmp/egl-server.log 2>&1 &
+          cat > probe.cjs <<'JS'
+          const { chromium } = require("playwright");
+          (async () => {
+            const browser = await chromium.launch({headless:true,args:[
+              "--enable-webgl","--ignore-gpu-blocklist","--use-gl=angle",
+              "--use-angle=swiftshader","--enable-unsafe-swiftshader"
+            ]});
+            const page = await browser.newPage();
+            let passed = false;
+            const logs = [];
+            page.on("console", msg => {
+              logs.push(msg.text());
+              if (msg.text().includes("PASS: EGL window surface")) passed = true;
+            });
+            page.on("pageerror", err => logs.push("PAGEERROR: "+err.message));
+            await page.goto("http://127.0.0.1:8765/egl_probe.html");
+            const deadline = Date.now()+45000;
+            while (!passed && Date.now()<deadline) await new Promise(r=>setTimeout(r,250));
+            await browser.close();
+            if (!passed) { console.error(logs.join("\n")); process.exit(1); }
+            console.log(logs.filter(x=>x.includes("GL_VERSION")||x.includes("GL_RENDERER")||x.includes("PASS:")).join("\n"));
+          })().catch(e=>{console.error(e);process.exit(1);});
+          JS
+          node probe.cjs
