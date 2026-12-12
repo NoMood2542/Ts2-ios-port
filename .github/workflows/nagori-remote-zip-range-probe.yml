@@ -1,0 +1,30 @@
+name: Probe Sims 2 Legacy archive HTTP range support
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/nagori-remote-zip-range-probe.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  range-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check remote ZIP range support without downloading the archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          url='https://dl.apkvision.net/the-sims-2/The-Sims-2-apkvision.zip'
+          echo '--- HEAD ---'
+          curl -sSI --max-time 30 "$url" | sed -n '1,20p'
+          echo '--- RANGE 0-1 ---'
+          curl -sS --max-time 30 -D /tmp/range.headers -H 'Range: bytes=0-1' -o /tmp/range.body "$url"
+          sed -n '1,20p' /tmp/range.headers
+          echo "BODY_BYTES=$(wc -c </tmp/range.body)"
+          xxd -l 16 /tmp/range.body
+          status="$(awk 'toupper($1) ~ /^HTTP\// {code=$2} END {print code}' /tmp/range.headers)"
+          test "$status" = 206
+          test "$(wc -c </tmp/range.body)" -eq 2
+          echo 'PASS: origin honors byte-range requests'
