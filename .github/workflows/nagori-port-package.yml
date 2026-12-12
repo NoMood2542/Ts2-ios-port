@@ -115,6 +115,8 @@ jobs:
           cp nagori/nagori-audio-worklet.js dist/nagori-sims2-port/
           cp build/mac-loader/shrek2-glue.js build/mac-loader/nopfs-page.js build/mac-loader/ufront-audio.js dist/nagori-sims2-port/
           cp upstream/build/wasm32/sims2_recomp.js upstream/build/wasm32/sims2_recomp.wasm dist/nagori-sims2-port/
+          mkdir -p dist/nagori-sims2-port/Sims2/Base/TSData/Control
+          printf 'USER_GAME_ARCHIVE_REQUIRED\\n' > dist/nagori-sims2-port/Sims2/Base/TSData/Control/control0.dat
           cat > dist/nagori-sims2-port/README.txt <<'EOF'
           THE SIMS 2: LEGACY COLLECTION — NAGORI PORT PACKAGE
 
@@ -122,9 +124,9 @@ jobs:
           the Nagori custom-port importer. Do not recompress the package.
 
           This package contains the WebAssembly engine and Nagori loader, not the game.
-          It does not include proprietary game data, the original executable, or DLLs.
-
-          The port now asks for your original Sims 2 Legacy ZIP from the Files picker.
+          It includes one tiny import-marker file so Nagori recognizes the PC data root.
+          The marker is NOT game data. The port asks for your original Sims 2 Legacy ZIP
+          from the Files picker and reads that archive in place.
           It reads the ZIP64 central directory and serves requested files on demand.
           The archive is not extracted, repacked, or copied by the port. Stored and
           raw-DEFLATE members are supported. The decompressed block cache is bounded
@@ -144,8 +146,10 @@ jobs:
               p=root/name
               assert p.is_file() and p.stat().st_size>0, f'missing/empty {name}'
           manifest=json.loads((root/'port.json').read_text())
-          assert manifest['data']==[], 'ZIP is selected by the runtime file picker; no extracted pc-folder is required'
-          forbidden={'Sims2EP9.exe','ijl15.dll','control0.dat'}
+          assert manifest['data']=={'kind':'pc-folder','root':'Sims2','required':['Base/TSData/Control/control0.dat']}
+          marker=root/'Sims2/Base/TSData/Control/control0.dat'
+          assert marker.read_text()=='USER_GAME_ARCHIVE_REQUIRED\\n'
+          forbidden={'Sims2EP9.exe','ijl15.dll'}
           assert not any(p.name in forbidden for p in root.rglob('*') if p.is_file())
           with zipfile.ZipFile('dist/Sims2-Legacy-Nagori.port.zip','w',compression=zipfile.ZIP_STORED) as z:
               for p in sorted(root.rglob('*')):
@@ -159,7 +163,7 @@ jobs:
           report={'status':'PACKAGE_ZIP_PASS','files':required,\n                  'archive_backed_zip64_loader':True,'game_data_extracted':False,
                   'entries':len(required),'zip_bytes':Path('dist/Sims2-Legacy-Nagori.port.zip').stat().st_size,
                   'wasm_bytes':(root/'sims2_recomp.wasm').stat().st_size,
-                  'contains_game_data':False,'contains_original_exe_or_dll':False,
+                  'contains_game_data':False,'contains_import_marker_only':True,'contains_original_exe_or_dll':False,
                   'nagori_launch_verified':False}
           Path('dist/package-report.json').write_text(json.dumps(report,indent=2)+'\n')
           print(json.dumps(report,indent=2))
