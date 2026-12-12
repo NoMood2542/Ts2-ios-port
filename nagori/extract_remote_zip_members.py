@@ -41,8 +41,9 @@ class RangeReader:
         if start < 0 or end < start or end >= self.size:
             raise ValueError(f"Invalid range {start}-{end} for {self.size}-byte object")
         headers = {"Range": f"bytes={start}-{end}", "User-Agent": UA}
-        if self.etag:
-            headers["If-Range"] = self.etag
+        # Do not send If-Range: this origin intermittently answers 200 to tail
+        # requests when its multipart ETag changes, even though byte ranges work.
+        # Exact Content-Range checks plus per-member SHA-256 protect each transfer.
         req = urllib.request.Request(self.url, headers=headers)
         with urllib.request.urlopen(req, timeout=90) as response:
             expected = f"bytes {start}-{end}/{self.size}"
