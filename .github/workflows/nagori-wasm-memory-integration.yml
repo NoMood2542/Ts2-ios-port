@@ -26,6 +26,7 @@ jobs:
           #include "nagori/wasm_guest_memory.h"
           #include <stdio.h>
           #include <string.h>
+          #include <unistd.h>
           #define C(x) do { if(!(x)){fprintf(stderr,"FAIL line %d: %s\\n",__LINE__,#x);return 1;} }while(0)
           int main(void) {
             uint32_t exe=void_vm_alloc(0xA0000000u,0x01210000u,0x3000u,0x40u);
@@ -65,11 +66,25 @@ jobs:
             C(void_vm_writable(0x70001000u,4096u));
             C(void_vm_free(0x70001000u,0u,0x8000u));
             C(void_fault_guest(0,&va)==0);
+            FILE *file=fopen("/tmp/nagori-map-test.bin","w+b");
+            C(file!=NULL);
+            uint8_t seed[4096]={0}; seed[3]=0x21u;
+            C(fwrite(seed,1,sizeof(seed),file)==sizeof(seed));
+            C(fflush(file)==0);
+            int fd=fileno(file);
+            uint32_t mapped=void_vm_map_file(fd,0,4096u,1,1);
+            C(mapped!=0 && MEM8(mapped+3u)==0x21u);
+            MEM8(mapped+3u)=0x7Cu;
+            C(void_vm_unmap_file(mapped));
+            uint8_t persisted=0;
+            C(pread(fd,&persisted,1,3)==1 && persisted==0x7Cu);
+            C(fclose(file)==0);
             printf("PASS: upstream-style ADDR/GPTR/GVA/MEM32 translation\\n");
             printf("PASS: exact Sims2EP9 and IJL fixed image VAs\\n");
             printf("PASS: VM reserve/commit/protect/decommit/recommit/release\\n");
             printf("PASS: read/write metadata and zero-on-recommit\\n");
             printf("PASS: query/find/stats/claim/fault compatibility surface\\n");
+            printf("PASS: shared writable file mapping persists on unmap\\n");
             printf("METRIC: committed=%llu peak=%llu\\n",
               (unsigned long long)void_vm_committed_bytes(),
               (unsigned long long)void_vm_peak_bytes());
@@ -78,5 +93,5 @@ jobs:
           EOF
           emcc -I. nagori/wasm_guest_memory.c test_memory.c -O2 -Wall -Wextra -Werror \
             -sINITIAL_MEMORY=33554432 -sMAXIMUM_MEMORY=134217728 \
-            -sALLOW_MEMORY_GROWTH=1 -sEXIT_RUNTIME=1 -o test_memory.js
+            -sALLOW_MEMORY_GROWTH=1 -sWASMFS -sFORCE_FILESYSTEM -sEXIT_RUNTIME=1 -o test_memory.js
           node test_memory.js
