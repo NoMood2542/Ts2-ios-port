@@ -37,6 +37,10 @@ typedef struct {
     uint8_t *backing;
     uint8_t used;
     uint32_t allocation_protection;
+    int map_fd;
+    uint64_t map_offset;
+    uint32_t map_size;
+    uint8_t map_writable, map_shared;
 } guest_region;
 
 static uint8_t *page_table[PAGES];
@@ -83,7 +87,7 @@ static uint32_t reserve_exact(uint32_t base,uint32_t size,uint32_t protection) {
     uint32_t slot;
     for(slot=0;slot<MAX_REGIONS && regions[slot].used;slot++) {}
     if(slot==MAX_REGIONS) return 0;
-    regions[slot]=(guest_region){base,size,first,count,NULL,1,protection};
+    regions[slot]=(guest_region){base,size,first,count,NULL,1,protection,-1,0,0,0,0};
     for(uint32_t i=0;i<count;i++) {
         page_owner[first+i]=(uint16_t)(slot+1);
         page_state[first+i]=ST_RESERVE;
@@ -160,6 +164,18 @@ int void_vm_free(uint32_t address,uint32_t size,uint32_t type) {
         if(!owner) return 0;
         guest_region *r=&regions[owner-1];
         if(!r->used || r->base!=address) return 0;
+        if(r->map_fd>=0) {
+            if(r->map_writable && r->map_shared) {
+                uint32_t done=0;
+                while(done<r->map_size) {
+                    ssize_t n=pwrite(r->map_fd,r->backing+done,r->map_size-done,(off_t)(r->map_offset+done));
+                    if(n<=0) return 0;
+                    done+=(uint32_t)n;
+                }
+            }
+            close(r->map_fd);
+            r->map_fd=-1;
+        }
         for(uint32_t i=0;i<r->page_count;i++) {
             uint32_t q=r->first_page+i;
             if(page_state[q]==ST_COMMIT) committed_bytes-=PAGE_SIZE;
@@ -284,18 +300,30 @@ int void_vm_claim(uint32_t address,uint32_t size,uint32_t protection) {
 /* WASMFS-backed file mapping is copy-in, not OS mmap/MAP_SHARED. This matches
  * read-only game asset use; writable shared mappings remain unsupported. */
 uint32_t void_vm_map_file(int fd,uint64_t offset,uint32_t size,int writable,int shared) {
-    (void)shared;
     if(!size || (offset & (GRANULE-1))) return 0;
+    int owned_fd=dup(fd);
+    if(owned_fd<0) return 0;
     uint32_t base=void_vm_alloc(0,size,MEM_RESERVE_|MEM_COMMIT_,
         writable?PAGE_READWRITE_:PAGE_READONLY_);
-    if(!base) return 0;
+    if(!base) { close(owned_fd); return 0; }
     uint8_t *dst=(uint8_t*)void_guest_translate(base);
     uint32_t done=0;
     while(done<size) {
-        ssize_t n=pread(fd,dst+done,size-done,(off_t)(offset+done));
-        if(n<=0) { void_vm_free(base,0,MEM_RELEASE_); return 0; }
+        ssize_t n=pread(owned_fd,dst+done,size-done,(off_t)(offset+done));
+        if(n<=0) {
+            close(owned_fd);
+            void_vm_free(base,0,MEM_RELEASE_);
+            return 0;
+        }
         done+=(uint32_t)n;
     }
+    guest_region *r=find_region(base,size);
+    if(!r) { close(owned_fd); void_vm_free(base,0,MEM_RELEASE_); return 0; }
+    r->map_fd=owned_fd;
+    r->map_offset=offset;
+    r->map_size=size;
+    r->map_writable=(uint8_t)!!writable;
+    r->map_shared=(uint8_t)!!shared;
     return base;
 }
 int void_vm_unmap_file(uint32_t address) {
