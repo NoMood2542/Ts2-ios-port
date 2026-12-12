@@ -176,9 +176,12 @@ def main():
         raise SystemExit(f"WASM SOURCE COMPILE FAILED: {len(failures)}")
 
     objects = sorted(obj for _, obj, _ in jobs)
-    # Map duplicate strong definitions to their exact object owners before linking.
+    # Map duplicate definitions and unresolved references to exact object owners.
+    # This is diagnostic only: it lets the next audit distinguish an actual
+    # missing host implementation from an API pulled in by an unrelated object.
     nm_tool = shutil.which("llvm-nm") or shutil.which("emnm")
     duplicate_owners = {}
+    undefined_owners = {}
     if nm_tool:
         for obj in objects:
             nm = subprocess.run([nm_tool, "--defined-only", str(obj)], text=True,
@@ -188,6 +191,13 @@ def main():
                 if len(fields) >= 2 and fields[-2] in {"T", "D", "B", "R", "S", "W"}:
                     symbol = fields[-1]
                     duplicate_owners.setdefault(symbol, []).append(str(obj.relative_to(root)))
+            nm = subprocess.run([nm_tool, "--undefined-only", str(obj)], text=True,
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            for line in nm.stdout.splitlines():
+                fields = line.split()
+                if len(fields) >= 2 and fields[-2] == "U":
+                    symbol = fields[-1]
+                    undefined_owners.setdefault(symbol, []).append(str(obj.relative_to(root)))
         duplicate_owners = {name: owners for name, owners in duplicate_owners.items()
                             if len(owners) > 1}
     link = [
@@ -237,6 +247,9 @@ def main():
         "js_bytes": js.stat().st_size if js.exists() else 0,
         "undefined_symbol_count": len(unresolved),
         "undefined_symbols": unresolved[:500],
+        "undefined_symbol_owners": {
+            symbol: undefined_owners.get(symbol, []) for symbol in unresolved
+        },
         "duplicate_symbol_owners": {
             name: duplicate_owners.get(name, []) for name in
             ("void_audio_pause_state", "void_install_fault_handlers", "void_android_frame_presented")
