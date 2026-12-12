@@ -224,6 +224,12 @@ enum ZipOverlayBuilder {
         guard roots.count == 1, let root = roots.first, !root.isEmpty, !root.contains("..") else {
             throw PortBuildError.incompleteGame("the three required files do not share one safe top-level game folder")
         }
+        guard Set(source.entries.map({ $0.name })).count == source.entries.count else {
+            throw PortBuildError.incompleteGame("the source ZIP contains duplicate paths")
+        }
+        guard source.entries.allSatisfy({ isSafePath($0.name) }) else {
+            throw PortBuildError.incompleteGame("the source ZIP contains an unsafe absolute or parent-relative path")
+        }
         let nonStored = source.entries.filter { !$0.isDirectory && $0.method != 0 }
         guard nonStored.isEmpty else { throw PortBuildError.compressedSource(nonStored.count) }
         guard source.entries.allSatisfy({ $0.flags & 1 == 0 }) else {
@@ -264,6 +270,10 @@ enum ZipOverlayBuilder {
         appendEntries.append(("index.html", nil, updatedIndexHTML))
         appendEntries.append(("port.json", nil, portData))
         appendEntries.append(("README.txt", nil, readmeData))
+        guard Set(appendEntries.map({ $0.0 })).count == appendEntries.count,
+              appendEntries.allSatisfy({ isSafePath($0.0) }) else {
+            throw PortBuildError.unsupportedBase("engine package contains duplicate or unsafe paths")
+        }
         for (name, _, _) in appendEntries where sourceNames.contains(name) {
             throw PortBuildError.collision(name)
         }
@@ -325,14 +335,19 @@ enum ZipOverlayBuilder {
                     let dataOffset = entry.localOffset + 30 + UInt64(ZipArchive.u16(header, 26)) + UInt64(ZipArchive.u16(header, 28))
                     try engineHandle.seek(toOffset: dataOffset)
                     var remaining = entry.compressedSize
+                    var copiedCRC: UInt32 = 0xffffffff
                     while remaining > 0 {
                         let n = Int(min(UInt64(Self.chunkSize), remaining))
                         guard let block = try engineHandle.read(upToCount: n), !block.isEmpty else {
                             throw PortBuildError.io("engine file ended early: \(name)")
                         }
                         try sourceHandle.write(contentsOf: block)
+                        copiedCRC = updateCRC(copiedCRC, block)
                         remaining -= UInt64(block.count)
                         currentOffset += UInt64(block.count)
+                    }
+                    guard (copiedCRC ^ 0xffffffff) == crc else {
+                        throw PortBuildError.invalidZip("CRC mismatch while copying engine file \(name)")
                     }
                 }
                 newCentral.append(makeCentralEntry(name: nameData, crc: crc, size: size, localOffset: localOffset))
@@ -406,6 +421,27 @@ enum ZipOverlayBuilder {
             try handle.close()
         }
         clearJournal()
+    }
+
+    private static let crcTable: [UInt32] = (0..<256).map { value in
+        var c = UInt32(value)
+        for _ in 0..<8 { c = (c & 1) != 0 ? (c >> 1) ^ 0xedb88320 : c >> 1 }
+        return c
+    }
+
+    private static func updateCRC(_ current: UInt32, _ data: Data) -> UInt32 {
+        var crc = current
+        for byte in data {
+            let index = Int((crc ^ UInt32(byte)) & 0xff)
+            crc = (crc >> 8) ^ crcTable[index]
+        }
+        return crc
+    }
+
+    private static func isSafePath(_ path: String) -> Bool {
+        let normalized = path.replacingOccurrences(of: "\\", with: "/")
+        return !normalized.hasPrefix("/") &&
+            !normalized.split(separator: "/", omittingEmptySubsequences: false).contains("..")
     }
 
     private static func makeCentralEntry(name: Data, crc: UInt32, size: UInt64, localOffset: UInt64) -> Data {
