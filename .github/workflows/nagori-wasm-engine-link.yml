@@ -1,0 +1,116 @@
+name: Nagori full Sims 2 WebAssembly diagnostic link
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/nagori-wasm-engine-link.yml
+      - nagori/build_wasm_engine.py
+      - nagori/patch_native_overrides.py
+      - nagori/patch_wasm_host.py
+      - nagori/patch_wasm_renderer.py
+      - nagori/patch_recomp_types.py
+      - nagori/wasm_guest_memory.c
+      - nagori/wasm_guest_memory.h
+      - nagori/wasm_guest_heap.c
+      - nagori/wasm_android_shims.c
+      - nagori/wasm_egl_shim.c
+      - nagori/wasm_egl_shim.h
+      - nagori/include/**
+permissions:
+  contents: read
+concurrency:
+  group: nagori-wasm-engine-link
+  cancel-in-progress: false
+jobs:
+  diagnostic-link:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch pinned upstream and all required submodules
+        run: |
+          set -euo pipefail
+          git init upstream
+          git -C upstream remote add origin https://github.com/phys-winner/pc_decomp_ts2.git
+          git -C upstream fetch --depth 1 origin 3bebe11e1067af564a3e43e3b943a6a8ed82413b
+          git -C upstream checkout --detach FETCH_HEAD
+          test "$(git -C upstream rev-parse HEAD)" = "3bebe11e1067af564a3e43e3b943a6a8ed82413b"
+          git -C upstream submodule update --init --recursive
+          cp upstream/port.example.json upstream/port.json
+          mkdir -p upstream/original upstream/nagori/include/sys upstream/nagori/include/android
+      - name: Download and verify private Windows Legacy source
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/sims2"
+          curl --fail --location --show-error --retry 5 --retry-all-errors \
+            --retry-delay 5 --connect-timeout 30 --max-time 5400 \
+            --output "$RUNNER_TEMP/sims2/source.zip" \
+            'https://dl.apkvision.net/the-sims-2/The-Sims-2-apkvision.zip'
+          python3 - <<'PY'
+          import hashlib, os, zipfile
+          from pathlib import Path
+          archive=Path(os.environ["RUNNER_TEMP"])/"sims2/source.zip"
+          expected={
+            "EP9/TSBin/Sims2EP9.exe":("upstream/original/Sims2EP9.exe","7b65c2e8cb3100368d3e10db422768d99ef07169a7cee3aa30e6908aefd0ea88"),
+            "EP9/TSBin/ijl15.dll":("upstream/original/ijl15.dll","41d37bfb0a39017497e0aa373dc01f71ac9c5046c75f7cd269bee52112a5f3a1"),
+          }
+          with zipfile.ZipFile(archive) as z:
+            bad=z.testzip()
+            if bad: raise SystemExit(f"ZIP CRC failure: {bad}")
+            names=set(z.namelist())
+            for member,(dest,wanted) in expected.items():
+              if member not in names: raise SystemExit(f"Required source missing: {member}")
+              data=z.read(member); actual=hashlib.sha256(data).hexdigest()
+              if actual!=wanted: raise SystemExit(f"Hash mismatch for {member}: {actual}")
+              Path(dest).write_bytes(data)
+              print(f"VERIFIED {member}: {len(data)} bytes SHA256={actual}")
+          print("PASS: private game inputs match pinned source hashes")
+          PY
+          rm -f "$RUNNER_TEMP/sims2/source.zip"
+      - name: Install pinned lifter dependencies and lift both modules
+        run: |
+          set -euo pipefail
+          python3 -m pip install --disable-pip-version-check -r upstream/requirements.txt
+          cd upstream
+          python3 tools/lift_sims2.py --module Sims2EP9 --module ijl15 --jobs 6
+      - name: Install Emscripten
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 3.1.74
+          actions-cache-folder: emsdk-cache
+      - name: Stage WebAssembly VM, heap, host and renderer adapters
+        run: |
+          set -euo pipefail
+          cp nagori/wasm_guest_memory.h upstream/wasm_guest_memory.h
+          cp nagori/wasm_guest_memory.h upstream/nagori/
+          cp nagori/wasm_guest_memory.c nagori/wasm_guest_heap.c upstream/nagori/
+          cp nagori/wasm_android_shims.c upstream/nagori/
+          cp nagori/wasm_egl_shim.c nagori/wasm_egl_shim.h upstream/nagori/
+          cp nagori/include/sys/system_properties.h upstream/nagori/include/sys/
+          cp nagori/include/android/native_window.h upstream/nagori/include/android/
+          python3 nagori/patch_recomp_types.py --root upstream
+          python3 nagori/patch_wasm_host.py --root upstream
+          python3 nagori/patch_wasm_renderer.py --root upstream
+      - name: Compile full generated corpus, host, MojoShader and GLES renderer, then diagnostic-link
+        env:
+          UPSTREAM_ROOT: ${{ github.workspace }}/upstream
+          PORT_ROOT: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          python3 nagori/build_wasm_engine.py
+          mkdir -p build/wasm-link
+          cp upstream/build/wasm32/report.json build/wasm-link/report.json
+      - name: Upload sanitized build and link report only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nagori-wasm-diagnostic-link-report
+          path: build/wasm-link/report.json
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Remove all private and generated build material
+        if: always()
+        run: |
+          rm -rf upstream/original upstream/generated upstream/build
+          rm -rf "$RUNNER_TEMP/sims2"
