@@ -122,6 +122,7 @@ window.addEventListener('keyup',e=>{const vk=keyCode(e);if(vk){e.preventDefault(
 const touchControls=document.getElementById('touchControls');
 const touchToggle=document.getElementById('touchToggle');
 const touchModeButton=document.getElementById('touchMode');
+const touchHint=document.getElementById('touchHint');
 const heldTouchKeys=new Map();
 let touchMode='keys';
 function touchMouseClick(button){call('nagori_input_pointer',touchCursorX,touchCursorY);call('nagori_input_button',button,1);call('nagori_input_button',button,0);}
@@ -140,7 +141,7 @@ touchControls.querySelectorAll('button[data-vk]').forEach(button=>{
  const up=e=>{e.preventDefault();e.stopPropagation();if(heldTouchKeys.has(Number(button.dataset.vk)))releaseTouchKey(button);else button.classList.remove('pressed');};
  button.addEventListener('pointerup',up);button.addEventListener('pointercancel',up);button.addEventListener('lostpointercapture',()=>{if(button.classList.contains('pressed'))up(new Event('pointercancel'));});
 });
-touchModeButton.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();touchMode=touchMode==='keys'?'mouse':'keys';touchModeButton.textContent=touchMode.toUpperCase();});
+touchModeButton.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();touchMode=touchMode==='keys'?'mouse':'keys';touchModeButton.textContent=touchMode.toUpperCase();touchHint.textContent=touchMode==='mouse'?'Mouse mode: arrows move pointer · A click · B right-click':'Keyboard mode: arrows navigate · A confirm · B back';});
 touchToggle.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();touchControls.classList.toggle('hidden');touchToggle.textContent=touchControls.classList.contains('hidden')?'SHOW':'HIDE';});
 window.addEventListener('blur',()=>{for(const vk of heldTouchKeys.keys())call('nagori_input_key',vk,0);heldTouchKeys.clear();touchControls.querySelectorAll('.pressed').forEach(b=>b.classList.remove('pressed'));});
 function chooseArchive(){
