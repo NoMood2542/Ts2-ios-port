@@ -86,9 +86,9 @@ function point(e){
   return [Math.max(0,Math.min(1023,Math.round((e.clientX-r.left)*1024/r.width))),
           Math.max(0,Math.min(767,Math.round((e.clientY-r.top)*768/r.height)))];
 }
-view.addEventListener('pointerdown',e=>{e.preventDefault();view.focus();try{view.setPointerCapture(e.pointerId);}catch(_){}const [x,y]=point(e);call('nagori_input_pointer',x,y);call('nagori_input_button',e.button===2?2:e.button===1?1:0,1);});
-view.addEventListener('pointermove',e=>{const [x,y]=point(e);call('nagori_input_pointer',x,y);});
-function pointerUp(e){const [x,y]=point(e);call('nagori_input_pointer',x,y);call('nagori_input_button',e.button===2?2:e.button===1?1:0,0);}
+view.addEventListener('pointerdown',e=>{e.preventDefault();view.focus();try{view.setPointerCapture(e.pointerId);}catch(_){}const [x,y]=point(e);setGamePointer(x,y);padCursor={x,y};call('nagori_input_button',e.button===2?2:e.button===1?1:0,1);});
+view.addEventListener('pointermove',e=>{const [x,y]=point(e);setGamePointer(x,y);padCursor={x,y};});
+function pointerUp(e){const [x,y]=point(e);setGamePointer(x,y);padCursor={x,y};call('nagori_input_button',e.button===2?2:e.button===1?1:0,0);}
 view.addEventListener('pointerup',pointerUp);view.addEventListener('pointercancel',pointerUp);
 view.addEventListener('contextmenu',e=>e.preventDefault());
 view.addEventListener('wheel',e=>{e.preventDefault();call('nagori_input_wheel',e.deltaY<0?120:-120);},{passive:false});
