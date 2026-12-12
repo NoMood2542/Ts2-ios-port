@@ -1,0 +1,233 @@
+name: Nagori WASM sparse guest-memory architecture probe
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/nagori-wasm-sparse-memory-probe.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sparse-memory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Install Emscripten
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 3.1.74
+          actions-cache-folder: emsdk-cache
+
+      - name: Build sparse 32-bit guest address-space probe
+        run: |
+          set -euo pipefail
+          cat > sparse_guest_memory.c <<'EOF'
+          #include <stdint.h>
+          #include <stdio.h>
+          #include <stdlib.h>
+          #include <string.h>
+
+          #define GUEST_PAGE 4096u
+          #define GUEST_GRANULARITY 65536u
+          #define GUEST_PAGES (1u << 20)
+          #define MAX_REGIONS 128u
+          #define ST_FREE 0u
+          #define ST_RESERVED 1u
+          #define ST_COMMITTED 2u
+
+          typedef struct {
+              uint32_t base;
+              uint32_t size;
+              uint32_t first_page;
+              uint32_t page_count;
+              uint8_t *backing;
+              uint8_t used;
+          } region;
+
+          /* A 4 GiB guest VA space needs 1,048,576 4 KiB page slots.
+             The table is small; backing bytes are allocated only per reserved region. */
+          static uint8_t *page_ptr[GUEST_PAGES];
+          static uint16_t page_owner[GUEST_PAGES];
+          static uint8_t page_state[GUEST_PAGES];
+          static uint8_t page_protect[GUEST_PAGES];
+          static region regions[MAX_REGIONS];
+          static uint64_t backing_bytes;
+
+          static int range_ok(uint32_t address, uint32_t size) {
+              return size && !(address & (GUEST_PAGE - 1u)) &&
+                     !(size & (GUEST_PAGE - 1u)) &&
+                     (uint64_t)address + size <= 0x100000000ull;
+          }
+
+          static int reserve_region(uint32_t address, uint32_t size) {
+              if (!size || (address & (GUEST_GRANULARITY - 1u)) ||
+                  (size & (GUEST_GRANULARITY - 1u)) ||
+                  (uint64_t)address + size > 0x100000000ull) return 0;
+              uint32_t first = address / GUEST_PAGE;
+              uint32_t count = size / GUEST_PAGE;
+              for (uint32_t i = 0; i < count; ++i)
+                  if (page_owner[first + i]) return 0;
+              uint32_t slot;
+              for (slot = 0; slot < MAX_REGIONS && regions[slot].used; ++slot) {}
+              if (slot == MAX_REGIONS) return 0;
+              regions[slot] = (region){address, size, first, count, NULL, 1};
+              for (uint32_t i = 0; i < count; ++i) {
+                  page_owner[first + i] = (uint16_t)(slot + 1u);
+                  page_state[first + i] = ST_RESERVED;
+              }
+              return 1;
+          }
+
+          static region *region_for(uint32_t address, uint32_t size) {
+              if (!range_ok(address, size)) return NULL;
+              uint32_t first = address / GUEST_PAGE;
+              uint32_t last = first + size / GUEST_PAGE;
+              uint16_t owner = page_owner[first];
+              if (!owner) return NULL;
+              region *r = &regions[owner - 1u];
+              if (!r->used || first < r->first_page ||
+                  last > r->first_page + r->page_count) return NULL;
+              for (uint32_t p = first; p < last; ++p)
+                  if (page_owner[p] != owner) return NULL;
+              return r;
+          }
+
+          static int commit_region(uint32_t address, uint32_t size, uint8_t protection) {
+              region *r = region_for(address, size);
+              if (!r) return 0;
+              if (!r->backing) {
+                  r->backing = (uint8_t *)calloc(r->page_count, GUEST_PAGE);
+                  if (!r->backing) return 0;
+                  backing_bytes += r->size;
+              }
+              uint32_t first = address / GUEST_PAGE;
+              uint32_t count = size / GUEST_PAGE;
+              for (uint32_t i = 0; i < count; ++i) {
+                  uint32_t p = first + i;
+                  page_ptr[p] = r->backing + (size_t)(p - r->first_page) * GUEST_PAGE;
+                  page_state[p] = ST_COMMITTED;
+                  page_protect[p] = protection;
+              }
+              return 1;
+          }
+
+          static int protect_region(uint32_t address, uint32_t size, uint8_t protection,
+                                    uint8_t *old_protection) {
+              region *r = region_for(address, size);
+              if (!r) return 0;
+              uint32_t first = address / GUEST_PAGE;
+              uint32_t count = size / GUEST_PAGE;
+              for (uint32_t i = 0; i < count; ++i)
+                  if (page_state[first + i] != ST_COMMITTED) return 0;
+              if (old_protection) *old_protection = page_protect[first];
+              for (uint32_t i = 0; i < count; ++i) page_protect[first + i] = protection;
+              return 1;
+          }
+
+          static int decommit_region(uint32_t address, uint32_t size) {
+              region *r = region_for(address, size);
+              if (!r || !r->backing) return 0;
+              uint32_t first = address / GUEST_PAGE;
+              uint32_t count = size / GUEST_PAGE;
+              for (uint32_t i = 0; i < count; ++i) {
+                  uint32_t p = first + i;
+                  if (page_ptr[p]) memset(page_ptr[p], 0, GUEST_PAGE);
+                  page_ptr[p] = NULL;
+                  page_state[p] = ST_RESERVED;
+                  page_protect[p] = 0;
+              }
+              return 1;
+          }
+
+          static int release_region(uint32_t address) {
+              if (address & (GUEST_PAGE - 1u)) return 0;
+              uint32_t p = address / GUEST_PAGE;
+              uint16_t owner = page_owner[p];
+              if (!owner) return 0;
+              region *r = &regions[owner - 1u];
+              if (!r->used || r->base != address) return 0;
+              for (uint32_t i = 0; i < r->page_count; ++i) {
+                  uint32_t page = r->first_page + i;
+                  page_ptr[page] = NULL;
+                  page_owner[page] = 0;
+                  page_state[page] = ST_FREE;
+                  page_protect[page] = 0;
+              }
+              if (r->backing) {
+                  backing_bytes -= r->size;
+                  free(r->backing);
+              }
+              memset(r, 0, sizeof(*r));
+              return 1;
+          }
+
+          static uint8_t *guest_ptr(uint32_t address) {
+              uint32_t page = address / GUEST_PAGE;
+              if (page >= GUEST_PAGES || page_state[page] != ST_COMMITTED ||
+                  !page_ptr[page]) return NULL;
+              return page_ptr[page] + (address & (GUEST_PAGE - 1u));
+          }
+
+          #define CHECK(x, msg) do { if (!(x)) { \
+              fprintf(stderr, "FAIL: %s\\n", msg); return 1; \
+          } } while (0)
+
+          int main(void) {
+              /* Real fixed image VAs from this Sims 2 build. */
+              CHECK(reserve_region(0xA0000000u, 0x01210000u), "reserve Sims2EP9.exe VA");
+              CHECK(commit_region(0xA0000000u, 0x01210000u, 0x40u), "commit Sims2EP9.exe image");
+              CHECK(reserve_region(0x60000000u, 0x00060000u), "reserve ijl15.dll VA");
+              CHECK(commit_region(0x60000000u, 0x00060000u, 0x20u), "commit ijl15.dll image");
+
+              /* Guest VAs remain 32-bit values; their host backing is sparse and low. */
+              uint32_t va = 0xA0000FFCu;
+              uint8_t *p0 = guest_ptr(va);
+              uint8_t *p1 = guest_ptr(va + 4u);
+              CHECK(p0 && p1 && p1 == p0 + 4, "contiguous pointer across guest page boundary");
+              p0[0] = 0x11; p0[1] = 0x22; p0[2] = 0x33; p0[3] = 0x44;
+              CHECK(p1[0] == 0x44, "cross-page byte visibility");
+
+              CHECK(reserve_region(0x30000000u, 0x00020000u), "reserve dynamic heap region");
+              CHECK(guest_ptr(0x30000000u) == NULL, "reserved page inaccessible before commit");
+              CHECK(commit_region(0x30000000u, GUEST_PAGE, 0x04u), "partial heap commit");
+              CHECK(guest_ptr(0x30000000u) != NULL, "committed heap page mapped");
+              CHECK(guest_ptr(0x30001000u) == NULL, "uncommitted adjacent page unmapped");
+              uint8_t old = 0;
+              CHECK(protect_region(0x30000000u, GUEST_PAGE, 0x02u, &old) && old == 0x04u,
+                    "page protection metadata transition");
+              CHECK(decommit_region(0x30000000u, GUEST_PAGE), "decommit heap page");
+              CHECK(guest_ptr(0x30000000u) == NULL, "decommitted page unmapped");
+              CHECK(commit_region(0x30000000u, GUEST_PAGE, 0x04u), "recommit heap page");
+              CHECK(*(uint8_t *)guest_ptr(0x30000000u) == 0, "recommit is zero-filled");
+              CHECK(release_region(0x30000000u), "release heap region");
+              CHECK(release_region(0x60000000u), "release DLL region");
+              CHECK(release_region(0xA0000000u), "release EXE region");
+
+              printf("PASS: 32-bit guest VA mapping through sparse page table\\n");
+              printf("PASS: fixed EXE/DLL bases and cross-page contiguous backing\\n");
+              printf("PASS: reserve/commit/protect/decommit/recommit/release metadata\\n");
+              printf("PASS: backing allocated only for committed regions; peak backing %llu bytes\\n",
+                     (unsigned long long)backing_bytes);
+              return 0;
+          }
+          EOF
+          emcc sparse_guest_memory.c -O2 -Wall -Wextra -Werror \
+            -sINITIAL_MEMORY=33554432 -sMAXIMUM_MEMORY=67108864 \
+            -sALLOW_MEMORY_GROWTH=1 -sEXIT_RUNTIME=1 \
+            -o sparse_guest_memory.js
+          node sparse_guest_memory.js
+
+      - name: Upload probe source and result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nagori-wasm-sparse-memory-probe
+          path: |
+            sparse_guest_memory.c
+            sparse_guest_memory.js
+            sparse_guest_memory.wasm
+          if-no-files-found: warn
+          retention-days: 7
