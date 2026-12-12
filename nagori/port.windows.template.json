@@ -5,7 +5,11 @@
   "origin": "pc",
   "runtime": "web",
   "module": "index.html",
-  "data": [],
+  "data": {
+    "kind": "pc-folder",
+    "root": "Sims2",
+    "required": ["Base/TSData/Control/control0.dat"]
+  },
   "env": {
     "NAGORI_FPS": "20",
     "HOME": "/home",
