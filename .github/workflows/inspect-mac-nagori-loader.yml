@@ -1,0 +1,61 @@
+name: Inspect Mac Nagori loader bridge
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/inspect-mac-nagori-loader.yml
+permissions:
+  contents: read
+jobs:
+  loader:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and verify Mac Nagori reference package
+        run: |
+          set -euo pipefail
+          curl --fail --location --show-error --retry 5 --retry-all-errors \
+            --retry-delay 5 --connect-timeout 30 --max-time 5400 \
+            --output "$RUNNER_TEMP/mac-sims2.zip" \
+            'https://drive.usercontent.google.com/download?id=11kpAIDvpbDNlTJxgAXK1xEMeBReBYDyB&export=download&authuser=0'
+          echo 'a9f9c56e64aea0eb54d27cd00cbeaf74e769b0b5b4ae7e0f5d0cb4766d087775  '"$RUNNER_TEMP/mac-sims2.zip" | sha256sum -c -
+      - name: Extract only loader bridge files and report interface markers
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os, zipfile
+          from pathlib import Path
+          archive=Path(os.environ["RUNNER_TEMP"])/"mac-sims2.zip"
+          out=Path("build/mac-loader")
+          out.mkdir(parents=True,exist_ok=True)
+          members=["index.html","port.json","shrek2-glue.js","nopfs-page.js","ufront-audio.js"]
+          markers=["createMainFs","planTree","createFiles","createGate","serveGate","createSaveSync",
+                   "wasmfs_create_jsimpl_backend","ufront_wasmfs_register","_nopfs_mount",
+                   "OFFSCREENCANVASES_TO_PTHREAD","nagoriFrame","macho_web_pad_block",
+                   "macho_web_key_ring","macho_audio_ring","AudioWorklet","SharedArrayBuffer"]
+          report={"extracted":[],"files":{}}
+          with zipfile.ZipFile(archive) as z:
+              names=set(z.namelist())
+              for member in members:
+                  if member not in names: raise SystemExit("Missing loader member: "+member)
+                  data=z.read(member)
+                  (out/member).write_bytes(data)
+                  report["extracted"].append(member)
+                  if member.endswith(".js") or member.endswith(".html"):
+                      text=data.decode("utf-8","replace")
+                      report["files"][member]={"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest(),
+                          "markers":{m:(m in text) for m in markers}}
+          (out/"loader-interface-report.json").write_text(json.dumps(report,indent=2)+"\n")
+          print(json.dumps(report,indent=2))
+          PY
+      - name: Upload loader template only (no engine or game data)
+        uses: actions/upload-artifact@v4
+        with:
+          name: nagori-mac-loader-bridge-reference
+          path: build/mac-loader/
+          retention-days: 7
+      - name: Remove downloaded reference package
+        if: always()
+        run: rm -f "$RUNNER_TEMP/mac-sims2.zip"
