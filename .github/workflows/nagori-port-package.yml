@@ -1,0 +1,185 @@
+name: Build Sims 2 Nagori port package
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/nagori-port-package.yml
+      - nagori/**
+permissions:
+  contents: read
+concurrency:
+  group: nagori-port-package
+  cancel-in-progress: true
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch pinned upstream and required submodules
+        run: |
+          set -euo pipefail
+          git init upstream
+          git -C upstream remote add origin https://github.com/phys-winner/pc_decomp_ts2.git
+          git -C upstream fetch --depth 1 origin 3bebe11e1067af564a3e43e3b943a6a8ed82413b
+          git -C upstream checkout --detach FETCH_HEAD
+          test "$(git -C upstream rev-parse HEAD)" = "3bebe11e1067af564a3e43e3b943a6a8ed82413b"
+          git -C upstream submodule update --init --recursive
+          cp upstream/port.example.json upstream/port.json
+          mkdir -p upstream/original upstream/nagori/include/sys upstream/nagori/include/android
+      - name: Validate loader and manifest sources
+        run: |
+          set -euo pipefail
+          node --check nagori/wasmfs_main_post.js
+          python3 -m py_compile nagori/patch_emscripten_pthread.py
+          node - <<'JS'
+          const fs=require('fs'),vm=require('vm');
+          const html=fs.readFileSync('nagori/index.html','utf8');
+          const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+          if(!scripts.length) throw new Error('No inline loader script');
+          for(const s of scripts) new vm.Script(s[1]);
+          JSON.parse(fs.readFileSync('nagori/port.windows.template.json','utf8'));
+          console.log('PASS: page JavaScript and import manifest parse');
+          JS
+      - name: Range-extract and verify private Windows Legacy source
+        run: |
+          set -euo pipefail
+          python3 nagori/extract_remote_zip_members.py --output upstream
+          test -s upstream/original/Sims2EP9.exe
+          test -s upstream/original/ijl15.dll
+          echo "PASS: only the two hash-pinned private runtime inputs were staged"
+      - name: Lift pinned Sims 2 modules
+        run: |
+          set -euo pipefail
+          python3 -m pip install --disable-pip-version-check -r upstream/requirements.txt
+          cd upstream
+          python3 tools/lift_sims2.py --module Sims2EP9 --module ijl15 --jobs 6
+      - name: Install pinned Emscripten
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 3.1.74
+          actions-cache-folder: emsdk-cache
+      - name: Patch Emscripten pthread worker dispatch
+        run: |
+          set -euo pipefail
+          python3 nagori/patch_emscripten_pthread.py
+      - name: Stage Nagori VM, host and renderer adapters
+        run: |
+          set -euo pipefail
+          cp nagori/wasm_guest_memory.h upstream/wasm_guest_memory.h
+          cp nagori/wasm_guest_memory.h upstream/nagori/
+          cp nagori/wasm_guest_memory.c nagori/wasm_guest_heap.c upstream/nagori/
+          cp nagori/wasm_android_shims.c upstream/nagori/
+          cp nagori/wasm_gl_compat.c nagori/wasm_gl_compat.h upstream/nagori/
+          cp nagori/wasm_posix_compat.h upstream/nagori/
+          cp nagori/wasm_egl_shim.c nagori/wasm_egl_shim.h upstream/nagori/
+          cp nagori/wasm_main.c nagori/wasmfs_bridge.c nagori/wasmfs_main_post.js upstream/nagori/
+          cp nagori/include/sys/system_properties.h upstream/nagori/include/sys/
+          cp nagori/include/android/native_window.h upstream/nagori/include/android/
+          python3 nagori/patch_recomp_types.py --root upstream
+          python3 nagori/patch_native_overrides.py --root upstream
+          python3 nagori/patch_wasm_host.py --root upstream
+          python3 nagori/patch_wasm_renderer.py --root upstream
+          python3 nagori/patch_wasm_compat.py --root upstream
+      - name: Build optimized strict-link engine
+        env:
+          UPSTREAM_ROOT: ${{ github.workspace }}/upstream
+          PORT_ROOT: ${{ github.workspace }}
+          NAGORI_OPT_LEVEL: "2"
+          NAGORI_STRICT_LINK: "1"
+        run: |
+          set -euo pipefail
+          python3 nagori/build_wasm_engine.py
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          r=json.loads(Path('upstream/build/wasm32/report.json').read_text())
+          assert r['status']=='LINKED', r
+          assert r['compiled']==r['source_count']==533, r
+          assert r['link_exit_code']==0 and r['strict_undefined_symbol_gate'] is True, r
+          assert r['undefined_symbol_count']==0, r
+          assert r['wasm_bytes']>0 and r['js_bytes']>0, r
+          print('PASS: strict optimized engine build report validated')
+          PY
+      - name: Extract verified Nagori loader bridge reference
+        run: |
+          set -euo pipefail
+          python3 nagori/extract_mac_loader_members.py --output build/mac-loader
+          test -s build/mac-loader/shrek2-glue.js
+          test -s build/mac-loader/nopfs-page.js
+          test -s build/mac-loader/ufront-audio.js
+      - name: Assemble and audit user-facing builder ZIP
+        run: |
+          set -euo pipefail
+          rm -rf dist/nagori-sims2-port
+          mkdir -p dist/nagori-sims2-port
+          cp nagori/index.html dist/nagori-sims2-port/
+          cp nagori/port.windows.template.json dist/nagori-sims2-port/port.json
+          cp nagori/nagori-audio-worklet.js dist/nagori-sims2-port/
+          cp build/mac-loader/shrek2-glue.js build/mac-loader/nopfs-page.js build/mac-loader/ufront-audio.js dist/nagori-sims2-port/
+          cp upstream/build/wasm32/sims2_recomp.js upstream/build/wasm32/sims2_recomp.wasm dist/nagori-sims2-port/
+          cat > dist/nagori-sims2-port/README.txt <<'EOF'
+          THE SIMS 2: LEGACY COLLECTION — NAGORI PORT PACKAGE
+
+          This ZIP contains the Nagori web loader and generated WebAssembly engine.
+          It does NOT contain the game, game assets, original executable, DLLs, saves,
+          or any proprietary game data. You must supply your own legally obtained
+          Sims 2 Legacy Collection installation.
+
+          Import the package using the Nagori custom PC/web-port workflow. When the
+          app asks for game data, select the extracted Sims 2 Legacy Collection
+          game folder and ensure the paths in port.json exist.
+
+          The manifest currently declares a pc-folder data source. Direct import of
+          the original game ZIP has NOT been verified for Nagori 4.9.4; extract it
+          first if the app's importer requires a folder. Do not rename or flatten
+          the internal game directories.
+
+          Status: optimized strict WebAssembly link passed in CI. This package has
+          not yet been proven to boot or reach gameplay inside Nagori on iPhone.
+          Audio output is not yet validated. Treat this as an experimental port.
+          EOF
+          python3 - <<'PY'
+          import hashlib,json,zipfile
+          from pathlib import Path
+          root=Path('dist/nagori-sims2-port')
+          required=['index.html','port.json','shrek2-glue.js','nopfs-page.js','ufront-audio.js',
+                    'sims2_recomp.js','sims2_recomp.wasm','nagori-audio-worklet.js','README.txt']
+          for name in required:
+              p=root/name
+              assert p.is_file() and p.stat().st_size>0, f'missing/empty {name}'
+          manifest=json.loads((root/'port.json').read_text())
+          assert manifest['data'][0]['kind']=='pc-folder'
+          forbidden={'Sims2EP9.exe','ijl15.dll','control0.dat'}
+          assert not any(p.name in forbidden for p in root.rglob('*') if p.is_file())
+          with zipfile.ZipFile('dist/Sims2-Legacy-Nagori-Builder.zip','w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
+              for p in sorted(root.rglob('*')):
+                  if p.is_file(): z.write(p,p.relative_to(root))
+          with zipfile.ZipFile('dist/Sims2-Legacy-Nagori-Builder.zip') as z:
+              bad=z.testzip()
+              assert bad is None, bad
+              names=set(z.namelist())
+              assert set(required)<=names
+          report={'status':'PACKAGE_ZIP_PASS','files':required,
+                  'entries':len(required),'zip_bytes':Path('dist/Sims2-Legacy-Nagori-Builder.zip').stat().st_size,
+                  'wasm_bytes':(root/'sims2_recomp.wasm').stat().st_size,
+                  'contains_game_data':False,'contains_original_exe_or_dll':False,
+                  'nagori_launch_verified':False}
+          Path('dist/package-report.json').write_text(json.dumps(report,indent=2)+'\n')
+          print(json.dumps(report,indent=2))
+          PY
+      - name: Upload builder ZIP and sanitized package report
+        uses: actions/upload-artifact@v4
+        with:
+          name: sims2-legacy-nagori-builder
+          path: |
+            dist/Sims2-Legacy-Nagori-Builder.zip
+            dist/package-report.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Remove private source and generated intermediates
+        if: always()
+        run: |
+          rm -rf upstream/original upstream/generated upstream/build
+          rm -rf "$RUNNER_TEMP/sims2"
