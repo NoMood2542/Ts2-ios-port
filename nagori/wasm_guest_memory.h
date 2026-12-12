@@ -18,7 +18,10 @@ int void_vm_free(uint32_t,uint32_t,uint32_t);
 int void_vm_protect(uint32_t,uint32_t,uint32_t,uint32_t *);
 int void_vm_readable(uint32_t,uint32_t);
 int void_vm_writable(uint32_t,uint32_t);
-int void_vm_map_file(int,uint64_t,uint32_t,uint32_t,int);
+int void_guest_reserve(void);
+int void_vm_claim(uint32_t,uint32_t,uint32_t);
+uint32_t void_vm_map_file(int,uint64_t,uint32_t,int,int);
+int void_vm_unmap_file(uint32_t);
 uint64_t void_vm_committed_bytes(void);
 uint64_t void_vm_peak_bytes(void);
 #endif
