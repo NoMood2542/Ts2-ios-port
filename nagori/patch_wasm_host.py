@@ -11,6 +11,13 @@ SHIM_NEW = """#if defined(__EMSCRIPTEN__)
 #endif
             for (uint32_t i = 0; i < n; ++i) chunk[i] = (uint8_t)rand();"""
 
+ZIP_OLD = """    int fd = (int)syscall(__NR_memfd_create, "sims2-zip-view", MFD_CLOEXEC);"""
+ZIP_NEW = """#if defined(__EMSCRIPTEN__)
+    int fd = memfd_create("sims2-zip-view", MFD_CLOEXEC);
+#else
+    int fd = (int)syscall(__NR_memfd_create, "sims2-zip-view", MFD_CLOEXEC);
+#endif"""
+
 THREAD_START = "#define HOLD_SAMPLE_SIGNAL (SIGRTMIN + 8)"
 THREAD_END = "static int park_ticket(uint64_t ticket)"
 THREAD_STUB = """#else
@@ -39,6 +46,7 @@ def main():
     args = parser.parse_args()
     root = Path(args.root)
     patch_one(root / "android/host/sims2_shims.c", SHIM_OLD, SHIM_NEW, "Emscripten getrandom")
+    patch_one(root / "android/host/zip_files.c", ZIP_OLD, ZIP_NEW, "Emscripten memfd_create")
     threads = root / "android/host/threads.c"
     source = threads.read_text(encoding="utf-8")
     if "Browser workers do not expose a POSIX signal context" in source:
