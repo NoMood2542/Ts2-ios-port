@@ -92,7 +92,17 @@ function adoptWorker(w,boot){
     if(d.ufrontChannel==='error')log('Worker filesystem error: '+d.message);
     if(d.ufrontGlue==='up')log('Streamed filesystem online');
   });
-  w.postMessage(boot);
+  if(w.loaded){
+    w.postMessage(boot);
+  }else{
+    const waitForLoad=e=>{
+      if(e.data&&e.data.cmd==='loaded'){
+        w.removeEventListener('message',waitForLoad);
+        w.postMessage(boot);
+      }
+    };
+    w.addEventListener('message',waitForLoad);
+  }
 }
 async function start(){
   try{
