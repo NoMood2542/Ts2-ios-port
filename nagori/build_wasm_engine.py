@@ -87,8 +87,12 @@ def main():
     if not sources:
         raise SystemExit("NO_WASM_LINK_SOURCES")
 
+    opt_level = os.environ.get("NAGORI_OPT_LEVEL", "0")
+    if opt_level not in {"0", "1", "2", "3", "s", "z"}:
+        raise SystemExit(f"INVALID_NAGORI_OPT_LEVEL: {opt_level}")
+    strict_link = os.environ.get("NAGORI_STRICT_LINK", "0") == "1"
     common = [
-        "-O0", "-g0", "-fno-strict-aliasing", "-fwrapv", "-fno-strict-overflow",
+        f"-O{opt_level}", "-g0", "-fno-strict-aliasing", "-fwrapv", "-fno-strict-overflow",
         "-fvisibility=hidden", "-fPIC", "-ffp-contract=off", "-fno-math-errno",
         "-ffunction-sections", "-fdata-sections", "-fno-builtin", "-msimd128",
         "-pthread", "-Wno-everything", "-sUSE_ZLIB=1",
@@ -203,7 +207,7 @@ def main():
         duplicate_owners = {name: owners for name, owners in duplicate_owners.items()
                             if len(owners) > 1}
     link = [
-        "emcc", *map(str, objects), "-O0", "-pthread", "-msimd128",
+        "emcc", *map(str, objects), f"-O{opt_level}", "-pthread", "-msimd128",
         "-sUSE_ZLIB=1", "-sFULL_ES3=1", "-sWASMFS", "-sFORCE_FILESYSTEM",
         "-sMIN_WEBGL_VERSION=2", "-sMAX_WEBGL_VERSION=2",
         "-sPROXY_TO_PTHREAD=1", "-sOFFSCREENCANVAS_SUPPORT=1",
@@ -216,7 +220,7 @@ def main():
         "-sEXPORTED_FUNCTIONS=_main,_wasmfs_create_jsimpl_backend,_wasmfs_create_file,_ufront_wasmfs_register,_ufront_wasmfs_set_pending,_malloc,_free,_close",
         "--post-js", str(root / "nagori/wasmfs_main_post.js"),
         "-sINVOKE_RUN=0", "-sEXIT_RUNTIME=0",
-        "-sERROR_ON_UNDEFINED_SYMBOLS=0", "-sASSERTIONS=1",
+        f"-sERROR_ON_UNDEFINED_SYMBOLS={1 if strict_link else 0}", "-sASSERTIONS=1",
         "-Wl,--gc-sections", "-Wno-error=pthreads-mem-growth",
         "-o", str(out / "sims2_recomp.js"),
     ]
@@ -245,6 +249,8 @@ def main():
         "upstream_commit": "3bebe11e1067af564a3e43e3b943a6a8ed82413b",
         "compiled": compiled, "source_count": len(jobs), "object_bytes": object_bytes,
         "link_exit_code": linked.returncode,
+        "optimization_level": opt_level,
+        "strict_undefined_symbol_gate": strict_link,
         "wasm_bytes": wasm.stat().st_size if wasm.exists() else 0,
         "js_bytes": js.stat().st_size if js.exists() else 0,
         "undefined_symbol_count": len(unresolved),
@@ -262,7 +268,7 @@ def main():
         "generated_game_c_uploaded": False,
         "object_files_uploaded": False,
         "engine_binary_uploaded": False,
-        "note": "Diagnostic link only. Undefined symbols are allowed for this gate; no Nagori launch or gameplay is claimed."
+        "note": ("Strict undefined-symbol link gate; no Nagori launch or gameplay is claimed." if strict_link else "Diagnostic link only. Undefined symbols are allowed for this gate; no Nagori launch or gameplay is claimed.")
     }
     (out / "report.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report, indent=2), flush=True)
