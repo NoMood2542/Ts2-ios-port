@@ -194,18 +194,30 @@ static int access_ok(uint32_t address,uint32_t size,int write) {
 }
 int void_vm_readable(uint32_t a,uint32_t n){return access_ok(a,n,0);}
 int void_vm_writable(uint32_t a,uint32_t n){return access_ok(a,n,1);}
-int void_vm_map_file(int fd,uint64_t offset,uint32_t address,uint32_t size,int writable) {
-    (void)writable;
-    uint32_t base=void_vm_alloc(address,size,MEM_RESERVE_|MEM_COMMIT_,PAGE_READWRITE_);
+int void_guest_reserve(void) { return 1; }
+int void_vm_claim(uint32_t address,uint32_t size,uint32_t protection) {
+    return void_vm_alloc(address,size,MEM_RESERVE_|MEM_COMMIT_,protection)==address;
+}
+/* WASMFS-backed file mapping is copy-in, not OS mmap/MAP_SHARED. This matches
+ * read-only game asset use; writable shared mappings remain unsupported. */
+uint32_t void_vm_map_file(int fd,uint64_t offset,uint32_t size,int writable,int shared) {
+    (void)shared;
+    uint32_t base=void_vm_alloc(0,size,MEM_RESERVE_|MEM_COMMIT_,
+        writable?PAGE_READWRITE_:PAGE_READONLY_);
     if(!base) return 0;
     uint8_t *dst=(uint8_t*)void_guest_translate(base);
     uint32_t done=0;
     while(done<size) {
         ssize_t n=pread(fd,dst+done,size-done,(off_t)(offset+done));
-        if(n<=0) {void_vm_free(base,0,MEM_RELEASE_);return 0;}
+        if(n<=0) { void_vm_free(base,0,MEM_RELEASE_); return 0; }
         done+=(uint32_t)n;
     }
-    return (int)base;
+    return base;
+}
+int void_vm_unmap_file(uint32_t address) {
+    return void_vm_free(address&~(GRANULE-1),0,MEM_RELEASE_);
 }
 uint64_t void_vm_committed_bytes(void){return committed_bytes;}
+uint64_t void_vm_peak_bytes(void){return peak_committed_bytes;}
+
 uint64_t void_vm_peak_bytes(void){return peak_committed_bytes;}
