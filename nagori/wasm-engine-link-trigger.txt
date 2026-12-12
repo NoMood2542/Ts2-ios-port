@@ -2,3 +2,4 @@ Full WebAssembly compile/link gate revision: generated resource-enumeration clon
 Renderer patch fix: emit actual C preprocessor newlines rather than literal backslash-n sequences.
 
 Object-owner audit: report exact object files referencing each unresolved symbol.
+retry after standalone range-extraction PASS (2026-12-12T04:28Z)
