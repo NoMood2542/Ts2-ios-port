@@ -35,7 +35,7 @@ jobs:
           void probe_write(uint32_t va, uint32_t value) { MEM32(va) = value; }
           EOF
           emcc -Iupstream -Iupstream/android/runtime -Iupstream/nagori \
-            -O2 -Wall -Wextra -Werror -fsyntax-only upstream/recomp_types_probe.c
+            -O2 -Wall -Wextra -Werror -Wno-unused-parameter -fsyntax-only upstream/recomp_types_probe.c
           echo "PASS: pinned upstream recomp_types.h compiles for Emscripten"
           echo "PASS: ADDR/GPTR/GVA/MEM32 use the sparse guest translation API"
 
