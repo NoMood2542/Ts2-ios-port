@@ -121,7 +121,10 @@ jobs:
           cat > dist/nagori-sims2-port/README.txt <<'EOF'
           THE SIMS 2: LEGACY COLLECTION — NAGORI PORT PACKAGE
 
-          This ZIP contains the Nagori web loader and generated WebAssembly engine.
+          This .port.zip is stored without compression (ZIP method 0 / zip -0),
+          as required by the Nagori 4.9.4 Ports importer. Do not recompress it.
+
+          This package contains the Nagori web loader and generated WebAssembly engine.
           It does NOT contain the game, game assets, original executable, DLLs, saves,
           or any proprietary game data. You must supply your own legally obtained
           Sims 2 Legacy Collection installation.
@@ -152,12 +155,13 @@ jobs:
           assert manifest['data'][0]['kind']=='pc-folder'
           forbidden={'Sims2EP9.exe','ijl15.dll','control0.dat'}
           assert not any(p.name in forbidden for p in root.rglob('*') if p.is_file())
-          with zipfile.ZipFile('dist/Sims2-Legacy-Nagori-Builder.zip','w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
+          with zipfile.ZipFile('dist/Sims2-Legacy-Nagori.port.zip','w',compression=zipfile.ZIP_STORED) as z:
               for p in sorted(root.rglob('*')):
                   if p.is_file(): z.write(p,p.relative_to(root))
           with zipfile.ZipFile('dist/Sims2-Legacy-Nagori-Builder.zip') as z:
               bad=z.testzip()
               assert bad is None, bad
+              assert all(i.compress_type==zipfile.ZIP_STORED for i in z.infolist()), 'Nagori port entries must use ZIP STORE (method 0)'
               names=set(z.namelist())
               assert set(required)<=names
           report={'status':'PACKAGE_ZIP_PASS','files':required,
@@ -171,12 +175,13 @@ jobs:
       - name: Upload builder ZIP and sanitized package report
         uses: actions/upload-artifact@v4
         with:
-          name: sims2-legacy-nagori-builder
+          name: sims2-legacy-nagori-port
           path: |
-            dist/Sims2-Legacy-Nagori-Builder.zip
+            dist/Sims2-Legacy-Nagori.port.zip
             dist/package-report.json
           if-no-files-found: error
           retention-days: 14
+          compression-level: 0
       - name: Remove private source and generated intermediates
         if: always()
         run: |
