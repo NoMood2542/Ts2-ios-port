@@ -1,0 +1,71 @@
+name: Verify Nagori PCM AudioWorklet output
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/nagori-audio-worklet-probe.yml
+      - nagori/nagori-audio-worklet.js
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audio-worklet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install browser test runtime
+        run: |
+          npm init -y
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Verify PCM chunks are rendered by the AudioWorklet
+        run: |
+          cat > probe.html <<'HTML'
+          <!doctype html><meta charset="utf-8"><script>
+          window.runProbe = async () => {
+            const ctx = new AudioContext({sampleRate:48000});
+            await ctx.audioWorklet.addModule('/nagori-audio-worklet.js');
+            const node = new AudioWorkletNode(ctx,'nagori-pcm-output',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2]});
+            node.connect(ctx.destination);
+            const messages=[];
+            node.port.onmessage=e=>messages.push(e.data);
+            const frames=48000;
+            const pcm=new Int16Array(frames*2);
+            for(let i=0;i<frames;i++){const v=Math.round(Math.sin(2*Math.PI*440*i/48000)*12000);pcm[i*2]=v;pcm[i*2+1]=v;}
+            const copy=pcm.buffer.slice(0);
+            node.port.postMessage({type:'pcm',buffer:copy,rate:48000},[copy]);
+            await ctx.resume();
+            const deadline=Date.now()+5000;
+            while(Date.now()<deadline&&!messages.some(m=>m.type==='nagori-audio-meter'&&m.peak>0))await new Promise(r=>setTimeout(r,50));
+            const meter=messages.find(m=>m.type==='nagori-audio-meter'&&m.peak>0);
+            await ctx.close();
+            if(!meter)throw new Error('AudioWorklet produced no non-zero PCM output: '+JSON.stringify(messages));
+            return {sampleRate:48000,peak:meter.peak,queuedFrames:meter.queuedFrames,meters:messages.length};
+          };
+          </script>
+          HTML
+          cat > server.cjs <<'JS'
+          const http=require('http'),fs=require('fs'),path=require('path');
+          http.createServer((req,res)=>{
+            const file=req.url==='/nagori-audio-worklet.js'?'nagori/nagori-audio-worklet.js':'probe.html';
+            res.setHeader('Content-Type',file.endsWith('.js')?'text/javascript':'text/html');
+            res.end(fs.readFileSync(file));
+          }).listen(8765,'127.0.0.1');
+          JS
+          node server.cjs &
+          cat > test.cjs <<'JS'
+          const {chromium}=require('playwright');
+          (async()=>{
+            const browser=await chromium.launch({headless:true,args:['--autoplay-policy=no-user-gesture-required']});
+            const page=await browser.newPage();
+            await page.goto('http://127.0.0.1:8765/');
+            const result=await page.evaluate(()=>window.runProbe());
+            console.log('PASS: PCM AudioWorklet rendered non-zero samples',JSON.stringify(result));
+            await browser.close();
+          })().catch(e=>{console.error(e);process.exit(1);});
+          JS
+          node test.cjs
