@@ -62,14 +62,16 @@ def main():
     render = [p for p in sorted(build.RENDER_DIR.glob("*.c"))
               if p.name not in {"s2r_vulkan.c", "s2r_vkdriver.c"}]
     mojo = [root / build.MOJO_DIR / name for name in build.MOJO_SOURCES]
+    # Upstream compiles this generated register/dispatch clone with GENERATED_FLAGS,
+    # not ordinary host flags. Keep it in the generated category for the same ABI macros.
+    if native_enum is not None:
+        generated.append(native_enum)
     extra = [
         root / "nagori/wasm_guest_memory.c",
         root / "nagori/wasm_guest_heap.c",
         root / "nagori/wasm_android_shims.c",
         root / "nagori/wasm_egl_shim.c",
     ]
-    if native_enum is not None:
-        extra.append(native_enum)
 
     sources = []
     for category, paths in (("generated", generated), ("host", host), ("render", render),
