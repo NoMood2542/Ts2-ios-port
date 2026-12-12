@@ -1,11 +1,6 @@
 name: Build Sims 2 Nagori port package
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - .github/workflows/nagori-port-package.yml
-      - nagori/**
 permissions:
   contents: read
 concurrency:
