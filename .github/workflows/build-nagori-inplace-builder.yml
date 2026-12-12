@@ -62,7 +62,7 @@ jobs:
           # This exercises ZIP64 offsets without allocating a second multi-gigabyte test file.
           import struct
           raw=game.read_bytes()
-          eocd=raw.rfind(b"PK\\x05\\x06")
+          eocd=raw.rfind(b"PK\x05\x06")
           fields=struct.unpack_from("<4s4H2IH",raw,eocd)
           count,cd_size,cd_offset=fields[4],fields[5],fields[6]
           local=raw[:cd_offset]
@@ -74,9 +74,9 @@ jobs:
               out.seek(cd64_offset)
               out.write(central)
               zip64_eocd_offset=out.tell()
-              out.write(struct.pack("<4sQHHIIQQQQ",b"PK\\x06\\x06",44,45,45,0,0,count,count,cd_size,cd64_offset))
-              out.write(struct.pack("<4sIQI",b"PK\\x06\\x07",0,zip64_eocd_offset,1))
-              out.write(struct.pack("<4s4H2IH",b"PK\\x05\\x06",0,0,0xffff,0xffff,0xffffffff,0xffffffff,0))
+              out.write(struct.pack("<4sQHHIIQQQQ",b"PK\x06\x06",44,45,45,0,0,count,count,cd_size,cd64_offset))
+              out.write(struct.pack("<4sIQI",b"PK\x06\x07",0,zip64_eocd_offset,1))
+              out.write(struct.pack("<4s4H2IH",b"PK\x05\x06",0,0,0xffff,0xffff,0xffffffff,0xffffffff,0))
           assert game64.stat().st_size > 5*1024**3
           print("Created sparse ZIP64 fixture at >5 GiB")
           PY
