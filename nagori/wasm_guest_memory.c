@@ -152,7 +152,8 @@ uint32_t void_vm_alloc(uint32_t address,uint32_t size,uint32_t type,uint32_t pro
         if(!base || !reserve_exact(base,span,protect)) return 0;
         if(type&MEM_COMMIT_) {
             uint32_t cbase=address?address&~(PAGE_SIZE-1):base;
-            uint32_t cend=(uint32_t)(((uint64_t)address+size+PAGE_SIZE-1)&~(uint64_t)(PAGE_SIZE-1));
+            uint64_t commit_address=address?(uint64_t)address:(uint64_t)base;
+            uint32_t cend=(uint32_t)((commit_address+size+PAGE_SIZE-1)&~(uint64_t)(PAGE_SIZE-1));
             if(!commit_range(cbase,cend-cbase,protect)) {
                 void_vm_free(base,0,MEM_RELEASE_);
                 return 0;
