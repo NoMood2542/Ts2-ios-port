@@ -26,6 +26,9 @@ jobs:
           set -euo pipefail
           git clone --filter=blob:none https://github.com/phys-winner/pc_decomp_ts2.git upstream
           git -C upstream checkout 3bebe11e1067af564a3e43e3b943a6a8ed82413b
+          git clone --filter=blob:none https://github.com/aradzie/dlmalloc.git upstream/reference/dlmalloc
+          git -C upstream/reference/dlmalloc checkout 9a42988209d01072c596e071728ad102c854de1d
+          git -C upstream/reference/dlmalloc apply "$GITHUB_WORKSPACE/upstream/patches/dlmalloc.patch"
           mkdir -p upstream/nagori
           cp nagori/wasm_guest_memory.h nagori/wasm_guest_memory.c nagori/wasm_guest_heap.c upstream/nagori/
           python nagori/patch_recomp_types.py --root upstream
