@@ -202,7 +202,7 @@ def main():
                             if len(owners) > 1}
     link = [
         "emcc", *map(str, objects), "-O0", "-pthread", "-msimd128",
-        "-sUSE_ZLIB=1", "-sWASMFS", "-sFORCE_FILESYSTEM",
+        "-sUSE_ZLIB=1", "-sFULL_ES3=1", "-sWASMFS", "-sFORCE_FILESYSTEM",
         "-sMIN_WEBGL_VERSION=2", "-sMAX_WEBGL_VERSION=2",
         "-sPROXY_TO_PTHREAD=1", "-sOFFSCREENCANVAS_SUPPORT=1",
         "-sPTHREAD_POOL_SIZE=8", "-sALLOW_MEMORY_GROWTH=1",
