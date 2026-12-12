@@ -23,6 +23,7 @@ int void_vm_writable(uint32_t,uint32_t);
 int void_vm_snapshot_safe(uint32_t);
 int void_vm_release_range(uint32_t address, uint32_t size);
 int void_guest_reserve(void);
+void void_install_fault_handlers(void);
 int void_fault_guest(uintptr_t fault, uint32_t *guest_va);
 uint32_t void_vm_query(uint32_t address, uint32_t info);
 int void_vm_find(const uint8_t *pattern, uint32_t length, uint32_t *hits, int max);
