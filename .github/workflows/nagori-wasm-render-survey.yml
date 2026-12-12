@@ -6,6 +6,8 @@ on:
       - .github/workflows/nagori-wasm-render-survey.yml
       - nagori/patch_recomp_types.py
       - nagori/patch_wasm_renderer.py
+      - nagori/wasm_egl_shim.c
+      - nagori/wasm_egl_shim.h
       - nagori/include/sys/system_properties.h
       - nagori/include/android/native_window.h
   workflow_dispatch:
@@ -33,6 +35,7 @@ jobs:
           mkdir -p upstream/nagori/include/sys upstream/nagori/include/android
           cp nagori/include/sys/system_properties.h upstream/nagori/include/sys/
           cp nagori/include/android/native_window.h upstream/nagori/include/android/
+          cp nagori/wasm_egl_shim.c nagori/wasm_egl_shim.h upstream/nagori/
           python nagori/patch_recomp_types.py --root upstream
           python nagori/patch_wasm_renderer.py --root upstream
           cd upstream
@@ -51,7 +54,7 @@ jobs:
             src="android/render/$name"
             log="/tmp/${name}.log"
             if emcc -DGL_GLEXT_PROTOTYPES=1 -I. -Iandroid/host -Iandroid/runtime \
-              -Iandroid/render -Ireference/mojoshader -Inagori/include -Ibuild/arm64/gen \
+              -Iandroid/render -Ireference/mojoshader -Inagori -Inagori/include -Ibuild/arm64/gen \
               -O2 -Wno-everything -fsyntax-only "$src" >"$log" 2>&1; then
               echo "WEBGL2_PORTABLE: $name"
               pass=$((pass+1))
@@ -62,4 +65,7 @@ jobs:
             fi
           done
           echo "SUMMARY: webgl2_portable=$pass blocked=$fail total=${#sources[@]}"
+          emcc -I. -Iandroid/host -Iandroid/runtime -Inagori -Inagori/include \
+            -O2 -Wno-everything -fsyntax-only nagori/wasm_egl_shim.c
+          echo "PASS: direct WebGL EGL compatibility shim compiles"
           test "$pass" -gt 0
