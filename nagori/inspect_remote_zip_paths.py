@@ -24,7 +24,14 @@ def inventory(reader):
         sig,recsize,_,_,disk,cd_disk,n_disk,n_total,cd_size,cd_offset=v
         if sig!=b"PK\x06\x06" or disk or cd_disk: raise RuntimeError("Bad ZIP64 EOCD")
     elif disk or cd_disk: raise RuntimeError("Multi-disk archive")
-    central=reader.read(cd_offset,cd_offset+cd_size-1)
+    # The origin's reliable range window is 256 KiB; chunk the central directory.
+    parts=[]
+    cursor=cd_offset
+    while cursor<cd_offset+cd_size:
+        stop=min(cursor+256*1024,cd_offset+cd_size)-1
+        parts.append(reader.read(cursor,stop))
+        cursor=stop+1
+    central=b"".join(parts)
     entries=[]
     pos=0
     while pos+46<=len(central):
