@@ -1,0 +1,35 @@
+name: Probe Legacy ZIP range-size limits
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/nagori-zip-range-size-probe.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Probe bounded range sizes without downloading the archive
+        run: |
+          python3 - <<'PY'
+          import urllib.request
+          url='https://dl.apkvision.net/the-sims-2/The-Sims-2-apkvision.zip'
+          ua='NagoriRangeSizeProbe/1.0'
+          with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':ua},method='HEAD'),timeout=20) as h:
+              size=int(h.headers['Content-Length'])
+          print('ARCHIVE_BYTES:',size)
+          for n in (2,22,64,256,1024,4096,8192,16384,32768,65557,262144,1048576):
+              start=size-n; end=size-1
+              req=urllib.request.Request(url,headers={'Range':f'bytes={start}-{end}','User-Agent':ua})
+              try:
+                  r=urllib.request.urlopen(req,timeout=20)
+                  status=r.status; cr=r.headers.get('Content-Range'); cl=r.headers.get('Content-Length')
+                  r.read(1); r.close()
+                  ok=status==206 and cr==f'bytes {start}-{end}/{size}'
+                  print(f'RANGE_{n}: status={status} content_range={cr!r} content_length={cl!r} exact={ok}')
+              except Exception as e:
+                  print(f'RANGE_{n}: ERROR {type(e).__name__}: {e}')
+          PY
