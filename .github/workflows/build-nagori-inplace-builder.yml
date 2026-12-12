@@ -98,6 +98,27 @@ jobs:
           print("PASS: appended package opens, CRCs pass, root is mapped, and game files remain present")
           PY
 
+      - name: Confirm compressed source archives are rejected without mutation
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          root=Path("build/zip-overlay-test")
+          game=root/"game-deflated.zip"
+          with zipfile.ZipFile(game,"w",compression=zipfile.ZIP_DEFLATED) as z:
+              z.writestr("The Sims 2/Base/TSData/Control/control0.dat",b"control")
+              z.writestr("The Sims 2/EP9/TSBin/Sims2EP9.exe",b"exe")
+              z.writestr("The Sims 2/EP9/TSBin/ijl15.dll",b"dll")
+              for i in range(998): z.writestr(f"The Sims 2/dummy/{i:04}.dat",b"asset")
+          PY
+          BEFORE="$(shasum -a 256 build/zip-overlay-test/game-deflated.zip | cut -d' ' -f1)"
+          swiftc ios/ZipOverlayBuilder/ZipOverlayCore.swift tools/zip_overlay_smoke/reject_compressed.swift -o build/zip-overlay-test/reject
+          build/zip-overlay-test/reject build/zip-overlay-test/game-deflated.zip build/zip-overlay-test/engine.zip
+          AFTER="$(shasum -a 256 build/zip-overlay-test/game-deflated.zip | cut -d' ' -f1)"
+          test "$BEFORE" = "$AFTER"
+          echo "PASS: compressed source rejected before any file mutation"
+
       - name: Generate Xcode project
         run: |
           cd ios/ZipOverlayBuilder
