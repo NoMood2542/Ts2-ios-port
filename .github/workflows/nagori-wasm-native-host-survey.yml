@@ -6,6 +6,7 @@ on:
       - .github/workflows/nagori-wasm-native-host-survey.yml
       - nagori/patch_recomp_types.py
       - nagori/patch_wasm_host.py
+      - nagori/wasm_android_shims.c
       - nagori/wasm_guest_memory.h
   workflow_dispatch:
 permissions:
@@ -67,4 +68,7 @@ jobs:
             total=$((total+1))
           fi
           echo "SUMMARY: portable=$pass blocked=$fail total=$total"
+          emcc -Iupstream -Iupstream/android/host -Iupstream/android/runtime \
+            -O2 -Wno-everything -fsyntax-only "$GITHUB_WORKSPACE/nagori/wasm_android_shims.c"
+          echo "PASS: browser Android-activity compatibility shims compile"
           test "$pass" -gt 0
