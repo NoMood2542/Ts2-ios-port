@@ -219,5 +219,3 @@ int void_vm_unmap_file(uint32_t address) {
 }
 uint64_t void_vm_committed_bytes(void){return committed_bytes;}
 uint64_t void_vm_peak_bytes(void){return peak_committed_bytes;}
-
-uint64_t void_vm_peak_bytes(void){return peak_committed_bytes;}
