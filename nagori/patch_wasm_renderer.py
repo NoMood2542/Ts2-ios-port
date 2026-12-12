@@ -25,11 +25,11 @@ def main():
     replace_once(core, "/* The app's private cache folder (empty before nativeRenderer): the GLES program binaries go there too. */",
                  "#endif\n/* The app's private cache folder (empty before nativeRenderer): the GLES program binaries go there too. */", "close renderer JNI guard")
     replace_once(core, "selected = property_override(selected);",
-                 "selected = property_override(selected);\\n#ifdef __EMSCRIPTEN__\\n    selected = S2R_BACKEND_GLES;\\n#endif",
+                 "selected = property_override(selected);\n#ifdef __EMSCRIPTEN__\n    selected = S2R_BACKEND_GLES;\n#endif",
                  "force GLES backend selection for Emscripten")
     replace_once(core,
                  "device.be = selected == S2R_BACKEND_VULKAN ? &s2r_vulkan_backend : &s2r_gles_backend;",
-                 "#ifdef __EMSCRIPTEN__\\n    device.be = &s2r_gles_backend;\\n#else\\n    device.be = selected == S2R_BACKEND_VULKAN ? &s2r_vulkan_backend : &s2r_gles_backend;\\n#endif",
+                 "#ifdef __EMSCRIPTEN__\n    device.be = &s2r_gles_backend;\n#else\n    device.be = selected == S2R_BACKEND_VULKAN ? &s2r_vulkan_backend : &s2r_gles_backend;\n#endif",
                  "remove excluded Vulkan backend reference from Emscripten")
 
     active_jni = """JNIEXPORT jint JNICALL Java_org_sims2_port_GameActivity_nativeRendererActive(JNIEnv *env, jclass type)
