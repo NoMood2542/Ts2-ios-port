@@ -158,8 +158,11 @@ def main():
             else:
                 error_lines = [line for line in detail.splitlines()
                                if "fatal error:" in line or " error:" in line]
+                safe_errors = [line.replace(str(root), "<UPSTREAM>").replace(str(port), "<PORT>")[:700]
+                               for line in error_lines[:12]]
                 failures.append({"source": str(source.relative_to(root)) if source.is_relative_to(root) else source.name,
-                                 "exit_code": code, "error_line_count": len(error_lines)})
+                                 "exit_code": code, "error_line_count": len(error_lines),
+                                 "errors": safe_errors})
                 print(f"COMPILE_FAIL: {source} exit={code} error_lines={len(error_lines)}", flush=True)
             if index % 25 == 0 or index == len(jobs):
                 print(f"COMPILE_PROGRESS: {index}/{len(jobs)} passed={compiled} failed={len(failures)}", flush=True)
