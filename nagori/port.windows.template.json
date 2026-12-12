@@ -23,7 +23,6 @@
     "NAGORI_KEEP_FOCUS": "1",
     "NAGORI_CACHE_MB": "16",
     "NAGORI_LANG": "en",
-    "NAGORI_WASM_GZ": "1",
     "S2_SCREEN": "1024x768"
   },
   "aspect": "4:3",
