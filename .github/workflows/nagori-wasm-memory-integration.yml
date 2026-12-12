@@ -27,8 +27,6 @@ jobs:
           #include <stdio.h>
           #include <string.h>
           #include <unistd.h>
-          #include <errno.h>
-          #include <sys/stat.h>
           #define C(x) do { if(!(x)){fprintf(stderr,"FAIL line %d: %s\\n",__LINE__,#x);return 1;} }while(0)
           int main(void) {
             uint32_t exe=void_vm_alloc(0xA0000000u,0x01210000u,0x3000u,0x40u);
@@ -51,7 +49,9 @@ jobs:
             C(MEM32(exe)==0u);
             uint32_t heap=void_vm_alloc(0,0x20000u,0x3000u,4u);
             C(heap!=0);
-            C(void_vm_writable(heap,0x1000u));
+            C(void_vm_writable(heap,0x20000u));
+            C(void_vm_snapshot_safe(heap));
+            C(GVA((uint8_t*)GPTR(exe)+0x01210000u)==exe+0x01210000u);
             uint32_t info=void_vm_alloc(0x71000000u,0x10000u,0x3000u,4u);
             C(info==0x71000000u);
             C(void_vm_query(exe,info)==28u);
@@ -74,14 +74,9 @@ jobs:
             C(fwrite(seed,1,sizeof(seed),file)==sizeof(seed));
             C(fflush(file)==0);
             int fd=fileno(file);
-            struct stat fst; uint8_t direct=0; uint8_t direct_buf[4096]={0};
-            ssize_t direct_n=pread(fd,&direct,1,3);
-            ssize_t full_n=pread(fd,direct_buf,sizeof(direct_buf),0);
-            C(fstat(fd,&fst)==0);
-            printf("FILE_DIAG: fd=%d size=%lld pread1=%ld byte=%u pread4096=%ld first=%u errno=%d\\n",fd,(long long)fst.st_size,(long)direct_n,direct,(long)full_n,direct_buf[3],errno);
             uint32_t mapped=void_vm_map_file(fd,0,4096u,1,1);
-            printf("MAP_DIAG: va=%08X errno=%d byte=%u\\n",mapped,errno,mapped?MEM8(mapped+3u):0u);
             C(mapped!=0 && MEM8(mapped+3u)==0x21u);
+            C(!void_vm_snapshot_safe(mapped));
             MEM8(mapped+3u)=0x7Cu;
             C(void_vm_unmap_file(mapped));
             uint8_t persisted=0;
