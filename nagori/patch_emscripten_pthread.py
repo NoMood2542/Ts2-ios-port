@@ -49,7 +49,7 @@ def main() -> None:
     source = replace_once(
         source,
         "  {{{ asyncIf(ASYNCIFY == 2) }}} function handleMessage(e) {",
-        handler + "  function handleMessage(e) {",
+        handler + "  {{{ asyncIf(ASYNCIFY == 2) }}} function handleMessage(e) {",
         "insert Nagori worker dispatcher"
     )
     source = replace_once(
