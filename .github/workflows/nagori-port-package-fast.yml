@@ -33,7 +33,7 @@ jobs:
           const m=JSON.parse(fs.readFileSync('nagori/port.windows.template.json','utf8'));
           if(!Array.isArray(m.data)||m.data.length!==1) throw new Error('Nagori data must be an array of folder declarations');
           const d=m.data[0];
-          if(d.kind!=='pc-folder'||d.name!=='The Sims 2 Legacy Collection Data'||d.root!=='Sims2'||!Array.isArray(d.required)||!d.required.includes('Base/TSData/Control/control0.dat')) throw new Error('Nagori PC data-root manifest does not match the accepted ZIP-0 schema');
+          if(d.kind!=='pc-folder'||d.name!=='The Sims 2 Legacy Collection Data'||d.root!=='Sims2'||!Array.isArray(d.required)||!['Base/TSData/Control/control0.dat','EP9/TSBin/Sims2EP9.exe','EP9/TSBin/ijl15.dll'].every(x=>d.required.includes(x))) throw new Error('Nagori PC data-root manifest does not match the accepted ZIP-0 schema');
           console.log('PASS: loader syntax and reference-matched data-array manifest');
           JS
       - name: Download previously verified engine artifact
@@ -92,7 +92,7 @@ jobs:
               p=root/name
               assert p.is_file() and p.stat().st_size>0, f'missing/empty {name}'
           manifest=json.loads((root/'port.json').read_text())
-          assert manifest['data']==[{'kind':'pc-folder','name':'The Sims 2 Legacy Collection Data','root':'Sims2','required':['Base/TSData/Control/control0.dat']}]
+          assert manifest['data']==[{'kind':'pc-folder','name':'The Sims 2 Legacy Collection Data','root':'Sims2','required':['Base/TSData/Control/control0.dat','EP9/TSBin/Sims2EP9.exe','EP9/TSBin/ijl15.dll']}]
           marker=root/'Sims2/Base/TSData/Control/control0.dat'
           assert marker.read_text()=='USER_GAME_ARCHIVE_REQUIRED\n'
           forbidden={'Sims2EP9.exe','ijl15.dll'}
