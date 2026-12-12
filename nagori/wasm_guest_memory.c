@@ -11,7 +11,7 @@
 #include <unistd.h>
 
 #define PAGES (1u << 20)
-#define MAX_REGIONS 256u
+#define MAX_REGIONS 4096u
 #define PAGE_SHIFT 12u
 #define GUEST_USER_TOP 0xFFFE0000u
 #define PAGE_SIZE 4096u
