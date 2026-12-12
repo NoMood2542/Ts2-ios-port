@@ -39,17 +39,22 @@ def inventory(reader):
 
 def main():
     reader=RangeReader(URL)
-    names,cd_size=inventory(reader)
+    entries,cd_size=inventory(reader)
+    names=[e["name"] for e in entries]
     controls=[n for n in names if n.lower().endswith("/tsdata/control/control0.dat") or n.lower()=="tsdata/control/control0.dat"]
     exes=[n for n in names if n.lower().endswith(("sims2ep9.exe","sims2.exe"))]
     dlls=[n for n in names if n.lower().endswith("ijl15.dll")]
     roots=sorted({n.split("/",1)[0] for n in names if "/" in n})
+    largest=sorted(entries,key=lambda e:e["size"],reverse=True)[:20]
+    oversized=[e for e in entries if e["size"]>0x7fffffff]
     interesting=[n for n in names if any(x in n.lower() for x in (
         "/tsdata/neighborhoods/","/tsdata/res/global/","/tsdata/res/objects/",
         "/tsdata/res/sims3d/","/tsdata/res/catalog/","/tsdata/res/textures/"))]
     report={
       "status":"PASS","archive_bytes":reader.size,"entries":len(names),
       "central_directory_bytes":cd_size,"range_requests":reader.requests,
+      "max_member_bytes":largest[0]["size"] if largest else 0,
+      "members_over_2gb":len(oversized),"largest_members":largest,
       "transferred_bytes":reader.bytes_read,"top_level_roots":roots,
       "control0_dat_paths":controls,"executable_paths":exes,"ijl15_paths":dlls,
       "representative_data_paths":interesting[:100],
