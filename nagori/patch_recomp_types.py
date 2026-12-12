@@ -20,24 +20,17 @@ NEW_BASE = """#if defined(__EMSCRIPTEN__)
 #define VOID_GUEST_SEGMENTED 0
 #elif defined(__aarch64__) || (defined(VOID_DESKTOP_TEST) && defined(__x86_64__))"""
 
-OLD_ADDR = """#if defined(__arm__) && !defined(__aarch64__)
-#include "arm32_image.h"
-#define ADDR(va)     s2_arm32_addr((uint32_t)(va))
-#define GVA(p)       s2_arm32_gva((uintptr_t)(p))
-#else
-#define ADDR(va)     ((uintptr_t)(uint32_t)(va) + (uintptr_t)VOID_GUEST_BASE)
-#define GVA(p)       ((uint32_t)((uintptr_t)(p) - (uintptr_t)VOID_GUEST_BASE))
-#endif"""
+OLD_ADDR = """#define ADDR(va)     ((uintptr_t)(uint32_t)(va) + (uintptr_t)VOID_GUEST_BASE)
+#define GPTR(va)     ((void *)ADDR(va))
+#define GVA(p)       ((uint32_t)((uintptr_t)(p) - (uintptr_t)VOID_GUEST_BASE))"""
 NEW_ADDR = """#if defined(__EMSCRIPTEN__)
 #include "wasm_guest_memory.h"
 #define ADDR(va)     ((uintptr_t)void_guest_translate((uint32_t)(va)))
+#define GPTR(va)     ((void *)ADDR(va))
 #define GVA(p)       void_guest_reverse((const void *)(p))
-#elif defined(__arm__) && !defined(__aarch64__)
-#include "arm32_image.h"
-#define ADDR(va)     s2_arm32_addr((uint32_t)(va))
-#define GVA(p)       s2_arm32_gva((uintptr_t)(p))
 #else
 #define ADDR(va)     ((uintptr_t)(uint32_t)(va) + (uintptr_t)VOID_GUEST_BASE)
+#define GPTR(va)     ((void *)ADDR(va))
 #define GVA(p)       ((uint32_t)((uintptr_t)(p) - (uintptr_t)VOID_GUEST_BASE))
 #endif"""
 
