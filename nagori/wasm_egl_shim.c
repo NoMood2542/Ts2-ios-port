@@ -16,9 +16,9 @@ EM_JS(void, nagori_send_frame, (), {
 });
 
 static EMSCRIPTEN_WEBGL_CONTEXT_HANDLE webgl_context;
-static int webgl_context_failed;
+static int webgl_context_failed;\nstatic __thread EGLContext current_egl_context;
 
-EGLDisplay wasm_eglGetDisplay(EGLNativeDisplayType native_display) {
+EGLContext wasm_eglGetCurrentContext(void) { return current_egl_context; }\n\nEGLDisplay wasm_eglGetDisplay(EGLNativeDisplayType native_display) {
     (void)native_display;
     return (EGLDisplay)(uintptr_t)1;
 }
@@ -71,7 +71,7 @@ EGLBoolean wasm_eglMakeCurrent(EGLDisplay display,EGLSurface draw,EGLSurface rea
     (void)display; (void)draw; (void)read;
     if(context==EGL_NO_CONTEXT) return EGL_TRUE;
     EMSCRIPTEN_WEBGL_CONTEXT_HANDLE handle=(EMSCRIPTEN_WEBGL_CONTEXT_HANDLE)(uintptr_t)context;
-    return emscripten_webgl_make_context_current(handle)==EMSCRIPTEN_RESULT_SUCCESS ? EGL_TRUE : EGL_FALSE;
+    if(emscripten_webgl_make_context_current(handle)!=EMSCRIPTEN_RESULT_SUCCESS) return EGL_FALSE;\n    current_egl_context=context;\n    return EGL_TRUE;
 }
 EGLBoolean wasm_eglSwapBuffers(EGLDisplay display,EGLSurface surface) {
     (void)display; (void)surface;
