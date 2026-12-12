@@ -1,1 +1,2 @@
 Full WebAssembly compile/link gate revision: generated resource-enumeration clone now uses upstream GENERATED_FLAGS; diagnostic report is preserved even when compilation fails.
+Renderer patch fix: emit actual C preprocessor newlines rather than literal backslash-n sequences.
