@@ -158,14 +158,14 @@ jobs:
           with zipfile.ZipFile('dist/Sims2-Legacy-Nagori.port.zip','w',compression=zipfile.ZIP_STORED) as z:
               for p in sorted(root.rglob('*')):
                   if p.is_file(): z.write(p,p.relative_to(root))
-          with zipfile.ZipFile('dist/Sims2-Legacy-Nagori-Builder.zip') as z:
+          with zipfile.ZipFile('dist/Sims2-Legacy-Nagori.port.zip') as z:
               bad=z.testzip()
               assert bad is None, bad
               assert all(i.compress_type==zipfile.ZIP_STORED for i in z.infolist()), 'Nagori port entries must use ZIP STORE (method 0)'
               names=set(z.namelist())
               assert set(required)<=names
           report={'status':'PACKAGE_ZIP_PASS','files':required,
-                  'entries':len(required),'zip_bytes':Path('dist/Sims2-Legacy-Nagori-Builder.zip').stat().st_size,
+                  'entries':len(required),'zip_bytes':Path('dist/Sims2-Legacy-Nagori.port.zip').stat().st_size,
                   'wasm_bytes':(root/'sims2_recomp.wasm').stat().st_size,
                   'contains_game_data':False,'contains_original_exe_or_dll':False,
                   'nagori_launch_verified':False}
