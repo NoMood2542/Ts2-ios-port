@@ -75,7 +75,7 @@ static uint32_t find_free_base(uint32_t size) {
     return 0;
 }
 static uint32_t reserve_exact(uint32_t base,uint32_t size) {
-    if(!size || (base&(GRANULE-1)) || (size&(GRANULE-1)) ||
+    if(!size || (base&(PAGE_SIZE-1)) || (size&(PAGE_SIZE-1)) ||
        (uint64_t)base+size>GUEST_USER_TOP) return 0;
     uint32_t first=base>>PAGE_SHIFT, count=size>>PAGE_SHIFT;
     for(uint32_t i=0;i<count;i++) if(page_owner[first+i]) return 0;
@@ -149,8 +149,9 @@ uint32_t void_vm_alloc(uint32_t address,uint32_t size,uint32_t type,uint32_t pro
 }
 int void_vm_free(uint32_t address,uint32_t size,uint32_t type) {
     if(type&MEM_RELEASE_) {
-        if(size || (address&(GRANULE-1))) return 0;
-        uint32_t p=address>>PAGE_SHIFT; uint16_t owner=page_owner[p];
+        if(size || (address&(PAGE_SIZE-1))) return 0;
+        uint32_t p=address>>PAGE_SHIFT;
+        uint16_t owner=page_owner[p];
         if(!owner) return 0;
         guest_region *r=&regions[owner-1];
         if(!r->used || r->base!=address) return 0;
@@ -162,6 +163,15 @@ int void_vm_free(uint32_t address,uint32_t size,uint32_t type) {
         free(r->backing); memset(r,0,sizeof(*r)); return 1;
     }
     if(type&MEM_DECOMMIT_) {
+        guest_region *r=NULL;
+        if(!size) {
+            uint32_t p=address>>PAGE_SHIFT;
+            uint16_t owner=page_owner[p];
+            if(!owner) return 0;
+            r=&regions[owner-1];
+            if(!r->used) return 0;
+            address=r->base; size=r->size;
+        }
         if(!size || (address&(PAGE_SIZE-1)) || (size&(PAGE_SIZE-1)) || !find_region(address,size)) return 0;
         uint32_t first=address>>PAGE_SHIFT,count=size>>PAGE_SHIFT;
         for(uint32_t i=0;i<count;i++) {
@@ -175,12 +185,14 @@ int void_vm_free(uint32_t address,uint32_t size,uint32_t type) {
     return 0;
 }
 int void_vm_protect(uint32_t address,uint32_t size,uint32_t protection,uint32_t *old) {
-    if(!size || !valid_protection(protection) || (address&(PAGE_SIZE-1)) || (size&(PAGE_SIZE-1))) return 0;
-    if(!find_region(address,size)) return 0;
-    uint32_t first=address>>PAGE_SHIFT,count=size>>PAGE_SHIFT;
-    for(uint32_t i=0;i<count;i++) if(page_state[first+i]!=ST_COMMIT) return 0;
+    if(!size || !valid_protection(protection)) return 0;
+    uint32_t first=address>>PAGE_SHIFT;
+    uint32_t last=(uint32_t)(((uint64_t)address+size-1)>>PAGE_SHIFT);
+    uint32_t base=first<<PAGE_SHIFT, span=(last-first+1)<<PAGE_SHIFT;
+    if(!find_region(base,span)) return 0;
+    for(uint32_t i=first;i<=last;i++) if(page_state[i]!=ST_COMMIT) return 0;
     if(old) *old=page_protection[first];
-    for(uint32_t i=0;i<count;i++) page_protection[first+i]=(uint16_t)protection;
+    for(uint32_t i=first;i<=last;i++) page_protection[i]=(uint16_t)protection;
     return 1;
 }
 static int access_ok(uint32_t address,uint32_t size,int write) {
@@ -194,6 +206,63 @@ static int access_ok(uint32_t address,uint32_t size,int write) {
     }
     return 1;
 }
+uint32_t void_vm_query(uint32_t address,uint32_t info) {
+    if(address>=GUEST_USER_TOP || !access_ok(info,28,1)) return 0;
+    uint32_t page=address>>PAGE_SHIFT;
+    uint8_t state=page_state[page];
+    uint16_t owner=page_owner[page];
+    uint32_t region_base=owner?regions[owner-1].base:0;
+    uint16_t protection=page_protection[page];
+    uint32_t end=page+1;
+    if(state==ST_FREE) {
+        while(end<(GUEST_USER_TOP>>PAGE_SHIFT) && page_state[end]==ST_FREE) end++;
+    } else {
+        guest_region *r=owner?&regions[owner-1]:NULL;
+        uint32_t limit=r?r->first_page+r->page_count:(page+1);
+        while(end<limit && page_owner[end]==owner && page_state[end]==state &&
+              (state!=ST_COMMIT || page_protection[end]==protection)) end++;
+    }
+    MEM32(info+0)=page<<PAGE_SHIFT;
+    MEM32(info+4)=state==ST_FREE?0:region_base;
+    MEM32(info+8)=state==ST_FREE?0:regions[owner-1].base;
+    MEM32(info+12)=(end-page)<<PAGE_SHIFT;
+    MEM32(info+16)=state==ST_FREE?0x10000u:state==ST_RESERVE?MEM_RESERVE_:MEM_COMMIT_;
+    MEM32(info+20)=state==ST_COMMIT?protection:0;
+    MEM32(info+24)=state==ST_FREE?0:0x20000u;
+    return 28;
+}
+int void_vm_find(const uint8_t *pattern,uint32_t length,uint32_t *hits,int max) {
+    if(!pattern || !length || !hits || max<=0) return 0;
+    int found=0;
+    for(uint32_t page=0;page<PAGES && found<max;page++) {
+        if(page_state[page]!=ST_COMMIT || (page_protection[page]&0xffu)==PAGE_NOACCESS_) continue;
+        uint32_t base=page<<PAGE_SHIFT;
+        const uint8_t *bytes=(const uint8_t*)void_guest_translate(base);
+        if(!bytes) continue;
+        uint32_t span=PAGE_SIZE;
+        if(page+1<PAGES && page_owner[page+1]==page_owner[page] &&
+           page_state[page+1]==ST_COMMIT) span+=length-1;
+        for(uint32_t i=0;i+length<=span && found<max;i++)
+            if(bytes[i]==pattern[0] && !memcmp(bytes+i,pattern,length)) hits[found++]=base+i;
+    }
+    return found;
+}
+void void_vm_stats(uint64_t *committed,uint64_t *reserved,uint64_t *resident) {
+    uint64_t c=0,r=0;
+    for(uint32_t p=0;p<PAGES;p++) {
+        if(page_state[p]==ST_COMMIT) c+=PAGE_SIZE;
+        else if(page_state[p]==ST_RESERVE) r+=PAGE_SIZE;
+    }
+    if(committed) *committed=c;
+    if(reserved) *reserved=r;
+    /* Emscripten exposes logical WASM memory, not OS residency/mincore. */
+    if(resident) *resident=c;
+}
+int void_fault_guest(uintptr_t fault,uint32_t *guest_va) {
+    (void)fault; (void)guest_va;
+    /* No fixed guest VA window or host SIGSEGV address exists in this model. */
+    return 0;
+}
 int void_vm_readable(uint32_t a,uint32_t n){return access_ok(a,n,0);}
 int void_vm_writable(uint32_t a,uint32_t n){return access_ok(a,n,1);}
 int void_guest_reserve(void) { return 1; }
@@ -204,6 +273,7 @@ int void_vm_claim(uint32_t address,uint32_t size,uint32_t protection) {
  * read-only game asset use; writable shared mappings remain unsupported. */
 uint32_t void_vm_map_file(int fd,uint64_t offset,uint32_t size,int writable,int shared) {
     (void)shared;
+    if(!size || (offset & (GRANULE-1))) return 0;
     uint32_t base=void_vm_alloc(0,size,MEM_RESERVE_|MEM_COMMIT_,
         writable?PAGE_READWRITE_:PAGE_READONLY_);
     if(!base) return 0;
@@ -217,7 +287,8 @@ uint32_t void_vm_map_file(int fd,uint64_t offset,uint32_t size,int writable,int 
     return base;
 }
 int void_vm_unmap_file(uint32_t address) {
-    return void_vm_free(address&~(GRANULE-1),0,MEM_RELEASE_);
+    guest_region *r=find_region(address,1);
+    return r ? void_vm_free(r->base,0,MEM_RELEASE_) : 0;
 }
 uint64_t void_vm_committed_bytes(void){return committed_bytes;}
 uint64_t void_vm_peak_bytes(void){return peak_committed_bytes;}
