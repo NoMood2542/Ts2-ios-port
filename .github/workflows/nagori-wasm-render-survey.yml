@@ -1,0 +1,58 @@
+name: Nagori WebGL renderer portability survey
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/nagori-wasm-render-survey.yml
+      - nagori/patch_recomp_types.py
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  webgl-render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 3.1.74
+          actions-cache-folder: emsdk-cache
+      - name: Compile upstream GLES renderer for WebGL 2
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none https://github.com/phys-winner/pc_decomp_ts2.git upstream
+          git -C upstream checkout 3bebe11e1067af564a3e43e3b943a6a8ed82413b
+          git clone --filter=blob:none https://github.com/icculus/mojoshader.git upstream/reference/mojoshader
+          git -C upstream/reference/mojoshader checkout cf2661bcb55d9a8732e86f79922592d7efdf5383
+          git -C upstream/reference/mojoshader apply "$GITHUB_WORKSPACE/upstream/patches/mojoshader.patch"
+          cp nagori/wasm_guest_memory.h upstream/wasm_guest_memory.h
+          python nagori/patch_recomp_types.py --root upstream
+          cd upstream
+          ANDROID_NDK_HOME=/tmp/ndk LOCALAPPDATA=/tmp PYTHONPATH=tools python - <<'PY'
+          import build_android
+          print("GENERATED:", build_android.render_builtins())
+          PY
+          sources=(
+            s2r_core.c s2r_draw.c s2r_ff.c s2r_filter.c s2r_format.c
+            s2r_gles.c s2r_present.c s2r_process.c s2r_shaderlib.c
+            s2r_texcache.c s2r_translate.c s2r_uifilter.c
+          )
+          pass=0
+          fail=0
+          for name in "${sources[@]}"; do
+            src="android/render/$name"
+            log="/tmp/${name}.log"
+            if emcc -DGL_GLEXT_PROTOTYPES=1 -I. -Iandroid/host -Iandroid/runtime \
+              -Iandroid/render -Ireference/mojoshader -Ibuild/arm64/gen \
+              -sUSE_WEBGL2=1 -O2 -Wno-everything -fsyntax-only "$src" >"$log" 2>&1; then
+              echo "WEBGL2_PORTABLE: $name"
+              pass=$((pass+1))
+            else
+              echo "WEBGL2_BLOCKED: $name"
+              sed -n '1,12p' "$log"
+              fail=$((fail+1))
+            fi
+          done
+          echo "SUMMARY: webgl2_portable=$pass blocked=$fail total=${#sources[@]}"
+          test "$pass" -gt 0
