@@ -12,7 +12,7 @@ import re
 import sys
 
 TARGET = "NATIVE_OVERRIDES"
-DEF = re.compile(rb"\nvoid (sub_[0-9A-Fa-f]+)\(void\) \{")
+DEF = re.compile(rb"\bvoid\s+(sub_[0-9A-Fa-f]+)\s*\(\s*void\s*\)\s*\{")
 
 def native_overrides(build_script: Path) -> list[str]:
     tree = ast.parse(build_script.read_text(encoding="utf-8"))
