@@ -24,8 +24,6 @@ def main():
                  "#ifndef __EMSCRIPTEN__\nJNIEXPORT void JNICALL Java_org_sims2_port_GameActivity_nativeRenderer(", "guard Android renderer JNI")
     replace_once(core, "/* The app's private cache folder (empty before nativeRenderer): the GLES program binaries go there too. */",
                  "#endif\n/* The app's private cache folder (empty before nativeRenderer): the GLES program binaries go there too. */", "close renderer JNI guard")
-    replace_once(core, "JNIEXPORT jint JNICALL Java_org_sims2_port_GameActivity_nativeRendererActive(",
-                 "#ifndef __EMSCRIPTEN__\nJNIEXPORT jint JNICALL Java_org_sims2_port_GameActivity_nativeRendererActive(", "guard Android active-renderer JNI")
     active_jni = """JNIEXPORT jint JNICALL Java_org_sims2_port_GameActivity_nativeRendererActive(JNIEnv *env, jclass type)
 {
     (void)env; (void)type;
