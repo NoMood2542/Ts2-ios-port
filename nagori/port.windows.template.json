@@ -11,7 +11,9 @@
       "name": "The Sims 2 Legacy Collection Data",
       "root": "Sims2",
       "required": [
-        "Base/TSData/Control/control0.dat"
+        "Base/TSData/Control/control0.dat",
+        "EP9/TSBin/Sims2EP9.exe",
+        "EP9/TSBin/ijl15.dll"
       ]
     }
   ],
