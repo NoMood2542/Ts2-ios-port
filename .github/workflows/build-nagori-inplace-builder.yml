@@ -103,6 +103,31 @@ jobs:
           print("PASS: appended package opens, CRCs pass, root is mapped, and game files remain present")
           PY
 
+      - name: Accept complete game archives rooted directly at ZIP root
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          p=Path("build/zip-overlay-test/game-rootless.zip")
+          with zipfile.ZipFile(p,"w",compression=zipfile.ZIP_STORED) as z:
+              z.writestr("Base/TSData/Control/control0.dat",b"control")
+              z.writestr("EP9/TSBin/Sims2EP9.exe",b"exe")
+              z.writestr("EP9/TSBin/ijl15.dll",b"dll")
+              for i in range(998): z.writestr(f"dummy/{i:04}.dat",b"asset")
+          PY
+          build/zip-overlay-test/smoke build/zip-overlay-test/game-rootless.zip build/zip-overlay-test/engine.zip
+          python3 - <<'PY'
+          import json,zipfile
+          p="build/zip-overlay-test/game-rootless.zip"
+          with zipfile.ZipFile(p) as z:
+              assert z.testzip() is None
+              m=json.loads(z.read("port.json"))
+              assert m["data"][0]["root"]=="", m["data"][0]["root"]
+              assert "Base/TSData/Control/control0.dat" in z.namelist()
+          print("PASS: rootless archive accepted and manifest root is empty")
+          PY
+
       - name: Confirm compressed source archives are rejected without mutation
         run: |
           set -euo pipefail
