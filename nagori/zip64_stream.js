@@ -38,16 +38,32 @@ async function parse(blob){
   let q=0;while(q+4<=el){const tag=ex.getUint16(q,true),len=ex.getUint16(q+2,true);q+=4;if(q+len>el)throw Error('Malformed ZIP extra field');if(tag===1){let z=q;if(size===0xffffffff){size=u64(ex,z);z+=8;}if(csize===0xffffffff){csize=u64(ex,z);z+=8;}if(lo===0xffffffff){lo=u64(ex,z);z+=8;}break;}q+=len;}
   const path=safePath(name);
   if(path&&!path.endsWith('/')&&!(flags&1)&&(method===0||method===8)&&size<=0x7fffffff&&ds===0){
-   if(byPath.has(path))throw Error('Duplicate path in ZIP: '+path);
-   const e={path,size,compressedSize:csize,method,flags,localOffset:lo,dataOffset:null,blob,state:null};byPath.set(path,e);files.push(e);
+   files.push({path,size,compressedSize:csize,method,flags,localOffset:lo,dataOffset:null,blob,state:null});
   }
   p=es+el+cl;parsed++;
  }
  if(parsed!==count)throw Error('ZIP central directory count mismatch ('+parsed+'/'+count+')');
- const game=files.filter(e=>/^(Base|EP[1-9]|SP[1-9]|SP1[0-9])\//i.test(e.path));
- if(!game.length)throw Error('ZIP does not contain expected Sims 2 folders (Base, EP1–EP9, SP*)');
- for(const e of game){const h=await readBlob(blob,e.localOffset,30),hv=new DataView(h.buffer,h.byteOffset,h.byteLength);if(hv.getUint32(0,true)!==0x04034b50)throw Error('Invalid local header: '+e.path);e.dataOffset=e.localOffset+30+hv.getUint16(26,true)+hv.getUint16(28,true);if(e.dataOffset+e.compressedSize>blob.size)throw Error('ZIP member extends past archive: '+e.path);}
- return {blob,files:game,list:game.map(e=>({path:e.path,size:e.size})),byPath:new Map(game.map(e=>[e.path,e])),archiveBytes:blob.size,entries:parsed};
+ // Accept one outer folder while exposing canonical paths to the runtime.
+ const required=['Base/TSData/Control/control0.dat','EP9/TSBin/Sims2EP9.exe','EP9/TSBin/ijl15.dll'];
+ const prefixes=required.map(suffix=>{
+  const matches=files.filter(e=>e.path.toLowerCase()===suffix.toLowerCase()||e.path.toLowerCase().endsWith('/'+suffix.toLowerCase()));
+  if(matches.length!==1)throw Error('Expected exactly one '+suffix+' in ZIP; found '+matches.length);
+  return matches[0].path.slice(0,matches[0].path.length-suffix.length);
+ });
+ if(!prefixes.every(x=>x===prefixes[0]))throw Error('Required Sims 2 files do not share one game-folder root');
+ const prefix=prefixes[0];
+ const game=files.filter(e=>e.path.startsWith(prefix)&&/^(Base|EP[1-9]|SP[1-9]|SP1[0-9])\\//i.test(e.path.slice(prefix.length)));
+ for(const e of game){
+  e.archivePath=e.path;e.path=e.path.slice(prefix.length);
+  if(byPath.has(e.path))throw Error('Duplicate path in ZIP: '+e.path);
+  byPath.set(e.path,e);
+  const h=await readBlob(blob,e.localOffset,30),hv=new DataView(h.buffer,h.byteOffset,h.byteLength);
+  if(hv.getUint32(0,true)!==0x04034b50)throw Error('Invalid local header: '+e.path);
+  e.dataOffset=e.localOffset+30+hv.getUint16(26,true)+hv.getUint16(28,true);
+  if(e.dataOffset+e.compressedSize>blob.size)throw Error('ZIP member extends past archive: '+e.path);
+ }
+ if(!required.every(path=>byPath.has(path)))throw Error('ZIP is missing required Sims 2 bootstrap files');
+ return {blob,files:game,list:game.map(e=>({path:e.path,size:e.size})),byPath,archiveBytes:blob.size,entries:parsed};
 }
 function createReader(index,maxCacheBytes){
  const cap=Math.max(BLOCK,maxCacheBytes||DEFAULT_CACHE),lru=new Map();let cacheBytes=0;
