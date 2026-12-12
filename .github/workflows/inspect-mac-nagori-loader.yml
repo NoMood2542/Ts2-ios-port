@@ -16,11 +16,44 @@ jobs:
       - name: Download and verify Mac Nagori reference package
         run: |
           set -euo pipefail
-          curl --fail --location --show-error --retry 5 --retry-all-errors \
-            --retry-delay 5 --connect-timeout 30 --max-time 5400 \
-            --output "$RUNNER_TEMP/mac-sims2.zip" \
-            'https://drive.usercontent.google.com/download?id=11kpAIDvpbDNlTJxgAXK1xEMeBReBYDyB&export=download&authuser=0'
-          echo 'a9f9c56e64aea0eb54d27cd00cbeaf74e769b0b5b4ae7e0f5d0cb4766d087775  '"$RUNNER_TEMP/mac-sims2.zip" | sha256sum -c -
+          python3 - <<'PY'
+          import hashlib, http.cookiejar, os, re, urllib.parse, urllib.request, zipfile
+          from pathlib import Path
+          url='https://drive.usercontent.google.com/download?id=11kpAIDvpbDNlTJxgAXK1xEMeBReBYDyB&export=download&authuser=0'
+          path=Path(os.environ['RUNNER_TEMP'])/'mac-sims2.zip'
+          jar=http.cookiejar.CookieJar()
+          opener=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+          req=urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0 (compatible; Sims2NagoriArchiveAudit/1.0)'})
+          with opener.open(req,timeout=180) as response:
+              data=response.read(1024*1024)
+              final=response.geturl()
+              if b"Google Drive can't scan" in data or b"confirm=" in data[:100000]:
+                  html=data.decode('utf-8','ignore')
+                  m=re.search(r'[?&]confirm=([0-9A-Za-z_-]+)',html) or re.search(r'name="confirm"\s+value="([^"]+)"',html)
+                  if not m: raise SystemExit('Google Drive confirmation token not found')
+                  u=urllib.parse.urlsplit(final)
+                  q=urllib.parse.parse_qs(u.query)
+                  q['confirm']=[m.group(1)]
+                  final=urllib.parse.urlunsplit((u.scheme,u.netloc,u.path,urllib.parse.urlencode(q,doseq=True),u.fragment))
+                  req=urllib.request.Request(final,headers={'User-Agent':'Mozilla/5.0 (compatible; Sims2NagoriArchiveAudit/1.0)'})
+                  response=opener.open(req,timeout=180)
+              with response if hasattr(response,'read') else opener.open(req,timeout=180) as r:
+                  with path.open('wb') as f:
+                      f.write(data if not (b"Google Drive can't scan" in data or b"confirm=" in data[:100000]) else r.read(0))
+                      while True:
+                          block=r.read(8*1024*1024)
+                          if not block: break
+                          f.write(block)
+          if not zipfile.is_zipfile(path):
+              raise SystemExit('Google Drive response is not a ZIP')
+          h=hashlib.sha256()
+          with path.open('rb') as f:
+              for block in iter(lambda:f.read(8*1024*1024),b''): h.update(block)
+          actual=h.hexdigest()
+          expected='a9f9c56e64aea0eb54d27cd00cbeaf74e769b0b5b4ae7e0f5d0cb4766d087775'
+          if actual!=expected: raise SystemExit(f'Hash mismatch: {actual}')
+          print(f'PASS: Mac Nagori archive verified size={path.stat().st_size} SHA256={actual}')
+          PY
       - name: Extract only loader bridge files and report interface markers
         run: |
           set -euo pipefail
