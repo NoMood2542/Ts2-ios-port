@@ -130,7 +130,7 @@ async function start(){
     const boot={
       ufrontChannel:'nagori',base:'/disc-files/',backend,
       paths:list.map(x=>x.path),sizes:list.map(x=>x.size),bind:mainFs.bindings(),
-      packed,blockKB:256,cacheMB:64,fetchVia:'xhr',hello:true
+      packed,blockKB:256,cacheMB:16,fetchVia:'xhr',hello:true
     };
     const PT=Module.PThread;
     if(!PT)throw new Error('Emscripten pthread runtime is unavailable');
