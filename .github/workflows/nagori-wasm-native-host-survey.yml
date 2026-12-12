@@ -44,7 +44,7 @@ jobs:
             if emcc -DVOID_MEM_DIAG_IMPL -Iupstream -Iupstream/android/host \
               -Iupstream/android/runtime -Iupstream/android/render -Iupstream/android/texconv \
               -Iupstream/android/launcher/native -Iupstream/reference/mojoshader \
-              -O2 -Wno-everything -fsyntax-only "$src" >"$log" 2>&1; then
+              -O2 -Wno-everything -sUSE_ZLIB=1 -fsyntax-only "$src" >"$log" 2>&1; then
               echo "PORTABLE: $name"
               pass=$((pass+1))
             else
