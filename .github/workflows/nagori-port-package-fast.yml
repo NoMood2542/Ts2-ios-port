@@ -31,9 +31,10 @@ jobs:
           if(!scripts.length) throw new Error('No inline loader script found');
           for(const s of scripts) new vm.Script(s[1]);
           const m=JSON.parse(fs.readFileSync('nagori/port.windows.template.json','utf8'));
-          if(!m.data||m.data.kind!=='pc-folder'||m.data.root!=='Sims2'||m.data.required!=='Base/TSData/Control/control0.dat') throw new Error('Nagori PC data-root marker manifest mismatch');
-          if(typeof m.data.required!=='string') throw new Error('Nagori data.required must be one scalar path, matching the inspected PC reference manifest');
-          console.log('PASS: loader syntax and no-extraction manifest');
+          if(!Array.isArray(m.data)||m.data.length!==1) throw new Error('Nagori data must be an array of folder declarations');
+          const d=m.data[0];
+          if(d.kind!=='pc-folder'||d.name!=='The Sims 2 Legacy Collection Data'||d.root!=='Sims2'||!Array.isArray(d.required)||!d.required.includes('Base/TSData/Control/control0.dat')) throw new Error('Nagori PC data-root manifest does not match the accepted ZIP-0 schema');
+          console.log('PASS: loader syntax and reference-matched data-array manifest');
           JS
       - name: Download previously verified engine artifact
         env:
