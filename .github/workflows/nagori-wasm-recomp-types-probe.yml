@@ -40,3 +40,5 @@ jobs:
           echo "PASS: ADDR/GPTR/GVA/MEM32 use the sparse guest translation API"
 
 # The patcher is tested against the pinned upstream source revision.
+
+# Verify exact upstream macro anchors independently.
