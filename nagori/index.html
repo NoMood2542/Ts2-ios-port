@@ -13,12 +13,38 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080b12;col
 #status{position:fixed;left:8px;right:8px;top:8px;max-height:25vh;overflow:auto;pointer-events:none;color:#cbd5e1;text-shadow:0 1px 3px #000;font:12px ui-monospace,monospace;white-space:pre-wrap;opacity:.82}
 #picker{position:fixed;z-index:5;left:16px;right:16px;top:50%;transform:translateY(-50%);padding:18px;border:1px solid #64748b;border-radius:14px;background:#111827;color:#f8fafc;box-shadow:0 12px 40px #0009}
 #picker h2{font-size:18px;margin:0 0 8px}#picker p{line-height:1.45;color:#cbd5e1}#archive{display:block;width:100%;margin-top:12px;color:#fff}
+
+#touchControls{position:fixed;inset:0;z-index:4;pointer-events:none;user-select:none;-webkit-user-select:none;touch-action:none;font:600 13px system-ui,sans-serif;color:#fff;text-shadow:0 1px 2px #000}
+#touchControls button{pointer-events:auto;touch-action:none;border:1px solid #ffffff55;background:#101827bb;color:#fff;border-radius:15px;min-width:48px;min-height:48px;padding:8px;box-shadow:0 3px 12px #0008;backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
+#touchControls button:active,#touchControls button.pressed{background:#2563ebdd;border-color:#bfdbfe}
+#touchToggle{position:absolute;right:10px;top:calc(env(safe-area-inset-top) + 10px);min-width:42px;min-height:38px;border-radius:12px;font-size:11px}
+#touchPad{position:absolute;left:12px;bottom:calc(env(safe-area-inset-bottom) + 14px);width:150px;height:150px;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);gap:5px}
+#touchPad button{min-width:0;min-height:0;border-radius:12px;font-size:19px}
+#touchPad [data-vk="38"]{grid-area:1/2}#touchPad [data-vk="37"]{grid-area:2/1}#touchPad [data-vk="39"]{grid-area:2/3}#touchPad [data-vk="40"]{grid-area:3/2}
+#touchActions{position:absolute;right:14px;bottom:calc(env(safe-area-inset-bottom) + 20px);width:144px;height:144px;display:grid;grid-template:repeat(2,1fr)/repeat(2,1fr);gap:8px}
+#touchActions button{border-radius:50%;font-size:15px;font-weight:800}
+#touchActions [data-vk="13"]{background:#166534dd}#touchActions [data-vk="27"]{background:#991b1bdd}
+#touchActions [data-vk="32"]{background:#1d4ed8dd}#touchActions [data-vk="9"]{background:#713f12dd}
+#touchControls.hidden .controlCluster{display:none}
+#touchHint{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 8px);transform:translateX(-50%);font-size:10px;color:#e2e8f0aa;white-space:nowrap}
+@media(orientation:landscape){#touchPad{width:128px;height:128px;left:10px;bottom:10px}#touchActions{width:126px;height:126px;right:12px;bottom:10px}}
 </style>
 </head>
 <body>
 <div id="stage"><canvas id="view" width="1024" height="768" tabindex="0" aria-label="The Sims 2 game screen"></canvas></div>
 <canvas id="canvas" width="1024" height="768"></canvas>
-<pre id="status">The Sims 2: Legacy Collection
+
+<div id="touchControls" aria-label="Sims 2 touch controls">
+ <button id="touchToggle" type="button">HIDE</button>
+ <div id="touchPad" class="controlCluster" aria-label="Directional controls">
+  <button type="button" data-vk="38" aria-label="Up">▲</button><button type="button" data-vk="37" aria-label="Left">◀</button><button type="button" data-vk="39" aria-label="Right">▶</button><button type="button" data-vk="40" aria-label="Down">▼</button>
+ </div>
+ <div id="touchActions" class="controlCluster" aria-label="Action controls">
+  <button type="button" data-vk="13" aria-label="Confirm">A</button><button type="button" data-vk="27" aria-label="Back">B</button><button type="button" data-vk="32" aria-label="Space">X</button><button type="button" data-vk="9" aria-label="Tab">Y</button>
+ </div>
+ <div id="touchHint" class="controlCluster">Tap the game screen to click · arrows to navigate</div>
+</div>
+\n<pre id="status">The Sims 2: Legacy Collection
 Preparing Nagori runtime…</pre>
 <div id="picker" hidden><h2>Select your existing Sims 2 ZIP</h2><p>Choose the original Legacy Collection ZIP in Files. It will be read in place: no extraction, repacking, or second game copy.</p><input id="archive" type="file" accept=".zip,application/zip"></div>
 <script src="zip64_stream.js"></script>
@@ -91,7 +117,21 @@ view.addEventListener('contextmenu',e=>e.preventDefault());
 view.addEventListener('wheel',e=>{e.preventDefault();call('nagori_input_wheel',e.deltaY<0?120:-120);},{passive:false});
 window.addEventListener('keydown',e=>{const vk=keyCode(e);if(vk){e.preventDefault();call('nagori_input_key',vk,1);}});
 window.addEventListener('keyup',e=>{const vk=keyCode(e);if(vk){e.preventDefault();call('nagori_input_key',vk,0);}});
-function chooseArchive(){
+
+// Nagori touch overlay: send real virtual-key events into the existing WASM input bridge.
+const touchControls=document.getElementById('touchControls');
+const touchToggle=document.getElementById('touchToggle');
+const heldTouchKeys=new Map();
+function releaseTouchKey(button){const vk=Number(button.dataset.vk);if(!vk)return;const count=(heldTouchKeys.get(vk)||1)-1;if(count<=0){heldTouchKeys.delete(vk);call('nagori_input_key',vk,0);}else heldTouchKeys.set(vk,count);button.classList.remove('pressed');}
+touchControls.querySelectorAll('button[data-vk]').forEach(button=>{
+ button.addEventListener('contextmenu',e=>e.preventDefault());
+ button.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();try{button.setPointerCapture(e.pointerId);}catch(_){}const vk=Number(button.dataset.vk);heldTouchKeys.set(vk,(heldTouchKeys.get(vk)||0)+1);call('nagori_input_key',vk,1);button.classList.add('pressed');});
+ const up=e=>{e.preventDefault();e.stopPropagation();releaseTouchKey(button);};
+ button.addEventListener('pointerup',up);button.addEventListener('pointercancel',up);button.addEventListener('lostpointercapture',()=>{if(button.classList.contains('pressed'))releaseTouchKey(button);});
+});
+touchToggle.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();touchControls.classList.toggle('hidden');touchToggle.textContent=touchControls.classList.contains('hidden')?'SHOW':'HIDE';});
+window.addEventListener('blur',()=>{for(const vk of heldTouchKeys.keys())call('nagori_input_key',vk,0);heldTouchKeys.clear();touchControls.querySelectorAll('.pressed').forEach(b=>b.classList.remove('pressed'));});
+\nfunction chooseArchive(){
   picker.hidden=false;
   return new Promise((resolve,reject)=>{
     const onChange=()=>{
