@@ -22,6 +22,12 @@ NEW_ADDR = """#if defined(__EMSCRIPTEN__)
 #else
 #define ADDR(va)     ((uintptr_t)(uint32_t)(va) + (uintptr_t)VOID_GUEST_BASE)
 #endif"""
+OLD_GPTR = """#define GPTR(va)     ((void *)ADDR(va))"""
+NEW_GPTR = """#if defined(__EMSCRIPTEN__)
+#define GPTR(va)     ((uint32_t)(va) ? (void *)void_guest_addr((uint32_t)(va)) : (void *)0)
+#else
+#define GPTR(va)     ((void *)ADDR(va))
+#endif"""
 OLD_GVA = """#define GVA(p)       ((uint32_t)((uintptr_t)(p) - (uintptr_t)VOID_GUEST_BASE))"""
 NEW_GVA = """#if defined(__EMSCRIPTEN__)
 #define GVA(p)       void_guest_reverse((const void *)(p))
@@ -39,6 +45,7 @@ def main():
         ("compiler guard", OLD_ERROR, NEW_ERROR),
         ("guest-window model", OLD_BASE, NEW_BASE),
         ("ADDR macro", OLD_ADDR, NEW_ADDR),
+        ("GPTR macro", OLD_GPTR, NEW_GPTR),
         ("GVA macro", OLD_GVA, NEW_GVA),
     )
     if all(new in source for _, _, new in anchors):
