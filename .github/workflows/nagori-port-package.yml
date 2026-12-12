@@ -32,6 +32,8 @@ jobs:
         run: |
           set -euo pipefail
           node --check nagori/wasmfs_main_post.js
+          node --check nagori/zip64_stream.js
+          node nagori/test_zip64_stream.js
           python3 -m py_compile nagori/patch_emscripten_pthread.py
           node - <<'JS'
           const fs=require('fs'),vm=require('vm');
@@ -113,7 +115,7 @@ jobs:
           set -euo pipefail
           rm -rf dist/nagori-sims2-port
           mkdir -p dist/nagori-sims2-port
-          cp nagori/index.html dist/nagori-sims2-port/
+          cp nagori/index.html nagori/zip64_stream.js dist/nagori-sims2-port/
           cp nagori/port.windows.template.json dist/nagori-sims2-port/port.json
           cp nagori/nagori-audio-worklet.js dist/nagori-sims2-port/
           cp build/mac-loader/shrek2-glue.js build/mac-loader/nopfs-page.js build/mac-loader/ufront-audio.js dist/nagori-sims2-port/
@@ -121,38 +123,33 @@ jobs:
           cat > dist/nagori-sims2-port/README.txt <<'EOF'
           THE SIMS 2: LEGACY COLLECTION — NAGORI PORT PACKAGE
 
-          This .port.zip is stored without compression (ZIP method 0 / zip -0),
-          as required by the Nagori 4.9.4 Ports importer. Do not recompress it.
+          This .port.zip is stored without compression (ZIP method 0), as required by
+          the Nagori custom-port importer. Do not recompress the package.
 
-          This package contains the Nagori web loader and generated WebAssembly engine.
-          It does NOT contain the game, game assets, original executable, DLLs, saves,
-          or any proprietary game data. You must supply your own legally obtained
-          Sims 2 Legacy Collection installation.
+          This package contains the WebAssembly engine and Nagori loader, not the game.
+          It does not include proprietary game data, the original executable, or DLLs.
 
-          Import the package using the Nagori custom PC/web-port workflow. When the
-          app asks for game data, select the extracted Sims 2 Legacy Collection
-          game folder and ensure the paths in port.json exist.
+          The port now asks for your original Sims 2 Legacy ZIP from the Files picker.
+          It reads the ZIP64 central directory and serves requested files on demand.
+          The archive is not extracted, repacked, or copied by the port. Stored and
+          raw-DEFLATE members are supported. The decompressed block cache is bounded
+          to 32 MiB; large random reads in highly compressed members may take time.
 
-          The manifest currently declares a pc-folder data source. Direct import of
-          the original game ZIP has NOT been verified for Nagori 4.9.4; extract it
-          first if the app's importer requires a folder. Do not rename or flatten
-          the internal game directories.
-
-          Status: optimized strict WebAssembly link passed in CI. This package has
-          not yet been proven to boot or reach gameplay inside Nagori on iPhone.
-          Audio output is not yet validated. Treat this as an experimental port.
+          This is an experimental archive-backed loader. ZIP64 parser/range tests and
+          strict WebAssembly linking pass in CI; actual Nagori import, game boot,
+          gameplay, audio, and performance on iPhone remain to be verified.
           EOF
           python3 - <<'PY'
           import hashlib,json,zipfile
           from pathlib import Path
           root=Path('dist/nagori-sims2-port')
-          required=['index.html','port.json','shrek2-glue.js','nopfs-page.js','ufront-audio.js',
+          required=['index.html','port.json','zip64_stream.js','shrek2-glue.js','nopfs-page.js','ufront-audio.js',
                     'sims2_recomp.js','sims2_recomp.wasm','nagori-audio-worklet.js','README.txt']
           for name in required:
               p=root/name
               assert p.is_file() and p.stat().st_size>0, f'missing/empty {name}'
           manifest=json.loads((root/'port.json').read_text())
-          assert manifest['data'][0]['kind']=='pc-folder'
+          assert manifest['data']==[], 'ZIP is selected by the runtime file picker; no extracted pc-folder is required'
           forbidden={'Sims2EP9.exe','ijl15.dll','control0.dat'}
           assert not any(p.name in forbidden for p in root.rglob('*') if p.is_file())
           with zipfile.ZipFile('dist/Sims2-Legacy-Nagori.port.zip','w',compression=zipfile.ZIP_STORED) as z:
@@ -164,7 +161,7 @@ jobs:
               assert all(i.compress_type==zipfile.ZIP_STORED for i in z.infolist()), 'Nagori port entries must use ZIP STORE (method 0)'
               names=set(z.namelist())
               assert set(required)<=names
-          report={'status':'PACKAGE_ZIP_PASS','files':required,
+          report={'status':'PACKAGE_ZIP_PASS','files':required,\n                  'archive_backed_zip64_loader':True,'game_data_extracted':False,
                   'entries':len(required),'zip_bytes':Path('dist/Sims2-Legacy-Nagori.port.zip').stat().st_size,
                   'wasm_bytes':(root/'sims2_recomp.wasm').stat().st_size,
                   'contains_game_data':False,'contains_original_exe_or_dll':False,
