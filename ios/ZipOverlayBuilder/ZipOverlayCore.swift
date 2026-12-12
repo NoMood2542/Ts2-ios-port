@@ -430,7 +430,7 @@ enum ZipOverlayBuilder {
         guard source.entries.count > 1000 else {
             throw PortBuildError.incompleteGame("existing port package has too few entries")
         }
-        guard Set(source.entries.map({ $0.name }).count == source.entries.count else {
+        guard Set(source.entries.map({ $0.name })).count == source.entries.count else {
             throw PortBuildError.incompleteGame("existing port package contains duplicate paths")
         }
         let compressedCount = source.entries.filter { !$0.isDirectory && $0.method != 0 }.count
