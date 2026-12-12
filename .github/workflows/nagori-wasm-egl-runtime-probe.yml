@@ -108,7 +108,7 @@ jobs:
             page.on("console", msg => {
               logs.push(msg.text());
               if (msg.text().includes("PASS: EGL window surface")) passed = true;
-              if (msg.text().includes("PASS: Nagori ImageBitmap frame transfer")) framePassed = true;
+              if (msg.text().includes("PASS: Nagori ImageBitmap frame drawn to visible canvas")) framePassed = true;
             });
             page.on("pageerror", err => logs.push("PAGEERROR: "+err.message));
             await page.goto("http://127.0.0.1:8765/egl_probe.html");
@@ -116,11 +116,24 @@ jobs:
             await page.evaluate(() => {
               const PT=Module.PThread;
               const workers=[...(PT.unusedWorkers||[]),...(PT.runningWorkers||[])];
+              const view=document.createElement("canvas");
+              view.width=640; view.height=480; view.id="nagori-frame-view";
+              document.body.appendChild(view);
+              const ctx=view.getContext("2d");
               for(const worker of workers) worker.addEventListener("message", e => {
                 if(e.data && e.data.nagoriFrame) {
-                  window.__nagoriFrame=true;
-                  console.log("PASS: Nagori ImageBitmap frame transfer");
-                  if(e.data.nagoriFrame.close) e.data.nagoriFrame.close();
+                  const bitmap=e.data.nagoriFrame;
+                  try {
+                    ctx.drawImage(bitmap,0,0,view.width,view.height);
+                    const px=ctx.getImageData(1,1,1,1).data;
+                    if(px[0]>20 && px[1]>40 && px[2]>60) {
+                      window.__nagoriFrame=true;
+                      console.log("PASS: Nagori ImageBitmap frame drawn to visible canvas");
+                    } else {
+                      console.error("FRAME_PIXEL: "+Array.from(px).join(","));
+                    }
+                  } catch(error) { console.error("FRAME_DRAW_ERROR: "+error.message); }
+                  if(bitmap.close) bitmap.close();
                 }
                 if(e.data && e.data.nagoriFrameError) console.error("FRAME_ERROR: "+e.data.nagoriFrameError);
               });
