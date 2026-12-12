@@ -122,6 +122,12 @@ void *void_guest_translate(uint32_t va) {
     if(p>=PAGES || page_state[p]!=ST_COMMIT || !page_table[p]) return NULL;
     return page_table[p]+(va&(PAGE_SIZE-1));
 }
+/* NULL is a valid Wasm linear-memory address. Generated guest lvalue macros
+ * must trap on invalid VAs instead of silently aliasing module data at zero. */
+void *void_guest_addr(uint32_t va) {
+    void *p=void_guest_translate(va);
+    return p ? p : (void *)(uintptr_t)UINTPTR_MAX;
+}
 uint32_t void_guest_reverse(const void *ptr) {
     uintptr_t q=(uintptr_t)ptr;
     /* Prefer an interior match; only then accept one-past-end pointers. */
