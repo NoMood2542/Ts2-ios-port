@@ -1,0 +1,22 @@
+name: Nagori native override patcher probe
+on:
+  push:
+    branches: [main]
+    paths:
+      - nagori/patch_native_overrides.py
+      - .github/workflows/nagori-wasm-native-overrides-probe.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  override-patcher:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate against pinned Legacy build script
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none https://github.com/phys-winner/pc_decomp_ts2.git upstream
+          git -C upstream checkout 3bebe11e1067af564a3e43e3b943a6a8ed82413b
+          python nagori/patch_native_overrides.py --root upstream --self-test
