@@ -25,5 +25,23 @@
     "NAGORI_LANG": "en",
     "S2_SCREEN": "1024x768"
   },
-  "aspect": "4:3"
+  "aspect": "4:3",
+  "gyro": false,
+  "keyboard": true,
+  "pointer": true,
+  "pad": {
+    "layout": "custom",
+    "custom": {
+      "swipeLook": true,
+      "swipeSensitivity": 600,
+      "placements": {
+        "rightStick": {
+          "x": 1,
+          "y": 1,
+          "scale": 2
+        }
+      }
+    }
+  },
+  "minAppVersion": "4.9.2"
 }
