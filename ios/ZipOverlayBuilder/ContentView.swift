@@ -126,7 +126,7 @@ struct ContentView: View {
         let selectedEngineURL = engineURL
         isBuilding = true
         finished = false
-        status = "Checking both ZIP archives…"
+        status = selectedEngineURL == nil ? "Checking the existing package…" : "Checking both ZIP archives…"
 
         DispatchQueue.global(qos: .userInitiated).async {
             let sourceAccess = sourceURL.startAccessingSecurityScopedResource()
@@ -192,7 +192,7 @@ struct ContentView: View {
                 switch result {
                 case .success(let root):
                     DispatchQueue.main.async {
-                        self.status = "SUCCESS\nGame folder root: \(root)\nThe original game entries were retained. The engine and corrected manifest were appended to the same file. No second game archive was created."
+                        self.status = "SUCCESS\nGame folder root: \(root)\nThe package manifest was corrected in place. No second game archive was created."
                         self.finished = true
                         self.isBuilding = false
                     }
