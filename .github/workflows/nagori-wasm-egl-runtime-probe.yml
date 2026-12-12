@@ -4,6 +4,9 @@ on:
     branches: [main]
     paths:
       - .github/workflows/nagori-wasm-egl-runtime-probe.yml
+      - nagori/wasm_egl_shim.c
+      - nagori/wasm_egl_shim.h
+      - nagori/wasmfs_main_post.js
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,6 +28,7 @@ jobs:
           set -euo pipefail
           cat > egl_probe.c <<'EOF'
           #include <stdio.h>
+          #include <unistd.h>
           #include "wasm_egl_shim.h"
           #include <GLES3/gl3.h>
           int main(void) {
@@ -55,10 +59,13 @@ jobs:
             const char *renderer=(const char*)glGetString(GL_RENDERER);
             if(!version || !renderer) { printf("FAIL: GL strings unavailable\\n"); return 6; }
             glViewport(0,0,640,480);
-            glClearColor(0.15f,0.25f,0.35f,1.0f);
-            glClear(GL_COLOR_BUFFER_BIT);
-            if(!eglSwapBuffers(d,surface)) {
-              printf("FAIL: eglSwapBuffers error=0x%04X\\n",eglGetError()); return 7;
+            for(int frame=0;frame<10;frame++) {
+              glClearColor(0.15f+0.01f*frame,0.25f,0.35f,1.0f);
+              glClear(GL_COLOR_BUFFER_BIT);
+              if(!eglSwapBuffers(d,surface)) {
+                printf("FAIL: eglSwapBuffers error=0x%04X\\n",eglGetError()); return 7;
+              }
+              usleep(100000);
             }
             printf("GL_VERSION: %s\\n",version);
             printf("GL_RENDERER: %s\\n",renderer);
@@ -70,7 +77,7 @@ jobs:
           EOF
           emcc egl_probe.c nagori/wasm_egl_shim.c -Inagori -O2 -pthread -sPROXY_TO_PTHREAD=1 -sOFFSCREENCANVAS_SUPPORT=1 \
             -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 -sPTHREAD_POOL_SIZE=4 \
-            -sEXIT_RUNTIME=1 -sALLOW_MEMORY_GROWTH=1 -Wno-error=pthreads-mem-growth -o egl_probe.html
+            -sEXIT_RUNTIME=1 -sALLOW_MEMORY_GROWTH=1 -Wno-error=pthreads-mem-growth --post-js nagori/wasmfs_main_post.js -o egl_probe.html
       - name: Run WebGL2 worker probe in headless Chromium
         run: |
           set -euo pipefail
@@ -96,18 +103,32 @@ jobs:
               "--use-angle=swiftshader","--enable-unsafe-swiftshader"
             ]});
             const page = await browser.newPage();
-            let passed = false;
+            let passed = false, framePassed = false;
             const logs = [];
             page.on("console", msg => {
               logs.push(msg.text());
               if (msg.text().includes("PASS: EGL window surface")) passed = true;
+              if (msg.text().includes("PASS: Nagori ImageBitmap frame transfer")) framePassed = true;
             });
             page.on("pageerror", err => logs.push("PAGEERROR: "+err.message));
             await page.goto("http://127.0.0.1:8765/egl_probe.html");
+            await page.waitForFunction(() => !!(window.Module && Module.PThread), null, {timeout:30000});
+            await page.evaluate(() => {
+              const PT=Module.PThread;
+              const workers=[...(PT.unusedWorkers||[]),...(PT.runningWorkers||[])];
+              for(const worker of workers) worker.addEventListener("message", e => {
+                if(e.data && e.data.nagoriFrame) {
+                  window.__nagoriFrame=true;
+                  console.log("PASS: Nagori ImageBitmap frame transfer");
+                  if(e.data.nagoriFrame.close) e.data.nagoriFrame.close();
+                }
+                if(e.data && e.data.nagoriFrameError) console.error("FRAME_ERROR: "+e.data.nagoriFrameError);
+              });
+            });
             const deadline = Date.now()+45000;
-            while (!passed && Date.now()<deadline) await new Promise(r=>setTimeout(r,250));
+            while ((!passed || !framePassed) && Date.now()<deadline) await new Promise(r=>setTimeout(r,250));
             await browser.close();
-            if (!passed) { console.error(logs.join("\n")); process.exit(1); }
+            if (!passed || !framePassed) { console.error(logs.join("\n")); process.exit(1); }
             console.log(logs.filter(x=>x.includes("GL_VERSION")||x.includes("GL_RENDERER")||x.includes("PASS:")).join("\n"));
           })().catch(e=>{console.error(e);process.exit(1);});
           JS
