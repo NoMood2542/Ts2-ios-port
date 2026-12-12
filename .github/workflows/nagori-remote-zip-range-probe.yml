@@ -13,18 +13,24 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Check remote ZIP range support without downloading the archive
-        shell: bash
         run: |
-          set -euo pipefail
+          python3 - <<'PY'
+          import urllib.request
           url='https://dl.apkvision.net/the-sims-2/The-Sims-2-apkvision.zip'
-          echo '--- HEAD ---'
-          curl -sSI --max-time 30 "$url" | sed -n '1,20p'
-          echo '--- RANGE 0-1 ---'
-          curl -sS --max-time 30 -D /tmp/range.headers -H 'Range: bytes=0-1' -o /tmp/range.body "$url"
-          sed -n '1,20p' /tmp/range.headers
-          echo "BODY_BYTES=$(wc -c </tmp/range.body)"
-          xxd -l 16 /tmp/range.body
-          status="$(awk 'toupper($1) ~ /^HTTP\// {code=$2} END {print code}' /tmp/range.headers)"
-          test "$status" = 206
-          test "$(wc -c </tmp/range.body)" -eq 2
-          echo 'PASS: origin honors byte-range requests'
+          req=urllib.request.Request(url,headers={'Range':'bytes=0-1','User-Agent':'NagoriRangeProbe/1.0'})
+          response=urllib.request.urlopen(req,timeout=20)
+          try:
+              print('HTTP_STATUS:',response.status)
+              for name in ('Content-Length','Content-Range','Accept-Ranges','ETag','Content-Type'):
+                  print(f'{name}:',response.headers.get(name))
+              data=response.read(2)
+              print('BODY_BYTES_READ:',len(data))
+              print('BODY_PREFIX_HEX:',data.hex())
+              content_range=response.headers.get('Content-Range','')
+              if response.status==206 and content_range.startswith('bytes 0-1/'):
+                  print('PASS: exact two-byte range response')
+              else:
+                  raise SystemExit('FAIL: server did not honor the byte range; full ZIP download remains necessary')
+          finally:
+              response.close()
+          PY
