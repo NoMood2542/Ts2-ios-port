@@ -22,9 +22,6 @@
     "HOME": "/home",
     "NAGORI_KEEP_FOCUS": "1",
     "NAGORI_CACHE_MB": "16",
-    "NAGORI_OPFS": "nagori/sims2-legacy",
-    "NAGORI_OPFS_EPOCH": "1",
-    "NAGORI_OPFS_SETTLE": "every=60",
     "NAGORI_LANG": "en",
     "NAGORI_WASM_GZ": "1",
     "S2_SCREEN": "1024x768"
