@@ -1,0 +1,29 @@
+name: Probe Mac Nagori ZIP range access
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/nagori-mac-zip-range-probe.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check Google Drive byte-range access without downloading the ZIP
+        run: |
+          python3 - <<'PY'
+          import urllib.request
+          url='https://drive.usercontent.google.com/download?id=11kpAIDvpbDNlTJxgAXK1xEMeBReBYDyB&export=download&authuser=0'
+          req=urllib.request.Request(url,headers={'Range':'bytes=0-1','User-Agent':'Mozilla/5.0 NagoriRangeProbe/1.0'})
+          with urllib.request.urlopen(req,timeout=30) as response:
+              print('HTTP_STATUS:',response.status)
+              for name in ('Content-Length','Content-Range','Accept-Ranges','ETag','Content-Type','Content-Disposition'):
+                  print(f'{name}:',response.headers.get(name))
+              data=response.read(2)
+              print('BODY_BYTES_READ:',len(data))
+              print('BODY_PREFIX_HEX:',data.hex())
+              print('FINAL_URL:',response.geturl())
+          PY
