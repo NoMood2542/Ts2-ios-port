@@ -5,6 +5,9 @@ on:
     paths:
       - .github/workflows/nagori-wasm-render-survey.yml
       - nagori/patch_recomp_types.py
+      - nagori/patch_wasm_renderer.py
+      - nagori/include/sys/system_properties.h
+      - nagori/include/android/native_window.h
   workflow_dispatch:
 permissions:
   contents: read
@@ -27,7 +30,11 @@ jobs:
           git -C upstream/reference/mojoshader checkout cf2661bcb55d9a8732e86f79922592d7efdf5383
           git -C upstream/reference/mojoshader apply "$GITHUB_WORKSPACE/upstream/patches/mojoshader.patch"
           cp nagori/wasm_guest_memory.h upstream/wasm_guest_memory.h
+          mkdir -p upstream/nagori/include/sys upstream/nagori/include/android
+          cp nagori/include/sys/system_properties.h upstream/nagori/include/sys/
+          cp nagori/include/android/native_window.h upstream/nagori/include/android/
           python nagori/patch_recomp_types.py --root upstream
+          python nagori/patch_wasm_renderer.py --root upstream
           cd upstream
           ANDROID_NDK_HOME=/tmp/ndk LOCALAPPDATA=/tmp PYTHONPATH=tools python - <<'PY'
           import build_android
@@ -44,7 +51,7 @@ jobs:
             src="android/render/$name"
             log="/tmp/${name}.log"
             if emcc -DGL_GLEXT_PROTOTYPES=1 -I. -Iandroid/host -Iandroid/runtime \
-              -Iandroid/render -Ireference/mojoshader -Ibuild/arm64/gen \
+              -Iandroid/render -Ireference/mojoshader -Inagori/include -Ibuild/arm64/gen \
               -sUSE_WEBGL2=1 -O2 -Wno-everything -fsyntax-only "$src" >"$log" 2>&1; then
               echo "WEBGL2_PORTABLE: $name"
               pass=$((pass+1))
