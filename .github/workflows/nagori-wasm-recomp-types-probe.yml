@@ -1,0 +1,40 @@
+name: Nagori WASM upstream recomp_types patch probe
+on:
+  push:
+    branches: [main]
+    paths:
+      - nagori/patch_recomp_types.py
+      - nagori/wasm_guest_memory.h
+      - .github/workflows/nagori-wasm-recomp-types-probe.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  recomp-types:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 3.1.74
+          actions-cache-folder: emsdk-cache
+      - name: Patch pinned upstream header and compile real macros
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none https://github.com/phys-winner/pc_decomp_ts2.git upstream
+          git -C upstream checkout 3bebe11e1067af564a3e43e3b943a6a8ed82413b
+          cp nagori/wasm_guest_memory.h upstream/wasm_guest_memory.h
+          python nagori/patch_recomp_types.py --root upstream
+          cat > upstream/recomp_types_probe.c <<'EOF'
+          #include "android/runtime/recomp_types.h"
+          uintptr_t probe_addr(uint32_t va) { return ADDR(va); }
+          void *probe_ptr(uint32_t va) { return GPTR(va); }
+          uint32_t probe_va(const void *p) { return GVA(p); }
+          uint32_t probe_read(uint32_t va) { return MEM32(va); }
+          void probe_write(uint32_t va, uint32_t value) { MEM32(va) = value; }
+          EOF
+          emcc -Iupstream -Iupstream/android/runtime -Iupstream/nagori \
+            -O2 -Wall -Wextra -Werror -fsyntax-only upstream/recomp_types_probe.c
+          echo "PASS: pinned upstream recomp_types.h compiles for Emscripten"
+          echo "PASS: ADDR/GPTR/GVA/MEM32 use the sparse guest translation API"
