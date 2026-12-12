@@ -24,7 +24,18 @@ const canvas=document.getElementById('canvas'), status=document.getElementById('
 const glue=window.ufrontGlue;
 if(!glue)throw new Error('shrek2-glue.js did not initialize');
 const lines=[];
-function log(s){lines.push(String(s));while(lines.length>18)lines.shift();status.textContent=lines.join('\n');}
+function send(kind, data){
+  const message=JSON.stringify(Object.assign({kind},data||{}));
+  try{window.webkit.messageHandlers.xbox.postMessage(message);return;}catch(_){}
+  if(kind==='save'||kind==='saveGone'){
+    try{return fetch('/__app',{method:'POST',body:message}).catch(()=>{});}catch(_){}
+  }
+}
+function log(s){
+  const line=String(s);lines.push(line);while(lines.length>18)lines.shift();
+  status.textContent=lines.join('\n');send('line',{line});
+  try{fetch('/__log',{method:'POST',body:line}).catch(()=>{});}catch(_){}
+}
 function fail(e){log('ERROR: '+(e&&e.stack||e));}
 const runtimeReady=new Promise((resolve,reject)=>{
   window.Module={
@@ -89,6 +100,11 @@ async function start(){
     await runtimeReady;
     const FS=Module.FS;
     mkdir('/home');mkdir('/images');mkdir('/tmp');
+    const saveSync=glue.createSaveSync({FS:Module.FS,home:'/home',send,log});
+    saveSync.prepare();
+    const existingSaves=await saveSync.listSaves();
+    const restored=await saveSync.fetchSaves(existingSaves);
+    log('Restored '+restored+' saved files');
     const mainFs=glue.createMainFs({sizes:list.map(x=>x.size),log});
     Module.UE=Module.UE||{abiVersion:2,fs:{}};
     Module.UE.fs=Module.UE.fs||{};
@@ -118,6 +134,8 @@ async function start(){
     log('Starting Windows Legacy engine…');
     Module.callMain([]);
     for(const w of PT.runningWorkers||[])adoptWorker(w,boot);
+    const saveTimer=setInterval(()=>{try{saveSync.syncSaves(false);}catch(e){log('Save sync: '+e);}},2000);
+    window.addEventListener('pagehide',()=>{try{saveSync.syncSaves(true);}catch(e){log('Final save sync: '+e);}clearInterval(saveTimer);});
     log('Engine entrypoint started. Select/tap the game canvas to send input.');
   }catch(e){fail(e);}
 }
