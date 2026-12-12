@@ -13,7 +13,7 @@ import urllib.request
 import zlib
 
 DRIVE_URL = "https://drive.usercontent.google.com/download?id=11kpAIDvpbDNlTJxgAXK1xEMeBReBYDyB&export=download&authuser=0"
-TARGETS = ("shrek2-glue.js", "nopfs-page.js", "ufront-audio.js")
+TARGETS = ("index.html", "port.json", "shrek2-glue.js", "nopfs-page.js", "ufront-audio.js")
 UA = "Mozilla/5.0 NagoriMacLoaderRangeExtractor/1.0"
 
 class DriveZipRanges:
