@@ -23,9 +23,9 @@ struct ContentView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text("Repair the Nagori package without creating another 13 GB copy.")
+                    Text("Put the game files under the real Sims2/ folder in the ZIP.")
                         .font(.title2.bold())
-                    Text("First build: select the original game ZIP and the engine package. Repair: select the already-built ZIP by itself. The helper updates the Nagori manifest in place; it does not copy the game data.")
+                    Text("First build: select the original game ZIP and the engine package. Repair: select the already-built ZIP by itself. The builder streams entries in small chunks into a temporary ZIP, verifies the Sims2/ folder and manifest, then replaces the selected file. It does not load the 13 GB game into RAM. Temporary free storage roughly equal to the package size is required.")
                         .foregroundStyle(.secondary)
 
                     fileCard(
@@ -47,7 +47,7 @@ struct ContentView: View {
                     } label: {
                         HStack {
                             if isBuilding { ProgressView().tint(.white) }
-                            Text(isBuilding ? "Building…" : "Build in place")
+                            Text(isBuilding ? "Rebuilding…" : "Build / Repair ZIP")
                                 .fontWeight(.bold)
                         }
                         .frame(maxWidth: .infinity)
@@ -67,9 +67,9 @@ struct ContentView: View {
                     .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14))
 
                     VStack(alignment: .leading, spacing: 6) {
-                        Label("No full-game copy", systemImage: "externaldrive")
-                        Label("ZIP64-aware; appends files only", systemImage: "archivebox")
-                        Label("Rollback on interrupted writes", systemImage: "arrow.uturn.backward")
+                        Label("Bounded-memory streaming", systemImage: "externaldrive")
+                        Label("ZIP64-aware; rebuilds the folder tree", systemImage: "archivebox")
+                        Label("Original kept until verification", systemImage: "arrow.uturn.backward")
                         Label("Deflated source archives are rejected safely", systemImage: "lock.shield")
                     }
                     .font(.footnote)
@@ -192,7 +192,7 @@ struct ContentView: View {
                 switch result {
                 case .success(let root):
                     DispatchQueue.main.async {
-                        self.status = "SUCCESS\nGame folder root: \(root)\nThe package manifest was corrected in place. No second game archive was created."
+                        self.status = "SUCCESS\nGame folder root: \(root)\nThe rebuilt ZIP was verified and now contains the game files under Sims2/. The old file is replaced only after verification."
                         self.finished = true
                         self.isBuilding = false
                     }
@@ -201,7 +201,7 @@ struct ContentView: View {
                 }
             } catch {
                 DispatchQueue.main.async {
-                    self.status = "BUILD STOPPED\n\(error.localizedDescription)\n\nIf the source ZIP was compressed, no changes were made."
+                    self.status = "BUILD STOPPED\n\(error.localizedDescription)\n\nThe selected ZIP is preserved when rebuilding fails before replacement."
                     self.isBuilding = false
                 }
             }
