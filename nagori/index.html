@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#080b12">
+<title>The Sims 2: Legacy Collection</title>
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080b12;color:#e9edf5;font:14px system-ui,sans-serif}
+#stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#080b12}
+#canvas{width:min(100vw,133.3333vh);height:min(100vh,75vw);max-width:100vw;max-height:100vh;aspect-ratio:4/3;display:block;background:#000;touch-action:none;outline:none}
+#status{position:fixed;left:8px;right:8px;top:8px;max-height:25vh;overflow:auto;pointer-events:none;color:#cbd5e1;text-shadow:0 1px 3px #000;font:12px ui-monospace,monospace;white-space:pre-wrap;opacity:.82}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="canvas" width="1024" height="768" tabindex="0"></canvas></div>
+<pre id="status">The Sims 2: Legacy Collection
+Preparing Nagori runtime…</pre>
+<script src="shrek2-glue.js"></script>
+<script>
+(() => {
+'use strict';
+const canvas=document.getElementById('canvas'), status=document.getElementById('status');
+const lines=[];
+function log(s){lines.push(String(s));while(lines.length>18)lines.shift();status.textContent=lines.join('\n');}
+function fail(e){log('ERROR: '+(e&&e.stack||e));}
+const runtimeReady=new Promise((resolve,reject)=>{
+  window.Module={
+    canvas,
+    print:(s)=>log(s),
+    printErr:(s)=>log('! '+s),
+    locateFile:(p)=>p,
+    onRuntimeInitialized:resolve,
+    onAbort:(why)=>reject(new Error('WASM abort: '+why)),
+    noExitRuntime:true
+  };
+});
+function keyCode(e){
+  const k=e.key;
+  if(k.length===1){const c=k.toUpperCase().charCodeAt(0);if((c>=65&&c<=90)||(c>=48&&c<=57))return c;}
+  const map={Enter:13,Escape:27,Backspace:8,Tab:9,' ':32,ArrowLeft:37,ArrowUp:38,ArrowRight:39,ArrowDown:40,
+    Shift:16,Control:17,Alt:18,CapsLock:20,Delete:46,Home:36,End:35,PageUp:33,PageDown:34,
+    F1:112,F2:113,F3:114,F4:115,F5:116,F6:117,F7:118,F8:119,F9:120,F10:121,F11:122,F12:123};
+  return map[k]||0;
+}
+function call(name,...args){try{Module.ccall(name,null,args.map(x=>typeof x==='number'?'number':'string'),args);}catch(e){log('input bridge: '+e);}}
+function point(e){
+  const r=canvas.getBoundingClientRect();
+  return [Math.max(0,Math.min(1023,Math.round((e.clientX-r.left)*1024/r.width))),
+          Math.max(0,Math.min(767,Math.round((e.clientY-r.top)*768/r.height)))];
+}
+canvas.addEventListener('pointerdown',e=>{e.preventDefault();canvas.focus();try{canvas.setPointerCapture(e.pointerId);}catch(_){}const [x,y]=point(e);call('nagori_input_pointer',x,y);call('nagori_input_button',e.button===2?2:e.button===1?1:0,1);});
+canvas.addEventListener('pointermove',e=>{const [x,y]=point(e);call('nagori_input_pointer',x,y);});
+function pointerUp(e){const [x,y]=point(e);call('nagori_input_pointer',x,y);call('nagori_input_button',e.button===2?2:e.button===1?1:0,0);}
+canvas.addEventListener('pointerup',pointerUp);canvas.addEventListener('pointercancel',pointerUp);
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
+canvas.addEventListener('wheel',e=>{e.preventDefault();call('nagori_input_wheel',e.deltaY<0?120:-120);},{passive:false});
+window.addEventListener('keydown',e=>{const vk=keyCode(e);if(vk){e.preventDefault();call('nagori_input_key',vk,1);}});
+window.addEventListener('keyup',e=>{const vk=keyCode(e);if(vk){e.preventDefault();call('nagori_input_key',vk,0);}});
+async function fileIndex(){
+  const manifest=await fetch('nagori-files.json');
+  if(manifest.ok){
+    const parsed=glue.parseManifest(await manifest.json());
+    if(parsed){log('Runtime file manifest: '+parsed.list.length+' entries');return {list:parsed.list,packed:parsed.packed};}
+  }
+  const r=await fetch('/disc-files/index.txt');
+  if(!r.ok)throw new Error('Nagori did not provide /disc-files/index.txt (HTTP '+r.status+')');
+  const list=glue.parseIndex(await r.text());
+  if(!list.length)throw new Error('The selected Sims 2 folder is empty or unreadable');
+  return {list,packed:null};
+}
+function mkdir(path){try{Module.FS.mkdirTree(path);}catch(e){if(!e||e.errno!==20&&e.errno!==17)throw e;}}
+function adoptWorker(w,boot){
+  if(!w||w.nagoriBoot)return;
+  w.nagoriBoot=true;
+  w.addEventListener('message',e=>{
+    const d=e.data||{};
+    if(d.ufrontChannel==='up')log('Game file worker ready ('+d.files+' files)');
+    if(d.ufrontChannel==='error')log('Worker filesystem error: '+d.message);
+    if(d.ufrontGlue==='up')log('Streamed filesystem online');
+  });
+  w.postMessage(boot);
+}
+async function start(){
+  try{
+    const {list,packed}=await fileIndex();
+    await runtimeReady;
+    const FS=Module.FS;
+    mkdir('/home');mkdir('/images');mkdir('/tmp');
+    const mainFs=glue.createMainFs({sizes:list.map(x=>x.size),log});
+    Module.UE=Module.UE||{abiVersion:2,fs:{}};
+    Module.UE.fs=Module.UE.fs||{};
+    Module.UE.fs.backend=mainFs.backend;
+    const backend=Module._wasmfs_create_jsimpl_backend();
+    Module._ufront_wasmfs_register(backend);
+    const plan=glue.planTree(list,{root:'/Sims2'});
+    for(const dir of plan.dirs)mkdir(dir);
+    const created=glue.createFiles({Module,mainFs,backend,files:plan.files,log});
+    if(created.failed)throw new Error('WasmFS could not create '+created.failed+' game files');
+    log('Mounted '+created.created+' files ('+(plan.bytes/1073741824).toFixed(2)+' GiB logical)');
+    FS.chdir('/Sims2');
+    const boot={
+      ufrontChannel:'nagori',base:'/disc-files/',backend,
+      paths:list.map(x=>x.path),sizes:list.map(x=>x.size),bind:mainFs.bindings(),
+      packed,blockKB:256,cacheMB:64,fetchVia:'xhr',hello:true
+    };
+    const PT=Module.PThread;
+    if(!PT)throw new Error('Emscripten pthread runtime is unavailable');
+    for(const w of PT.unusedWorkers)adoptWorker(w,boot);
+    const allocate=PT.allocateUnusedWorker;
+    PT.allocateUnusedWorker=function(){
+      const result=allocate.apply(this,arguments);
+      adoptWorker(PT.unusedWorkers[PT.unusedWorkers.length-1],boot);
+      return result;
+    };
+    log('Starting Windows Legacy engine…');
+    Module.callMain([]);
+    for(const w of PT.runningWorkers||[])adoptWorker(w,boot);
+    log('Engine entrypoint started. Select/tap the game canvas to send input.');
+  }catch(e){fail(e);}
+}
+const script=document.createElement('script');
+script.src='sims2_recomp.js';
+script.onerror=()=>fail(new Error('sims2_recomp.js failed to load'));
+document.body.appendChild(script);
+start();
+})();
+</script>
+</body>
+</html>
