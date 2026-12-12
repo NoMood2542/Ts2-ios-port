@@ -176,6 +176,20 @@ def main():
         raise SystemExit(f"WASM SOURCE COMPILE FAILED: {len(failures)}")
 
     objects = sorted(obj for _, obj, _ in jobs)
+    # Map duplicate strong definitions to their exact object owners before linking.
+    nm_tool = shutil.which("llvm-nm") or shutil.which("emnm")
+    duplicate_owners = {}
+    if nm_tool:
+        for obj in objects:
+            nm = subprocess.run([nm_tool, "--defined-only", str(obj)], text=True,
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            for line in nm.stdout.splitlines():
+                fields = line.split()
+                if len(fields) >= 2 and fields[-2] in {"T", "D", "B", "R", "S", "W"}:
+                    symbol = fields[-1]
+                    duplicate_owners.setdefault(symbol, []).append(str(obj.relative_to(root)))
+        duplicate_owners = {name: owners for name, owners in duplicate_owners.items()
+                            if len(owners) > 1}
     link = [
         "emcc", *map(str, objects), "-O0", "-pthread", "-msimd128",
         "-sUSE_ZLIB=1", "-sWASMFS", "-sFORCE_FILESYSTEM",
@@ -223,6 +237,10 @@ def main():
         "js_bytes": js.stat().st_size if js.exists() else 0,
         "undefined_symbol_count": len(unresolved),
         "undefined_symbols": unresolved[:500],
+        "duplicate_symbol_owners": {
+            name: duplicate_owners.get(name, []) for name in
+            ("void_audio_pause_state", "void_install_fault_handlers", "void_android_frame_presented")
+        },
         "link_diagnostics": diagnostic_lines[:120],
         "elapsed_seconds": round(time.time()-start,2),
         "private_game_binaries_uploaded": False,
