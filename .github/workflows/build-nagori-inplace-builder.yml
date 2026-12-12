@@ -27,6 +27,56 @@ jobs:
           swiftc -emit-library ios/ZipOverlayBuilder/ZipOverlayCore.swift -o /tmp/libZipOverlayCore.dylib
           echo "PASS: ZIP64 overlay core compiles on macOS"
 
+      - name: Exercise in-place ZIP64 append and rollback-safe format
+        run: |
+          set -euo pipefail
+          mkdir -p build/zip-overlay-test
+          python3 - <<'PY'
+          import json, zipfile
+          from pathlib import Path
+          root=Path("build/zip-overlay-test")
+          game=root/"game.zip"
+          engine=root/"engine.zip"
+          with zipfile.ZipFile(game,"w",compression=zipfile.ZIP_STORED) as z:
+              z.writestr("The Sims 2/Base/TSData/Control/control0.dat",b"control")
+              z.writestr("The Sims 2/EP9/TSBin/Sims2EP9.exe",b"exe")
+              z.writestr("The Sims 2/EP9/TSBin/ijl15.dll",b"dll")
+              for i in range(998): z.writestr(f"The Sims 2/dummy/{i:04}.dat",b"asset")
+          manifest={"format":1,"id":"sims2-legacy-windows","title":"The Sims 2: Legacy Collection",
+                    "origin":"pc","runtime":"web","module":"index.html",
+                    "data":[{"kind":"pc-folder","name":"The Sims 2 Legacy Collection Data","root":"Sims2",
+                             "required":["Base/TSData/Control/control0.dat","EP9/TSBin/Sims2EP9.exe","EP9/TSBin/ijl15.dll"]}]}
+          with zipfile.ZipFile(engine,"w",compression=zipfile.ZIP_STORED) as z:
+              z.writestr("index.html",b"<html>placeholder</html>")
+              z.writestr("port.json",json.dumps(manifest))
+              z.writestr("Sims2/Base/TSData/Control/control0.dat",b"USER_GAME_ARCHIVE_REQUIRED")
+              z.writestr("sims2_recomp.wasm",b"wasm-engine")
+              z.writestr("sims2_recomp.js",b"wasm-glue")
+              z.writestr("zip64_stream.js",b"zip-reader")
+              z.writestr("shrek2-glue.js",b"filesystem-glue")
+              z.writestr("nopfs-page.js",b"nopfs")
+              z.writestr("ufront-audio.js",b"audio")
+              z.writestr("nagori-audio-worklet.js",b"worklet")
+              z.writestr("README.txt",b"placeholder")
+          PY
+          swiftc ios/ZipOverlayBuilder/ZipOverlayCore.swift tools/zip_overlay_smoke/main.swift -o build/zip-overlay-test/smoke
+          build/zip-overlay-test/smoke build/zip-overlay-test/game.zip build/zip-overlay-test/engine.zip
+          python3 - <<'PY'
+          import json,zipfile
+          from pathlib import Path
+          p=Path("build/zip-overlay-test/game.zip")
+          with zipfile.ZipFile(p) as z:
+              assert z.testzip() is None
+              assert all(i.compress_type==zipfile.ZIP_STORED for i in z.infolist())
+              names=set(z.namelist())
+              assert "The Sims 2/EP9/TSBin/Sims2EP9.exe" in names
+              assert "sims2_recomp.wasm" in names and "index.html" in names
+              manifest=json.loads(z.read("port.json"))
+              assert manifest["data"][0]["root"]=="The Sims 2"
+              assert z.read("index.html")==b"<html>embedded-game-only</html>"
+          print("PASS: appended package opens, CRCs pass, root is mapped, and game files remain present")
+          PY
+
       - name: Generate Xcode project
         run: xcodegen generate --spec ios/ZipOverlayBuilder/project.yml --project ios/ZipOverlayBuilder/Sims2NagoriInPlaceBuilder.xcodeproj
 
