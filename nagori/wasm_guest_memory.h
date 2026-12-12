@@ -7,7 +7,7 @@ void *void_guest_addr(uint32_t guest_va);
 uint32_t void_guest_reverse(const void *host_ptr);
 #ifndef RECOMP_TYPES_H
 #define ADDR(va) ((uintptr_t)void_guest_addr((uint32_t)(va)))
-#define GPTR(va) ((void *)void_guest_addr((uint32_t)(va)))
+#define GPTR(va) ((uint32_t)(va) ? (void *)void_guest_addr((uint32_t)(va)) : (void *)0)
 #define GVA(p) void_guest_reverse((const void *)(p))
 #define MEM8(va)  (*(uint8_t *)ADDR(va))
 #define MEM16(va) (*(uint16_t *)ADDR(va))
