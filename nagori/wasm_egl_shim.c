@@ -72,7 +72,7 @@ EGLSurface wasm_eglCreatePbufferSurface(EGLDisplay display,EGLConfig config,cons
 }
 EGLBoolean wasm_eglMakeCurrent(EGLDisplay display,EGLSurface draw,EGLSurface read,EGLContext context) {
     (void)display; (void)draw; (void)read;
-    if(context==EGL_NO_CONTEXT) return EGL_TRUE;
+    if(context==EGL_NO_CONTEXT) { current_egl_context=EGL_NO_CONTEXT; return EGL_TRUE; }
     EMSCRIPTEN_WEBGL_CONTEXT_HANDLE handle=(EMSCRIPTEN_WEBGL_CONTEXT_HANDLE)(uintptr_t)context;
     if(emscripten_webgl_make_context_current(handle)!=EMSCRIPTEN_RESULT_SUCCESS) return EGL_FALSE;
     current_egl_context=context;
@@ -105,6 +105,7 @@ EGLBoolean wasm_eglDestroyContext(EGLDisplay display,EGLContext context) {
     if(context!=EGL_NO_CONTEXT && webgl_context) {
         emscripten_webgl_destroy_context(webgl_context);
         webgl_context=0;
+        current_egl_context=EGL_NO_CONTEXT;
     }
     return EGL_TRUE;
 }
