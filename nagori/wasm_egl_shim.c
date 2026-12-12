@@ -1,6 +1,19 @@
 #include "wasm_egl_shim.h"
 #include <emscripten/html5.h>
+#include <emscripten.h>
 #include <stdint.h>
+
+EM_JS(void, nagori_send_frame, (), {
+    if (typeof ENVIRONMENT_IS_PTHREAD === "undefined" || !ENVIRONMENT_IS_PTHREAD) return;
+    try {
+        var canvas = Module.canvas;
+        if (!canvas || typeof canvas.transferToImageBitmap !== "function") return;
+        var bitmap = canvas.transferToImageBitmap();
+        if (bitmap) self.postMessage({nagoriFrame: bitmap}, [bitmap]);
+    } catch (error) {
+        self.postMessage({nagoriFrameError: String(error && error.message || error)});
+    }
+});
 
 static EMSCRIPTEN_WEBGL_CONTEXT_HANDLE webgl_context;
 static int webgl_context_failed;
@@ -62,7 +75,9 @@ EGLBoolean wasm_eglMakeCurrent(EGLDisplay display,EGLSurface draw,EGLSurface rea
 }
 EGLBoolean wasm_eglSwapBuffers(EGLDisplay display,EGLSurface surface) {
     (void)display; (void)surface;
-    return emscripten_webgl_commit_frame()==EMSCRIPTEN_RESULT_SUCCESS ? EGL_TRUE : EGL_FALSE;
+    if(emscripten_webgl_commit_frame()!=EMSCRIPTEN_RESULT_SUCCESS) return EGL_FALSE;
+    nagori_send_frame();
+    return EGL_TRUE;
 }
 EGLBoolean wasm_eglQuerySurface(EGLDisplay display,EGLSurface surface,EGLint attribute,EGLint *value) {
     (void)display; (void)surface;
