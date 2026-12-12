@@ -194,6 +194,7 @@ enum ZipOverlayBuilder {
 
     static func build(sourceURL: URL, engineURL: URL, updatedIndexHTML: Data,
                       progress: @escaping (String) -> Void) throws -> String {
+        try recoverInterruptedWrite(for: sourceURL)
         let source = try ZipArchive.open(sourceURL)
         let engine = try ZipArchive.open(engineURL)
         guard source.entries.count > 1000 else {
@@ -275,6 +276,7 @@ enum ZipOverlayBuilder {
         progress("Verified \(source.entries.count) game entries. Root folder: \(root).")
         progress("Source ZIP is STORE-format. Appending engine files without copying game data…")
         let originalSize = source.fileSize
+        try writeJournal(fileName: sourceURL.lastPathComponent, originalSize: originalSize)
         let sourceHandle = try FileHandle(forUpdating: sourceURL)
         let engineHandle = try FileHandle(forReadingFrom: engineURL)
         defer { try? sourceHandle.close(); try? engineHandle.close() }
@@ -360,13 +362,50 @@ enum ZipOverlayBuilder {
             end.le(UInt32(0xffffffff)); end.le(UInt32(0xffffffff)); end.le(UInt16(0))
             try sourceHandle.write(contentsOf: end)
             try sourceHandle.synchronize()
+            clearJournal()
             progress("Finished. ZIP64 directory written and file synchronized.")
             return root
         } catch {
             try? sourceHandle.truncate(atOffset: originalSize)
             try? sourceHandle.synchronize()
+            clearJournal()
             throw error
         }
+    }
+
+    private static func journalURL() throws -> URL {
+        let directory = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                                    appropriateFor: nil, create: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory.appendingPathComponent("zip-overlay-recovery.json")
+    }
+
+    private static func writeJournal(fileName: String, originalSize: UInt64) throws {
+        let object: [String: Any] = ["fileName": fileName, "originalSize": originalSize]
+        let data = try JSONSerialization.data(withJSONObject: object)
+        try data.write(to: journalURL(), options: .atomic)
+    }
+
+    private static func clearJournal() {
+        if let url = try? journalURL() { try? FileManager.default.removeItem(at: url) }
+    }
+
+    private static func recoverInterruptedWrite(for sourceURL: URL) throws {
+        let journal = try journalURL()
+        guard let data = try? Data(contentsOf: journal),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              object["fileName"] as? String == sourceURL.lastPathComponent,
+              let number = object["originalSize"] as? NSNumber else { return }
+        let originalSize = number.uint64Value
+        let attrs = try FileManager.default.attributesOfItem(atPath: sourceURL.path)
+        let currentSize = (attrs[.size] as? NSNumber)?.uint64Value ?? 0
+        if currentSize > originalSize {
+            let handle = try FileHandle(forUpdating: sourceURL)
+            try handle.truncate(atOffset: originalSize)
+            try handle.synchronize()
+            try handle.close()
+        }
+        clearJournal()
     }
 
     private static func makeCentralEntry(name: Data, crc: UInt32, size: UInt64, localOffset: UInt64) -> Data {
