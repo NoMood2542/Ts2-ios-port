@@ -25,7 +25,7 @@ jobs:
           set -euo pipefail
           cat > egl_probe.c <<'EOF'
           #include <stdio.h>
-          #include <EGL/egl.h>
+          #include "wasm_egl_shim.h"
           #include <GLES3/gl3.h>
           int main(void) {
             EGLDisplay d=eglGetDisplay(EGL_DEFAULT_DISPLAY);
@@ -68,7 +68,7 @@ jobs:
             return 0;
           }
           EOF
-          emcc egl_probe.c -O2 -pthread -sPROXY_TO_PTHREAD=1 -sOFFSCREENCANVAS_SUPPORT=1 \
+          emcc egl_probe.c nagori/wasm_egl_shim.c -Inagori -O2 -pthread -sPROXY_TO_PTHREAD=1 -sOFFSCREENCANVAS_SUPPORT=1 \
             -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 -sPTHREAD_POOL_SIZE=4 \
             -sEXIT_RUNTIME=1 -sALLOW_MEMORY_GROWTH=1 -Wno-error=pthreads-mem-growth -o egl_probe.html
       - name: Run WebGL2 worker probe in headless Chromium
