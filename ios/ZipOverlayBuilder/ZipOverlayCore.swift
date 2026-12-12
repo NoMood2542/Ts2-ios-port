@@ -37,6 +37,7 @@ struct ZipArchive {
     let fileSize: UInt64
     let entries: [ZipEntry]
     let centralDirectory: Data
+    let centralDirectoryOffset: UInt64
 
     static func open(_ url: URL) throws -> ZipArchive {
         let attrs = try FileManager.default.attributesOfItem(atPath: url.path)
@@ -135,7 +136,7 @@ struct ZipArchive {
         guard position == central.count else {
             throw PortBuildError.invalidZip("unsupported trailing data inside central directory")
         }
-        return ZipArchive(url: url, fileSize: fileSize, entries: entries, centralDirectory: central)
+        return ZipArchive(url: url, fileSize: fileSize, entries: entries, centralDirectory: central, centralDirectoryOffset: cdOffset)
     }
 
     func data(for entry: ZipEntry, limit: UInt64 = 8 * 1024 * 1024) throws -> Data {
@@ -197,10 +198,20 @@ enum ZipOverlayBuilder {
     static let marker = "Sims2/Base/TSData/Control/control0.dat"
     static let chunkSize = 4 * 1024 * 1024
 
-    static func build(sourceURL: URL, engineURL: URL, updatedIndexHTML: Data,
+    static func build(sourceURL: URL, engineURL: URL?, updatedIndexHTML: Data,
                       progress: @escaping (String) -> Void) throws -> String {
         try recoverInterruptedWrite(for: sourceURL)
         let source = try ZipArchive.open(sourceURL)
+        if source.entries.contains(where: { $0.name == "port.json" }) &&
+           source.entries.contains(where: { $0.name == "sims2_recomp.wasm" }) &&
+           source.entries.contains(where: { $0.name == "sims2_recomp.js" }) &&
+           source.entries.contains(where: { $0.name == "index.html" }) {
+            progress("Detected an existing port package. Repairing its manifest in place…")
+            return try repairExistingPackage(sourceURL: sourceURL, source: source)
+        }
+        guard let engineURL else {
+            throw PortBuildError.unsupportedBase("Select the inner Sims2-Legacy-Nagori.port.zip engine package for an original game ZIP.")
+        }
         let engine = try ZipArchive.open(engineURL)
         guard source.entries.count > 1000 else {
             throw PortBuildError.incompleteGame("only \(source.entries.count) entries were found; expected a full Legacy installation")
@@ -247,8 +258,8 @@ enum ZipOverlayBuilder {
               data[0]["kind"] as? String == "pc-folder" else {
             throw PortBuildError.unsupportedBase("port.json does not match the expected PC-folder manifest")
         }
-        data[0]["root"] = root
-        data[0]["required"] = required
+        data[0]["root"] = root.isEmpty ? "." : root
+        data[0]["required"] = ["Base/TSData/Control/control0.dat"]
         manifest["data"] = data
         portData = try JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted, .sortedKeys])
         let readme = """
@@ -259,6 +270,7 @@ enum ZipOverlayBuilder {
         were appended. No second copy of the full game archive was created.
 
         The package contains the full game folder and the Sims 2 WebAssembly engine.
+        For a rootless source archive, data.root is "." (the package root).
         Import this single file through Nagori's PC-port import flow. The runtime
         expects Nagori to expose the embedded PC folder through /disc-files/.
 
