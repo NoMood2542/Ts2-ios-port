@@ -78,7 +78,9 @@ jobs:
           PY
 
       - name: Generate Xcode project
-        run: xcodegen generate --spec ios/ZipOverlayBuilder/project.yml --project ios/ZipOverlayBuilder/Sims2NagoriInPlaceBuilder.xcodeproj
+        run: |
+          cd ios/ZipOverlayBuilder
+          xcodegen generate --spec project.yml
 
       - name: Build unsigned iOS app
         run: |
