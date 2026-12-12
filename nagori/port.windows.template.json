@@ -12,7 +12,6 @@
       "root": "Sims2",
       "required": [
         "Base/TSData/Control/control0.dat",
-        "EP9/TSData/Control/control0.dat",
         "EP9/TSBin/Sims2EP9.exe",
         "EP9/TSBin/ijl15.dll"
       ]
@@ -20,23 +19,19 @@
   ],
   "env": {
     "NAGORI_FPS": "20",
-    "HOME": "/home/userdata",
+    "HOME": "/home",
     "NAGORI_KEEP_FOCUS": "1",
     "NAGORI_CACHE_MB": "16",
     "NAGORI_OPFS": "nagori/sims2-legacy",
     "NAGORI_OPFS_EPOCH": "1",
     "NAGORI_OPFS_SETTLE": "every=60",
-    "NAGORI_SAVES": "1",
-    "NAGORI_WASM_GZ": "1",
     "NAGORI_LANG": "en",
-    "NAGORI_DIAG": "1",
-    "S2_SCREEN": "1024x768"
+    "NAGORI_WASM_GZ": "1"
   },
   "aspect": "4:3",
   "saves": [
-    "The Sims 2 Legacy"
+    "The Sims 2"
   ],
-  "gyro": false,
   "keyboard": true,
   "pointer": true,
   "draw": "app",
