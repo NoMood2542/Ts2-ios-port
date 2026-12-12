@@ -68,7 +68,7 @@ jobs:
           set -euo pipefail
           npm init -y >/dev/null
           npm install --no-save playwright >/dev/null
-          npx playwright install --with-deps chromium
+          npx playwright install chromium
           cat > server.py <<'PY'
           from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
           class Handler(SimpleHTTPRequestHandler):
