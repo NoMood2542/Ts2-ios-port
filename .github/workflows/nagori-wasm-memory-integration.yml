@@ -49,10 +49,26 @@ jobs:
             uint32_t heap=void_vm_alloc(0,0x20000u,0x3000u,4u);
             C(heap!=0);
             C(void_vm_writable(heap,0x1000u));
+            uint32_t info=void_vm_alloc(0x71000000u,0x10000u,0x3000u,4u);
+            C(info==0x71000000u);
+            C(void_vm_query(exe,info)==28u);
+            C(MEM32(info+0u)==exe && MEM32(info+4u)==exe);
+            C(MEM32(info+8u)==0x40u && MEM32(info+16u)==0x1000u);
+            MEM8(exe+0x200u)=0xA5u; MEM8(exe+0x201u)=0x5Au;
+            const uint8_t needle[2]={0xA5u,0x5Au}; uint32_t hits[4]={0};
+            C(void_vm_find(needle,2,hits,4)==1 && hits[0]==exe+0x200u);
+            uint64_t committed=0,reserved=0,resident=0;
+            void_vm_stats(&committed,&reserved,&resident);
+            C(committed>0 && reserved>0 && resident==committed);
+            C(void_vm_claim(0x70001000u,4096u,4u));
+            C(void_vm_writable(0x70001000u,4096u));
+            C(void_vm_free(0x70001000u,0u,0x8000u));
+            C(void_fault_guest(0,&va)==0);
             printf("PASS: upstream-style ADDR/GPTR/GVA/MEM32 translation\\n");
             printf("PASS: exact Sims2EP9 and IJL fixed image VAs\\n");
             printf("PASS: VM reserve/commit/protect/decommit/recommit/release\\n");
             printf("PASS: read/write metadata and zero-on-recommit\\n");
+            printf("PASS: query/find/stats/claim/fault compatibility surface\\n");
             printf("METRIC: committed=%llu peak=%llu\\n",
               (unsigned long long)void_vm_committed_bytes(),
               (unsigned long long)void_vm_peak_bytes());
