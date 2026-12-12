@@ -20,3 +20,4 @@ jobs:
           git clone --filter=blob:none https://github.com/phys-winner/pc_decomp_ts2.git upstream
           git -C upstream checkout 3bebe11e1067af564a3e43e3b943a6a8ed82413b
           python nagori/patch_native_overrides.py --root upstream --self-test
+          python nagori/patch_native_overrides.py --root upstream --list-host-sources
