@@ -36,6 +36,7 @@ typedef struct {
     uint32_t base, size, first_page, page_count;
     uint8_t *backing;
     uint8_t used;
+    uint32_t allocation_protection;
 } guest_region;
 
 static uint8_t *page_table[PAGES];
@@ -74,7 +75,7 @@ static uint32_t find_free_base(uint32_t size) {
     }
     return 0;
 }
-static uint32_t reserve_exact(uint32_t base,uint32_t size) {
+static uint32_t reserve_exact(uint32_t base,uint32_t size,uint32_t protection) {
     if(!size || (base&(PAGE_SIZE-1)) || (size&(PAGE_SIZE-1)) ||
        (uint64_t)base+size>GUEST_USER_TOP) return 0;
     uint32_t first=base>>PAGE_SHIFT, count=size>>PAGE_SHIFT;
@@ -82,7 +83,7 @@ static uint32_t reserve_exact(uint32_t base,uint32_t size) {
     uint32_t slot;
     for(slot=0;slot<MAX_REGIONS && regions[slot].used;slot++) {}
     if(slot==MAX_REGIONS) return 0;
-    regions[slot]=(guest_region){base,size,first,count,NULL,1};
+    regions[slot]=(guest_region){base,size,first,count,NULL,1,protection};
     for(uint32_t i=0;i<count;i++) {
         page_owner[first+i]=(uint16_t)(slot+1);
         page_state[first+i]=ST_RESERVE;
@@ -137,7 +138,7 @@ uint32_t void_vm_alloc(uint32_t address,uint32_t size,uint32_t type,uint32_t pro
     if(type&MEM_RESERVE_) {
         if(!address) { span=(size+PAGE_SIZE-1)&~(PAGE_SIZE-1); span=(span+GRANULE-1)&~(GRANULE-1); base=find_free_base(span); }
         else span=(span+GRANULE-1)&~(GRANULE-1);
-        if(!base || !reserve_exact(base,span)) return 0;
+        if(!base || !reserve_exact(base,span,protect)) return 0;
         if(type&MEM_COMMIT_) {
             uint32_t cbase=address?address&~(PAGE_SIZE-1):base;
             uint32_t cend=(uint32_t)(((uint64_t)address+size+PAGE_SIZE-1)&~(uint64_t)(PAGE_SIZE-1));
@@ -228,7 +229,7 @@ uint32_t void_vm_query(uint32_t address,uint32_t info) {
     }
     MEM32(info+0)=page<<PAGE_SHIFT;
     MEM32(info+4)=state==ST_FREE?0:region_base;
-    MEM32(info+8)=state==ST_FREE?0:regions[owner-1].base;
+    MEM32(info+8)=state==ST_FREE?0:regions[owner-1].allocation_protection;
     MEM32(info+12)=(end-page)<<PAGE_SHIFT;
     MEM32(info+16)=state==ST_FREE?0x10000u:state==ST_RESERVE?MEM_RESERVE_:MEM_COMMIT_;
     MEM32(info+20)=state==ST_COMMIT?protection:0;
@@ -273,7 +274,7 @@ int void_guest_reserve(void) { return 1; }
 int void_vm_claim(uint32_t address,uint32_t size,uint32_t protection) {
     if(!size || !valid_protection(protection) || (address&(PAGE_SIZE-1))) return 0;
     uint32_t span=(uint32_t)(((uint64_t)size+PAGE_SIZE-1)&~(uint64_t)(PAGE_SIZE-1));
-    if(!reserve_exact(address,span)) return 0;
+    if(!reserve_exact(address,span,protection)) return 0;
     if(!commit_range(address,span,protection)) {
         void_vm_free(address,0,MEM_RELEASE_);
         return 0;
