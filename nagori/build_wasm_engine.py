@@ -69,7 +69,8 @@ def main():
     extra = [
         root / "nagori/wasm_guest_memory.c",
         root / "nagori/wasm_guest_heap.c",
-        root / "nagori/wasm_android_shims.c",\n        root / "nagori/wasm_gl_compat.c",
+        root / "nagori/wasm_android_shims.c",
+        root / "nagori/wasm_gl_compat.c",
         root / "nagori/wasm_egl_shim.c",
         root / "nagori/wasm_main.c",
         root / "nagori/wasmfs_bridge.c",
@@ -90,7 +91,8 @@ def main():
         "-O0", "-g0", "-fno-strict-aliasing", "-fwrapv", "-fno-strict-overflow",
         "-fvisibility=hidden", "-fPIC", "-ffp-contract=off", "-fno-math-errno",
         "-ffunction-sections", "-fdata-sections", "-fno-builtin", "-msimd128",
-        "-pthread", "-Wno-everything", "-sUSE_ZLIB=1",\n        "-include", str(port / "nagori/wasm_posix_compat.h"),
+        "-pthread", "-Wno-everything", "-sUSE_ZLIB=1",
+        "-include", str(port / "nagori/wasm_posix_compat.h"),
     ]
     includes = [
         "-I" + str(root),
