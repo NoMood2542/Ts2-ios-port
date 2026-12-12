@@ -55,6 +55,9 @@ jobs:
             if(!eglMakeCurrent(d,surface,surface,ctx)) {
               printf("FAIL: eglMakeCurrent error=0x%04X\\n",eglGetError()); return 5;
             }
+            if(eglGetCurrentContext()!=ctx) {
+              printf("FAIL: EGL current-context tracking mismatch\\n"); return 8;
+            }
             const char *version=(const char*)glGetString(GL_VERSION);
             const char *renderer=(const char*)glGetString(GL_RENDERER);
             if(!version || !renderer) { printf("FAIL: GL strings unavailable\\n"); return 6; }
@@ -71,6 +74,9 @@ jobs:
             printf("GL_RENDERER: %s\\n",renderer);
             printf("PASS: EGL window surface on OffscreenCanvas worker; WebGL2 clear/swap\\n");
             eglMakeCurrent(d,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT);
+            if(eglGetCurrentContext()!=EGL_NO_CONTEXT) {
+              printf("FAIL: EGL current-context did not clear\\n"); return 9;
+            }
             eglDestroySurface(d,surface); eglDestroyContext(d,ctx); eglTerminate(d);
             return 0;
           }
