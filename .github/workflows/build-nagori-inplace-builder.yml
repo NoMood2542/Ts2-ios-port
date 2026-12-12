@@ -7,6 +7,7 @@ on:
     paths:
       - ".github/workflows/build-nagori-inplace-builder.yml"
       - "ios/ZipOverlayBuilder/**"
+      - "tools/zip_overlay_smoke/**"
 
 permissions:
   contents: read
