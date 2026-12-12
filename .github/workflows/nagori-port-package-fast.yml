@@ -31,7 +31,7 @@ jobs:
           if(!scripts.length) throw new Error('No inline loader script found');
           for(const s of scripts) new vm.Script(s[1]);
           const m=JSON.parse(fs.readFileSync('nagori/port.windows.template.json','utf8'));
-          if(!m.data||m.data.kind!=='pc-folder'||m.data.root!=='Sims2'||!m.data.required.includes('Base/TSData/Control/control0.dat')) throw new Error('Nagori PC data-root marker manifest mismatch');
+          if(!m.data||m.data.kind!=='pc-folder'||m.data.root!=='Sims2'||m.data.required!=='Base/TSData/Control/control0.dat') throw new Error('Nagori PC data-root marker manifest mismatch');
           console.log('PASS: loader syntax and no-extraction manifest');
           JS
       - name: Download previously verified engine artifact
@@ -90,7 +90,7 @@ jobs:
               p=root/name
               assert p.is_file() and p.stat().st_size>0, f'missing/empty {name}'
           manifest=json.loads((root/'port.json').read_text())
-          assert manifest['data']=={'kind':'pc-folder','root':'Sims2','required':['Base/TSData/Control/control0.dat']}
+          assert manifest['data']=={'kind':'pc-folder','root':'Sims2','required':'Base/TSData/Control/control0.dat'}
           marker=root/'Sims2/Base/TSData/Control/control0.dat'
           assert marker.read_text()=='USER_GAME_ARCHIVE_REQUIRED\n'
           forbidden={'Sims2EP9.exe','ijl15.dll'}
