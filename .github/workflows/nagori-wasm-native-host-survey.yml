@@ -1,0 +1,52 @@
+name: Nagori WASM native host portability survey
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/nagori-wasm-native-host-survey.yml
+      - nagori/patch_recomp_types.py
+      - nagori/wasm_guest_memory.h
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  host-survey:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 3.1.74
+          actions-cache-folder: emsdk-cache
+      - name: Survey pinned native override source portability
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none https://github.com/phys-winner/pc_decomp_ts2.git upstream
+          git -C upstream checkout 3bebe11e1067af564a3e43e3b943a6a8ed82413b
+          cp nagori/wasm_guest_memory.h upstream/wasm_guest_memory.h
+          python nagori/patch_recomp_types.py --root upstream
+          sources=(
+            crt_native.c kernel32.c sims2_audio.c sims2_bc1.c sims2_extender.c
+            sims2_fast.c sims2_loading.c sims2_patches.c sims2_previews.c
+            sims2_settings.c sims2_shaderasm.c sims2_shims.c sims2_tooltip.c
+            sims2_touch.c sims2_ui_quality.c
+          )
+          pass=0
+          fail=0
+          for name in "${sources[@]}"; do
+            src="upstream/android/host/$name"
+            log="/tmp/${name}.log"
+            if emcc -DVOID_MEM_DIAG_IMPL -Iupstream -Iupstream/android/host \
+              -Iupstream/android/runtime -Iupstream/android/render -Iupstream/android/texconv \
+              -Iupstream/reference/mojoshader -O2 -Wno-everything -fsyntax-only "$src" >"$log" 2>&1; then
+              echo "PORTABLE: $name"
+              pass=$((pass+1))
+            else
+              echo "BLOCKED: $name"
+              sed -n '1,12p' "$log"
+              fail=$((fail+1))
+            fi
+          done
+          echo "SUMMARY: portable=$pass blocked=$fail total=${#sources[@]}"
+          test "$pass" -gt 0
