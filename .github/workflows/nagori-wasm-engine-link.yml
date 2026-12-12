@@ -6,6 +6,7 @@ on:
     paths:
       - .github/workflows/nagori-wasm-engine-link.yml
       - nagori/build_wasm_engine.py
+      - nagori/extract_remote_zip_members.py
       - nagori/wasm-engine-link-trigger.txt
       - nagori/patch_native_overrides.py
       - nagori/patch_wasm_host.py
@@ -60,35 +61,13 @@ jobs:
           JSON.parse(fs.readFileSync('nagori/port.windows.template.json','utf8'));
           console.log('PASS: Nagori loader JS and Windows import manifest parse');
           JS
-      - name: Download and verify private Windows Legacy source
+      - name: Range-extract and verify private Windows Legacy source
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/sims2"
-          curl --fail --location --show-error --retry 5 --retry-all-errors \
-            --retry-delay 5 --connect-timeout 30 --max-time 5400 \
-            --output "$RUNNER_TEMP/sims2/source.zip" \
-            'https://dl.apkvision.net/the-sims-2/The-Sims-2-apkvision.zip'
-          python3 - <<'PY'
-          import hashlib, os, zipfile
-          from pathlib import Path
-          archive=Path(os.environ["RUNNER_TEMP"])/"sims2/source.zip"
-          expected={
-            "EP9/TSBin/Sims2EP9.exe":("upstream/original/Sims2EP9.exe","7b65c2e8cb3100368d3e10db422768d99ef07169a7cee3aa30e6908aefd0ea88"),
-            "EP9/TSBin/ijl15.dll":("upstream/original/ijl15.dll","41d37bfb0a39017497e0aa373dc01f71ac9c5046c75f7cd269bee52112a5f3a1"),
-          }
-          with zipfile.ZipFile(archive) as z:
-            bad=z.testzip()
-            if bad: raise SystemExit(f"ZIP CRC failure: {bad}")
-            names=set(z.namelist())
-            for member,(dest,wanted) in expected.items():
-              if member not in names: raise SystemExit(f"Required source missing: {member}")
-              data=z.read(member); actual=hashlib.sha256(data).hexdigest()
-              if actual!=wanted: raise SystemExit(f"Hash mismatch for {member}: {actual}")
-              Path(dest).write_bytes(data)
-              print(f"VERIFIED {member}: {len(data)} bytes SHA256={actual}")
-          print("PASS: private game inputs match pinned source hashes")
-          PY
-          rm -f "$RUNNER_TEMP/sims2/source.zip"
+          python3 nagori/extract_remote_zip_members.py --output upstream
+          test -s upstream/original/Sims2EP9.exe
+          test -s upstream/original/ijl15.dll
+          echo "PASS: only the two hash-pinned runtime binaries were transferred"
       - name: Install pinned lifter dependencies and lift both modules
         run: |
           set -euo pipefail
