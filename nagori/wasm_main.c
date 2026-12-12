@@ -29,7 +29,7 @@ static const char *env_or(const char *key, const char *fallback) {
 
 int main(void) {
     const char *game = env_or("S2_GAME_ROOT", "/Sims2");
-    const char *data = env_or("S2_DATA_ROOT", "/home/userdata");
+    const char *data = env_or("S2_DATA_ROOT", "/home");
     const char *images = env_or("S2_IMAGES_ROOT", "/images");
     if (!getenv("S2_SCREEN")) setenv("S2_SCREEN", "1024x768", 0);
     if (mkdir("/home", 0775) && errno != EEXIST) return 70;
