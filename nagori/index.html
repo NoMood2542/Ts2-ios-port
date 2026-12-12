@@ -11,8 +11,6 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080b12;col
 #view{width:min(100vw,133.3333vh);height:min(100vh,75vw);max-width:100vw;max-height:100vh;aspect-ratio:4/3;display:block;background:#000;touch-action:none;outline:none}
 #canvas{position:fixed;left:-10000px;top:0;width:1024px;height:768px;opacity:0;pointer-events:none}
 #status{position:fixed;left:8px;right:8px;top:8px;max-height:25vh;overflow:auto;pointer-events:none;color:#cbd5e1;text-shadow:0 1px 3px #000;font:12px ui-monospace,monospace;white-space:pre-wrap;opacity:.82}
-#picker{position:fixed;z-index:9999;left:16px;right:16px;top:50%;transform:translateY(-50%);padding:20px;border:1px solid #64748b;border-radius:14px;background:#111827;color:#f8fafc;box-shadow:0 12px 40px #0009;pointer-events:auto;max-height:80vh;overflow:auto}#picker[hidden]{display:none}
-#picker h2{font-size:19px;margin:0 0 8px}#picker p{line-height:1.5;color:#cbd5e1}#archive{display:block;box-sizing:border-box;width:100%;min-height:56px;margin-top:16px;padding:10px;border:1px solid #94a3b8;border-radius:10px;background:#1e293b;color:#fff;font:600 16px system-ui,sans-serif;touch-action:manipulation}#archive::file-selector-button{min-height:42px;margin-right:10px;padding:8px 14px;border:0;border-radius:8px;background:#2563eb;color:#fff;font:600 15px system-ui,sans-serif}
 
 </style>
 </head>
@@ -23,15 +21,11 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080b12;col
 
 \n<pre id="status">The Sims 2: Legacy Collection
 Preparing Nagori runtime…</pre>
-<div id="picker" hidden><h2>Import your Sims 2 game ZIP</h2><p>Tap <b>Choose File</b> and select your original Sims 2 Legacy Collection ZIP from the iPhone Files app. The ZIP is read in place: no full extraction, repacking, or second game copy.</p><input id="archive" type="file" accept=".zip,application/zip" aria-label="Choose original Sims 2 ZIP"></div>
-<script src="zip64_stream.js"></script>
 <script src="shrek2-glue.js"></script>
 <script>
 (() => {
 'use strict';
 const canvas=document.getElementById('canvas'), view=document.getElementById('view'), status=document.getElementById('status');
-const picker=document.getElementById('picker'), archiveInput=document.getElementById('archive');
-let zipFetch=null, zipMode=false, zipIndex=null;
 let viewCtx=null, view2d=null;
 function showFrame(bitmap){
   if(!bitmap)return;
@@ -192,37 +186,9 @@ pollNativeNagoriPad();
 window.addEventListener('blur',releaseNativePad);
 window.addEventListener('pagehide',releaseNativePad);
 
-function chooseArchive(){
-  // iOS WebKit only presents the Files picker reliably from a direct user
-  // activation. Do not call input.click() here: start()/fileIndex() is async,
-  // so that synthetic click has no trusted tap behind it. Show a real,
-  // visible file input and let the user tap its native Choose File control.
-  picker.hidden=false;
-  return new Promise((resolve,reject)=>{
-    const cleanup=()=>{
-      archiveInput.removeEventListener('change',onChange);
-      archiveInput.removeEventListener('cancel',onCancel);
-    };
-    const onChange=()=>{
-      const file=archiveInput.files&&archiveInput.files[0];
-      cleanup();
-      if(!file){reject(new Error('No ZIP archive selected'));return;}
-      resolve(file);
-    };
-    const onCancel=()=>{
-      cleanup();
-      log('ZIP selection cancelled. Tap Choose File to try again.');
-    };
-    archiveInput.addEventListener('change',onChange,{once:true});
-    archiveInput.addEventListener('cancel',onCancel,{once:true});
-  });
-}
 function hasCompleteGame(list){
-  const paths=new Set((list||[]).map(x=>String(x.path||'').replace(/^\/+/, '')));
+  const paths=new Set((list||[]).map(x=>String(x.path||'').replace(/^\\/+/, '')));
   const bootstrap=['Base/TSData/Control/control0.dat','EP9/TSBin/Sims2EP9.exe','EP9/TSBin/ijl15.dll'];
-  // A tiny Nagori import seed contains only these bootstrap files. Do not
-  // mistake that seed for a complete game installation: prompt for the
-  // original archive so the virtual filesystem receives the full directory.
   return (list||[]).length>1000 && bootstrap.every(p=>paths.has(p));
 }
 async function fileIndex(){
@@ -230,27 +196,18 @@ async function fileIndex(){
     const manifest=await fetch('nagori-files.json');
     if(manifest.ok){
       const parsed=glue.parseManifest(await manifest.json());
-      if(parsed && hasCompleteGame(parsed.list)){log('Runtime file manifest: '+parsed.list.length+' game files');return {list:parsed.list,packed:parsed.packed};}
-      if(parsed)log('Bundled data is only an import placeholder; select your original game ZIP.');
+      if(parsed && hasCompleteGame(parsed.list)){log('Embedded game manifest: '+parsed.list.length+' files');return {list:parsed.list,packed:parsed.packed};}
     }
+  }catch(e){log('No packed game manifest: '+e.message);}
+  try{
     const r=await fetch('/disc-files/index.txt');
     if(r.ok){
       const list=glue.parseIndex(await r.text());
-      if(hasCompleteGame(list)){log('Nagori folder source: '+list.length+' game files');return {list,packed:null};}
-      if(list.length)log('Nagori data folder is an import placeholder; original ZIP required.');
+      if(hasCompleteGame(list)){log('Nagori PC-folder mount: '+list.length+' game files');return {list,packed:null};}
+      throw new Error('Nagori exposed a data index, but it does not contain the complete Sims 2 game folder.');
     }
-  }catch(e){log('No folder index: '+e.message);}
-  log('Choose your original Sims 2 ZIP in the Files picker…');
-  const file=await chooseArchive();
-  log('Reading ZIP directory ('+(file.size/1073741824).toFixed(2)+' GiB); no extraction or copy…');
-  if(!window.NagoriZip64)throw new Error('ZIP64 reader failed to load');
-  zipIndex=await window.NagoriZip64.parse(file);
-  const required=['Base/TSData/Control/control0.dat','EP9/TSBin/Sims2EP9.exe','EP9/TSBin/ijl15.dll'];
-  for(const path of required)if(!zipIndex.byPath.has(path))throw new Error('Required game file missing from ZIP: '+path);
-  zipFetch=window.NagoriZip64.createReader(zipIndex,32*1024*1024);
-  zipMode=true;picker.hidden=true;
-  log('ZIP index PASS: '+zipIndex.list.length+' files; archive stays in place; decompressed block cache capped at 32 MB');
-  return {list:zipIndex.list,packed:null,zip:true};
+  }catch(e){log('PC-folder index unavailable: '+e.message);}
+  throw new Error('No complete Sims 2 game folder is mounted. Import the self-contained Sims2-Legacy-Nagori.port.zip. The in-game file picker is not supported.');
 }
 function mkdir(path){try{Module.FS.mkdirTree(path);}catch(e){if(!e||e.errno!==20&&e.errno!==17)throw e;}}
 function adoptWorker(w,boot){
@@ -262,7 +219,6 @@ function adoptWorker(w,boot){
   w.addEventListener('message',e=>{
     const d=e.data||{};
     if(d.nagoriFrame){showFrame(d.nagoriFrame);return;}
-    if(d.ufrontGlue==='fetch' && workerBoot.gate && zipFetch){glue.serveGate(workerBoot.gate,d.seq,{fetch:zipFetch}).catch(e=>log('ZIP read gate: '+e));return;}
     if(d.nagoriFrameError){log('Frame transfer error: '+d.nagoriFrameError);return;}
     if(d.ufrontChannel==='up')log('Game file worker ready ('+d.files+' files)');
     if(d.ufrontChannel==='error')log('Worker filesystem error: '+d.message);
@@ -304,13 +260,10 @@ async function start(){
     log('Mounted '+created.created+' files ('+(plan.bytes/1073741824).toFixed(2)+' GiB logical)');
     FS.chdir('/Sims2');
     const boot={
-      ufrontChannel:'nagori',base:zipMode?'/__sims2zip__/':'/disc-files/',backend,
+      ufrontChannel:'nagori',base:'/disc-files/',backend,
       paths:list.map(x=>x.path),sizes:list.map(x=>x.size),bind:mainFs.bindings(),
-      packed,blockKB:256,cacheMB:16,fetchVia:zipMode?'main':'xhr',
-      gate:zipMode?true:undefined,
-      gateTimeoutMs:30000,hello:true
+      packed,blockKB:256,cacheMB:16,fetchVia:'xhr',hello:true
     };
-    if(zipMode && !boot.gate)throw new Error('Could not enable Nagori ZIP read gate');
     const PT=Module.PThread;
     if(!PT)throw new Error('Emscripten pthread runtime is unavailable');
     for(const w of PT.unusedWorkers)adoptWorker(w,boot);
