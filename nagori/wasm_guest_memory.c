@@ -153,7 +153,10 @@ uint32_t void_vm_alloc(uint32_t address,uint32_t size,uint32_t type,uint32_t pro
         if(type&MEM_COMMIT_) {
             uint32_t cbase=address?address&~(PAGE_SIZE-1):base;
             uint32_t cend=(uint32_t)(((uint64_t)address+size+PAGE_SIZE-1)&~(uint64_t)(PAGE_SIZE-1));
-            if(!commit_range(cbase,cend-cbase,protect)) return 0;
+            if(!commit_range(cbase,cend-cbase,protect)) {
+                void_vm_free(base,0,MEM_RELEASE_);
+                return 0;
+            }
         }
         return base;
     }
@@ -229,8 +232,8 @@ static int access_ok(uint32_t address,uint32_t size,int write) {
     if(end>0x100000000ull) return 0;
     for(uint32_t p=address>>PAGE_SHIFT;p<=(uint32_t)((end-1)>>PAGE_SHIFT);p++) {
         uint32_t prot=page_protection[p]&0xffu;
-        if(page_state[p]!=ST_COMMIT || prot==PAGE_NOACCESS_ ||
-           (write && (prot==PAGE_READONLY_ || prot==PAGE_EXECUTE_ || prot==PAGE_EXECUTE_READ_))) return 0;
+        if(page_state[p]!=ST_COMMIT || prot==PAGE_NOACCESS_ || prot==PAGE_EXECUTE_ ||
+           (write && (prot==PAGE_READONLY_ || prot==PAGE_EXECUTE_READ_))) return 0;
     }
     return 1;
 }
@@ -263,7 +266,9 @@ int void_vm_find(const uint8_t *pattern,uint32_t length,uint32_t *hits,int max) 
     if(!pattern || !length || !hits || max<=0) return 0;
     int found=0;
     for(uint32_t page=0;page<PAGES && found<max;page++) {
-        if(page_state[page]!=ST_COMMIT || (page_protection[page]&0xffu)==PAGE_NOACCESS_) continue;
+        if(page_state[page]!=ST_COMMIT ||
+           (page_protection[page]&0xffu)==PAGE_NOACCESS_ ||
+           (page_protection[page]&0xffu)==PAGE_EXECUTE_) continue;
         uint32_t base=page<<PAGE_SHIFT;
         const uint8_t *bytes=(const uint8_t*)void_guest_translate(base);
         if(!bytes) continue;
