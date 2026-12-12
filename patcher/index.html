@@ -26,7 +26,7 @@ button:disabled{opacity:.45}small{color:#93a4bb;line-height:1.5;display:block;ma
 <div class="card">
 <label for="base">1. Select the engine package</label>
 <input id="base" type="file" accept=".zip,.port.zip,application/zip">
-<small>Choose the 178 MB Sims2-Legacy-Nagori.port.zip from the GitHub Actions artifact.</small>
+<small>Choose the downloaded GitHub Actions artifact ZIP directly, or its inner Sims2-Legacy-Nagori.port.zip. The patcher can open either one.</small>
 </div>
 <div class="card">
 <label for="game">2. Select your original Sims 2 Legacy ZIP</label>
@@ -62,11 +62,22 @@ async function build(){
  try{
   const baseFile=baseInput.files[0],gameFile=gameInput.files[0];
   if(!baseFile||!gameFile)throw Error("Choose both ZIP files.");
-  status("Opening engine package…");
+  status("Opening engine package or GitHub Actions artifact…");
   baseZip=await openZip(baseFile);
-  const baseEntries=baseZip.entries.filter(e=>!e.directory);
-  const baseNames=new Set(baseEntries.map(e=>cleanPath(e.filename)));
-  for(const name of ["index.html","port.json","sims2_recomp.js","sims2_recomp.wasm"])if(!baseNames.has(name))throw Error("Engine package missing "+name+". Select the original GitHub Actions engine artifact ZIP contents.");
+  let baseEntries=baseZip.entries.filter(e=>!e.directory);
+  let baseNames=new Set(baseEntries.map(e=>cleanPath(e.filename)));
+  // GitHub Actions downloads an outer artifact ZIP containing the actual .port.zip.
+  // Unwrap that one nested package automatically so the user need not extract it first.
+  if(!baseNames.has("index.html")){
+   const nested=baseEntries.filter(e=>cleanPath(e.filename).toLowerCase().endsWith("sims2-legacy-nagori.port.zip"));
+   if(nested.length!==1)throw Error("Could not find exactly one Sims2-Legacy-Nagori.port.zip inside the selected artifact. Choose the downloaded GitHub Actions artifact ZIP or the inner .port.zip.");
+   const innerBlob=await entryBlob(nested[0]);
+   await baseZip.reader.close();
+   baseZip=await openZip(innerBlob);
+   baseEntries=baseZip.entries.filter(e=>!e.directory);
+   baseNames=new Set(baseEntries.map(e=>cleanPath(e.filename)));
+  }
+  for(const name of ["index.html","port.json","sims2_recomp.js","sims2_recomp.wasm"])if(!baseNames.has(name))throw Error("Engine package missing "+name+". Select the GitHub Actions artifact ZIP or its inner .port.zip.");
   if(!baseNames.has(marker))throw Error("Engine package does not contain the expected placeholder; wrong engine package selected.");
   const portEntry=baseEntries.find(e=>cleanPath(e.filename)==="port.json");
   const portBlob=await entryBlob(portEntry),port=JSON.parse(await portBlob.text());
