@@ -61,7 +61,31 @@ function createReader(index,maxCacheBytes){
   let b=get(e,no);if(b)return b;if(!e.state||no<e.state.nextBlock)await reset(e);
   while(e.state.nextBlock<=no&&!e.state.done)await makeBlock(e);
   b=get(e,no);if(!b)throw Error('Could not inflate ZIP member block: '+e.path+' #'+no);return b;}
- return async function(url,options){const prefix='/__sims2zip__/';if(!String(url).startsWith(prefix))return new Response(null,{status:404});const path=decodeURIComponent(String(url).slice(prefix.length)),e=index.byPath.get(path);if(!e)return new Response(null,{status:404});const m=/bytes=(\d+)-(\d+)/.exec(options&&options.headers&&options.headers.Range||'');if(!m)return new Response(null,{status:416});const start=Number(m[1]),end=Math.min(Number(m[2]),e.size-1);if(start<0||end<start||start>=e.size)return new Response(null,{status:416});const out=new Uint8Array(end-start+1);let pos=start,w=0;while(pos<=end){const no=Math.floor(pos/BLOCK),b=await block(e,no),inside=pos-no*BLOCK,n=Math.min(end-pos+1,b.length-inside);if(n<=0)throw Error('ZIP range did not yield requested bytes');out.set(b.subarray(inside,inside+n),w);w+=n;pos+=n;}return new Response(out,{status:206,headers:{'Content-Range':'bytes '+start+'-'+end+'/'+e.size,'Content-Length':String(out.length)}});};
+ return async function(url,options){
+  const prefix='/__sims2zip__/';
+  if(!String(url).startsWith(prefix))return new Response(null,{status:404});
+  const path=decodeURIComponent(String(url).slice(prefix.length)),e=index.byPath.get(path);
+  if(!e)return new Response(null,{status:404});
+  const m=/bytes=(\d+)-(\d+)/.exec(options&&options.headers&&options.headers.Range||'');
+  if(!m)return new Response(null,{status:416});
+  const start=Number(m[1]),end=Math.min(Number(m[2]),e.size-1);
+  if(start<0||end<start||start>=e.size)return new Response(null,{status:416});
+  // A compressed member has one sequential inflater. Serialize requests for
+  // the same entry so two pthreads cannot advance that stream concurrently.
+  const previous=e.lock||Promise.resolve();
+  let release;
+  e.lock=new Promise(resolve=>{release=resolve;});
+  await previous;
+  try{
+    const out=new Uint8Array(end-start+1);let pos=start,w=0;
+    while(pos<=end){
+      const no=Math.floor(pos/BLOCK),b=await block(e,no),inside=pos-no*BLOCK,n=Math.min(end-pos+1,b.length-inside);
+      if(n<=0)throw Error('ZIP range did not yield requested bytes');
+      out.set(b.subarray(inside,inside+n),w);w+=n;pos+=n;
+    }
+    return new Response(out,{status:206,headers:{'Content-Range':'bytes '+start+'-'+end+'/'+e.size,'Content-Length':String(out.length)}});
+  }finally{release();}
+ };
 }
 root.NagoriZip64={parse,createReader,BLOCK,DEFAULT_CACHE};
 })(typeof self!=='undefined'?self:globalThis);
