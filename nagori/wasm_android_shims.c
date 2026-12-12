@@ -45,3 +45,31 @@ void void_android_game_exited(int code) {
     void_log("[wasm] game exited with %d",code);
 }
 int void_android_game_started(void) { return 1; }
+
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#include <sys/random.h>
+#include <sys/types.h>
+#include <errno.h>
+
+EM_JS(int, nagori_crypto_random, (void *buffer, size_t length), {
+    try {
+        if (!globalThis.crypto || typeof crypto.getRandomValues !== 'function') return -1;
+        var start = buffer >>> 0;
+        for (var offset = 0; offset < length; offset += 65536) {
+            var end = Math.min(length, offset + 65536);
+            crypto.getRandomValues(HEAPU8.subarray(start + offset, start + end));
+        }
+        return 0;
+    } catch (error) {
+        return -1;
+    }
+});
+
+ssize_t getrandom(void *buffer, size_t length, unsigned int flags)
+{
+    if (flags) { errno = EINVAL; return -1; }
+    if (length && nagori_crypto_random(buffer, length) != 0) { errno = EIO; return -1; }
+    return (ssize_t)length;
+}
+#endif
