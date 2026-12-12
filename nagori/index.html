@@ -105,8 +105,12 @@ function chooseArchive(){
   });
 }
 function hasCompleteGame(list){
-  const paths=new Set((list||[]).map(x=>String(x.path||'').replace(/^\/+/, '')));
-  return ['Base/TSData/Control/control0.dat','EP9/TSBin/Sims2EP9.exe','EP9/TSBin/ijl15.dll'].every(p=>paths.has(p));
+  const paths=new Set((list||[]).map(x=>String(x.path||'').replace(/^\\/+/, '')));
+  const bootstrap=['Base/TSData/Control/control0.dat','EP9/TSBin/Sims2EP9.exe','EP9/TSBin/ijl15.dll'];
+  // A tiny Nagori import seed contains only these bootstrap files. Do not
+  // mistake that seed for a complete game installation: prompt for the
+  // original archive so the virtual filesystem receives the full directory.
+  return (list||[]).length>1000 && bootstrap.every(p=>paths.has(p));
 }
 async function fileIndex(){
   try{
