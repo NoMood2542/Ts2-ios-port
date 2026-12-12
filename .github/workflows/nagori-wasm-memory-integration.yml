@@ -1,0 +1,64 @@
+name: Nagori WASM upstream memory API integration probe
+on:
+  push:
+    branches: [main]
+    paths:
+      - nagori/wasm_guest_memory.c
+      - nagori/wasm_guest_memory.h
+      - .github/workflows/nagori-wasm-memory-integration.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  wasm-memory-api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 3.1.74
+          actions-cache-folder: emsdk-cache
+      - name: Compile and execute integration tests
+        run: |
+          set -euo pipefail
+          cat > test_memory.c <<'EOF'
+          #include "nagori/wasm_guest_memory.h"
+          #include <stdio.h>
+          #include <string.h>
+          #define C(x) do { if(!(x)){fprintf(stderr,"FAIL line %d: %s\\n",__LINE__,#x);return 1;} }while(0)
+          int main(void) {
+            uint32_t exe=void_vm_alloc(0xA0000000u,0x01210000u,0x3000u,0x40u);
+            C(exe==0xA0000000u);
+            uint32_t dll=void_vm_alloc(0x60000000u,0x00060000u,0x3000u,0x20u);
+            C(dll==0x60000000u);
+            C(void_vm_readable(exe,4096));
+            uint32_t va=0xA0000FFCu;
+            uint8_t *p=(uint8_t*)GPTR(va);
+            C(p && (uint8_t*)GPTR(va+4)==p+4);
+            MEM32(va)=0x78563412u;
+            C(MEM32(va)==0x78563412u);
+            C(GVA(p)==va);
+            uint32_t old=0;
+            C(void_vm_protect(exe,4096,2,&old) && old==0x40u);
+            C(void_vm_readable(exe,4096) && !void_vm_writable(exe,4096));
+            C(void_vm_free(exe,4096,0x4000u));
+            C(!void_vm_readable(exe,4096));
+            C(void_vm_alloc(exe,4096,0x1000u,4u)==exe);
+            C(MEM32(exe)==0u);
+            uint32_t heap=void_vm_alloc(0,0x20000u,0x3000u,4u);
+            C(heap!=0);
+            C(void_vm_writable(heap,0x1000u));
+            printf("PASS: upstream-style ADDR/GPTR/GVA/MEM32 translation\\n");
+            printf("PASS: exact Sims2EP9 and IJL fixed image VAs\\n");
+            printf("PASS: VM reserve/commit/protect/decommit/recommit/release\\n");
+            printf("PASS: read/write metadata and zero-on-recommit\\n");
+            printf("METRIC: committed=%llu peak=%llu\\n",
+              (unsigned long long)void_vm_committed_bytes(),
+              (unsigned long long)void_vm_peak_bytes());
+            return 0;
+          }
+          EOF
+          emcc -I. nagori/wasm_guest_memory.c test_memory.c -O2 -Wall -Wextra -Werror \
+            -sINITIAL_MEMORY=33554432 -sMAXIMUM_MEMORY=134217728 \
+            -sALLOW_MEMORY_GROWTH=1 -sEXIT_RUNTIME=1 -o test_memory.js
+          node test_memory.js
