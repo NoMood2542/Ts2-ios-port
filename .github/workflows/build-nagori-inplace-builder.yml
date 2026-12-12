@@ -129,7 +129,7 @@ jobs:
               assert "Sims2/Base/TSData/Control/control0.dat" in z.namelist()
               assert "Sims2/EP9/TSBin/Sims2EP9.exe" in z.namelist()
               assert "Sims2/EP9/TSBin/ijl15.dll" in z.namelist()
-          print("PASS: rootless archive manifest points to the package root and repair CRCs pass")
+          print("PASS: rootless archive paths are normalized under Sims2/ and repair CRCs pass")
           PY
 
       - name: Confirm compressed source archives are rejected without mutation
@@ -147,7 +147,7 @@ jobs:
               for i in range(998): z.writestr(f"The Sims 2/dummy/{i:04}.dat",b"asset")
           PY
           BEFORE="$(shasum -a 256 build/zip-overlay-test/game-deflated.zip | cut -d' ' -f1)"
-          swiftc ios/ZipOverlayBuilder/ZipOverlayCore.swift tools/zip_overlay_smoke/reject_compressed.swift -o build/zip-overlay-test/reject
+          swiftc ios/ZipOverlayBuilder/ZipOverlayCore.swift ios/ZipOverlayBuilder/ZipPackageRepacker.swift tools/zip_overlay_smoke/reject_compressed.swift -o build/zip-overlay-test/reject
           build/zip-overlay-test/reject build/zip-overlay-test/game-deflated.zip build/zip-overlay-test/engine.zip
           AFTER="$(shasum -a 256 build/zip-overlay-test/game-deflated.zip | cut -d' ' -f1)"
           test "$BEFORE" = "$AFTER"
