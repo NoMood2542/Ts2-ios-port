@@ -20,6 +20,8 @@ on:
       - nagori/wasm_main.c
       - nagori/wasmfs_bridge.c
       - nagori/wasmfs_worker.js
+      - nagori/index.html
+      - nagori/port.windows.template.json
       - nagori/include/**
 permissions:
   contents: read
@@ -43,6 +45,19 @@ jobs:
           git -C upstream submodule update --init --recursive
           cp upstream/port.example.json upstream/port.json
           mkdir -p upstream/original upstream/nagori/include/sys upstream/nagori/include/android
+      - name: Validate Nagori loader JavaScript and manifest
+        run: |
+          set -euo pipefail
+          node --check nagori/wasmfs_worker.js
+          node - <<'JS'
+          const fs=require('fs'), vm=require('vm');
+          const html=fs.readFileSync('nagori/index.html','utf8');
+          const scripts=[...html.matchAll(/<script>([\\s\\S]*?)<\\/script>/g)];
+          if(!scripts.length) throw new Error('No inline loader script found');
+          for(const s of scripts) new vm.Script(s[1],{filename:'nagori/index.html'});
+          JSON.parse(fs.readFileSync('nagori/port.windows.template.json','utf8'));
+          console.log('PASS: Nagori loader JS and Windows import manifest parse');
+          JS
       - name: Download and verify private Windows Legacy source
         run: |
           set -euo pipefail
