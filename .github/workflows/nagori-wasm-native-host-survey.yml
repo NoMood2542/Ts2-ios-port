@@ -5,6 +5,7 @@ on:
     paths:
       - .github/workflows/nagori-wasm-native-host-survey.yml
       - nagori/patch_recomp_types.py
+      - nagori/patch_wasm_host.py
       - nagori/wasm_guest_memory.h
   workflow_dispatch:
 permissions:
@@ -29,6 +30,7 @@ jobs:
           git -C upstream/reference/mojoshader apply "$GITHUB_WORKSPACE/upstream/patches/mojoshader.patch"
           cp nagori/wasm_guest_memory.h upstream/wasm_guest_memory.h
           python nagori/patch_recomp_types.py --root upstream
+          python nagori/patch_wasm_host.py --root upstream
           sources=(
             core.c guest_jmp.c strings.c system.c threads.c
             crt_native.c kernel32.c sims2_audio.c sims2_bc1.c sims2_extender.c
