@@ -11,8 +11,8 @@ targets:
     sources:
       - ContentView.swift
       - ZipOverlayCore.swift
-    resources:
-      - NagoriIndex.html
+      - path: NagoriIndex.html
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.nomood2542.sims2nagori.inplacebuilder
