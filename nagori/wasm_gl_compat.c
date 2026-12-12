@@ -4,27 +4,24 @@
 #include <stdio.h>
 #include <limits.h>
 
-typedef void (GL_APIENTRYP nagori_color_mask_i_ext_fn)(GLuint, GLboolean, GLboolean, GLboolean, GLboolean);
-static nagori_color_mask_i_ext_fn color_mask_i_ext;
-static int color_mask_i_checked;
+EM_JS(int, nagori_color_mask_i_oes, (int buffer, int red, int green, int blue, int alpha), {
+    var ext = (typeof GLctx !== "undefined" && GLctx && GLctx.getExtension)
+        ? GLctx.getExtension("OES_draw_buffers_indexed") : null;
+    if (!ext || typeof ext.colorMaskiOES !== "function") return 0;
+    ext.colorMaskiOES(buffer, !!red, !!green, !!blue, !!alpha);
+    return 1;
+});
 
 void wasm_glColorMaski(GLuint buffer, GLboolean red, GLboolean green, GLboolean blue, GLboolean alpha)
 {
-    if (!color_mask_i_checked) {
-        color_mask_i_checked = 1;
-        color_mask_i_ext = (nagori_color_mask_i_ext_fn)emscripten_webgl_get_proc_address("glColorMaskiEXT");
-    }
-    if (color_mask_i_ext) {
-        color_mask_i_ext(buffer, red, green, blue, alpha);
-        return;
-    }
+    if (nagori_color_mask_i_oes((int)buffer, red, green, blue, alpha)) return;
     if (buffer == 0) {
         glColorMask(red, green, blue, alpha);
         return;
     }
     if ((!red || !green || !blue || !alpha)) {
         static int warned;
-        if (!warned++) fprintf(stderr, "[nagori] WebGL EXT_draw_buffers_indexed unavailable; non-default MRT color mask cannot be represented\n");
+        if (!warned++) fprintf(stderr, "[nagori] OES_draw_buffers_indexed unavailable; non-default MRT color mask cannot be represented\n");
     }
 }
 
