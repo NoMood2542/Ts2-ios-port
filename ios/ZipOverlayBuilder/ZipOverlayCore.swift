@@ -510,10 +510,24 @@ enum ZipOverlayBuilder {
         manifest["data"] = data
         let manifestData = try JSONSerialization.data(withJSONObject: manifest, options: [.sortedKeys])
 
-        let replacements = [
+        let readme = """
+        THE SIMS 2: LEGACY COLLECTION — NAGORI PORT PACKAGE
+
+        This package contains the complete game-data tree beneath Sims2/.
+        port.json declares data.root as Sims2 and lists the three required
+        Legacy Collection bootstrap files relative to that folder.
+
+        The launcher expects Nagori to expose the PC-folder data through
+        /disc-files/. Successful ZIP construction does not by itself prove
+        import or gameplay on a device.
+        """
+        var replacements = [
             "port.json": manifestData,
             "index.html": updatedIndexHTML
         ]
+        if source.entries.contains(where: { $0.name == "README.txt" }) {
+            replacements["README.txt"] = Data(readme.utf8)
+        }
         progress("Verified the game tree. Rebuilding entries beneath Sims2/ with a bounded-memory stream…")
         try ZipPackageRepacker.rebuild(
             sourceURL: sourceURL,
