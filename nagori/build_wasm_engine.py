@@ -86,7 +86,7 @@ def main():
         "-O0", "-g0", "-fno-strict-aliasing", "-fwrapv", "-fno-strict-overflow",
         "-fvisibility=hidden", "-fPIC", "-ffp-contract=off", "-fno-math-errno",
         "-ffunction-sections", "-fdata-sections", "-fno-builtin", "-msimd128",
-        "-pthread", "-Wno-everything",
+        "-pthread", "-Wno-everything", "-sUSE_ZLIB=1",
     ]
     includes = [
         "-I" + str(root),
