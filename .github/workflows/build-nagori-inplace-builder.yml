@@ -99,6 +99,7 @@ jobs:
               assert "sims2_recomp.wasm" in names and "index.html" in names
               manifest=json.loads(z.read("port.json"))
               assert manifest["data"][0]["root"]=="The Sims 2"
+              assert manifest["data"][0]["required"]==["Base/TSData/Control/control0.dat"]
               assert z.read("index.html")==b"<html>embedded-game-only</html>"
           print("PASS: appended package opens, CRCs pass, root is mapped, and game files remain present")
           PY
@@ -123,9 +124,10 @@ jobs:
           with zipfile.ZipFile(p) as z:
               assert z.testzip() is None
               m=json.loads(z.read("port.json"))
-              assert m["data"][0]["root"]=="", m["data"][0]["root"]
+              assert m["data"][0]["root"]==".", m["data"][0]["root"]
+              assert m["data"][0]["required"]==["Base/TSData/Control/control0.dat"]
               assert "Base/TSData/Control/control0.dat" in z.namelist()
-          print("PASS: rootless archive accepted and manifest root is empty")
+          print("PASS: rootless archive manifest points to the package root and repair CRCs pass")
           PY
 
       - name: Confirm compressed source archives are rejected without mutation
