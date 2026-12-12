@@ -7,7 +7,9 @@
     if (boot && boot.ufrontChannel === "nagori") {
       try {
         importScripts("shrek2-glue.js");
-        const table = self.ufrontGlue.createWorkerFs({ Module: Module, boot: boot });
+        const glue = self.ufrontGlue || self.shrek2Glue;
+        if (!glue) throw new Error("Nagori filesystem glue is missing");
+        const table = glue.createWorkerFs({ Module: Module, boot: boot });
         Module.UE = Module.UE || {};
         Module.UE.fs = Module.UE.fs || {};
         Module.UE.fs.backend = table;
