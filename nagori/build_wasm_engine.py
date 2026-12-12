@@ -201,6 +201,15 @@ def main():
     ))
     wasm = out / "sims2_recomp.wasm"
     js = out / "sims2_recomp.js"
+    # Keep linker diagnostics, but never include source excerpts or generated C.
+    diagnostic_lines = []
+    for line in (linked.stdout + "\\n" + linked.stderr).splitlines():
+        low = line.lower()
+        if any(token in low for token in ("error:", "wasm-ld:", "undefined symbol:", "duplicate symbol",
+                                          "duplicate definition", "undefined reference", "fatal error:")):
+            clean = line.replace(str(root), "<UPSTREAM>")
+            clean = clean.replace(str(port), "<PORT>")
+            diagnostic_lines.append(clean[:700])
     report = {
         "status": "LINKED_WITH_UNRESOLVED" if linked.returncode == 0 and unresolved else
                   "LINKED" if linked.returncode == 0 else "LINK_FAILED",
@@ -211,6 +220,7 @@ def main():
         "js_bytes": js.stat().st_size if js.exists() else 0,
         "undefined_symbol_count": len(unresolved),
         "undefined_symbols": unresolved[:500],
+        "link_diagnostics": diagnostic_lines[:120],
         "elapsed_seconds": round(time.time()-start,2),
         "private_game_binaries_uploaded": False,
         "generated_game_c_uploaded": False,
