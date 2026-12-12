@@ -146,7 +146,7 @@ jobs:
               p=root/name
               assert p.is_file() and p.stat().st_size>0, f'missing/empty {name}'
           manifest=json.loads((root/'port.json').read_text())
-          assert manifest['data']=={'kind':'pc-folder','root':'Sims2','required':'Base/TSData/Control/control0.dat'}
+          assert manifest['data']==[{'kind':'pc-folder','name':'The Sims 2 Legacy Collection Data','root':'Sims2','required':['Base/TSData/Control/control0.dat']}]
           marker=root/'Sims2/Base/TSData/Control/control0.dat'
           assert marker.read_text()=='USER_GAME_ARCHIVE_REQUIRED\n'
           forbidden={'Sims2EP9.exe','ijl15.dll'}
