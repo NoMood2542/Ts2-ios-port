@@ -1,0 +1,38 @@
+name: Deploy Sims 2 Nagori browser patcher
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - patcher/**
+      - .github/workflows/deploy-nagori-patcher.yml
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: nagori-patcher-pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: \${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate browser patcher source
+        run: |
+          set -euo pipefail
+          test -s patcher/index.html
+          grep -q 'ZipReader' patcher/index.html
+          grep -q 'Sims2/' patcher/index.html
+          grep -q 'level:0' patcher/index.html
+          echo "PASS: browser patcher source contains ZIP reader, game root mapping, and STORE output"
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: patcher
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
