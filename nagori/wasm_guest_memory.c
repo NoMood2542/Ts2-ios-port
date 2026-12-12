@@ -333,6 +333,7 @@ int void_vm_snapshot_safe(uint32_t address) {
     return regions[owner-1].map_fd<0;
 }
 int void_guest_reserve(void) { return 1; }
+void void_install_fault_handlers(void) { /* WASM has no POSIX guest-fault signal handler. */ }
 int void_vm_claim(uint32_t address,uint32_t size,uint32_t protection) {
     if(!size || !valid_protection(protection) || (address&(PAGE_SIZE-1))) return 0;
     uint32_t span=(uint32_t)(((uint64_t)size+PAGE_SIZE-1)&~(uint64_t)(PAGE_SIZE-1));
