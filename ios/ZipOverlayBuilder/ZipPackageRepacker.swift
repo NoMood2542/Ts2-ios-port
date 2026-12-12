@@ -450,13 +450,15 @@ enum ZipPackageRepacker {
             try FileManager.default.moveItem(at: sourceURL, to: backup)
             do {
                 try FileManager.default.moveItem(at: tempURL, to: sourceURL)
-                try FileManager.default.removeItem(at: backup)
             } catch {
                 if !FileManager.default.fileExists(atPath: sourceURL.path) {
                     try? FileManager.default.moveItem(at: backup, to: sourceURL)
                 }
-                throw PortBuildError.io("could not replace the selected ZIP; the previous file was retained as \(backup.lastPathComponent). \(error.localizedDescription)")
+                throw PortBuildError.io("could not install the rebuilt ZIP; the previous file was retained as \(backup.lastPathComponent). \(error.localizedDescription)")
             }
+            // Cleanup is non-fatal: a backup-removal error must never turn a
+            // successfully installed and verified archive into a reported failure.
+            try? FileManager.default.removeItem(at: backup)
         }
     }
 
