@@ -52,7 +52,7 @@ async function parse(blob){
  });
  if(!prefixes.every(x=>x===prefixes[0]))throw Error('Required Sims 2 files do not share one game-folder root');
  const prefix=prefixes[0];
- const game=files.filter(e=>e.path.startsWith(prefix)&&/^(Base|EP[1-9]|SP[1-9]|SP1[0-9])\\//i.test(e.path.slice(prefix.length)));
+ const game=files.filter(e=>e.path.startsWith(prefix)&&/^(Base|EP[1-9]|SP[1-9]|SP1[0-9])\//i.test(e.path.slice(prefix.length)));
  for(const e of game){
   e.archivePath=e.path;e.path=e.path.slice(prefix.length);
   if(byPath.has(e.path))throw Error('Duplicate path in ZIP: '+e.path);
