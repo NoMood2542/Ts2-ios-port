@@ -30,13 +30,24 @@ static inline int nagori_cpu_count(const cpu_set_t *set)
         count += __builtin_popcountl(set->__bits[i]);
     return count;
 }
+
+/* sched_getaffinity must be an expression in upstream if-conditions, while
+ * CPU_ZERO/CPU_SET are statement macros. Keep their use inside this helper. */
+static inline int nagori_sched_getaffinity(int pid, unsigned long size, cpu_set_t *set)
+{
+    (void)pid;
+    (void)size;
+    CPU_ZERO(set);
+    CPU_SET(0, set);
+    return 0;
+}
 #endif
 
 /* Browser workers have no CPU-affinity controls. Report a deterministic
  * one-CPU mask and treat affinity requests as advisory no-ops. */
 #define pthread_setname_np(thread, name) ((void)(thread), (void)(name), 0)
 #define sched_setaffinity(pid, size, set) ((void)(pid), (void)(size), (void)(set), 0)
-#define sched_getaffinity(pid, size, set) ((void)(pid), (void)(size), CPU_ZERO(set), CPU_SET(0, set), 0)
+#define sched_getaffinity(pid, size, set) nagori_sched_getaffinity((pid), (size), (set))
 #define __sched_cpucount(size, set) ((void)(size), (void)(set), 1)
 #endif
 #endif
