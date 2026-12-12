@@ -58,12 +58,14 @@ jobs:
           set -euo pipefail
           cp nagori/index.html nagori/zip64_stream.js dist/nagori-sims2-port/
           cp nagori/port.windows.template.json dist/nagori-sims2-port/port.json
+          mkdir -p dist/nagori-sims2-port/Sims2/Base/TSData/Control
+          printf 'USER_GAME_ARCHIVE_REQUIRED\\n' > dist/nagori-sims2-port/Sims2/Base/TSData/Control/control0.dat
           cat > dist/nagori-sims2-port/README.txt <<'EOF'
           THE SIMS 2: LEGACY COLLECTION — NAGORI ARCHIVE-BACKED PORT
 
           Import this .port.zip using Nagori's custom PC/web-port workflow.
           This package contains the WebAssembly engine and loader, not the game.
-
+          A tiny marker file declares the PC game-data root to Nagori; it is not game data.
           On launch, choose your own Sims 2 Legacy Collection ZIP in the Files picker.
           The port reads the ZIP64 central directory and fetches only the file ranges
           requested by the game. It does not extract, repack, or copy the whole archive.
@@ -88,8 +90,10 @@ jobs:
               p=root/name
               assert p.is_file() and p.stat().st_size>0, f'missing/empty {name}'
           manifest=json.loads((root/'port.json').read_text())
-          assert manifest['data']==[]
-          forbidden={'Sims2EP9.exe','ijl15.dll','control0.dat'}
+          assert manifest['data']=={'kind':'pc-folder','root':'Sims2','required':['Base/TSData/Control/control0.dat']}
+          marker=root/'Sims2/Base/TSData/Control/control0.dat'
+          assert marker.read_text()=='USER_GAME_ARCHIVE_REQUIRED\\n'
+          forbidden={'Sims2EP9.exe','ijl15.dll'}
           assert not any(p.name in forbidden for p in root.rglob('*') if p.is_file())
           out=Path('dist/Sims2-Legacy-Nagori.port.zip')
           with zipfile.ZipFile(out,'w',compression=zipfile.ZIP_STORED) as z:
@@ -105,7 +109,7 @@ jobs:
             'wasm_sha256':hashlib.sha256((root/'sims2_recomp.wasm').read_bytes()).hexdigest(),
             'zip64_reader_sha256':hashlib.sha256((root/'zip64_stream.js').read_bytes()).hexdigest(),
             'engine_source_artifact_id':16618218982,'engine_source_run_id':48952735429,
-            'contains_game_data':False,'archive_extracted':False,'nagori_launch_verified':False
+            'contains_game_data':False,'contains_import_marker_only':True,'archive_extracted':False,'nagori_launch_verified':False
           }
           Path('dist/package-report.json').write_text(json.dumps(report,indent=2)+'\n')
           print(json.dumps(report,indent=2))
