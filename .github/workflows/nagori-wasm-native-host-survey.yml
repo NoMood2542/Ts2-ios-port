@@ -31,28 +31,40 @@ jobs:
           cp nagori/wasm_guest_memory.h upstream/wasm_guest_memory.h
           python nagori/patch_recomp_types.py --root upstream
           python nagori/patch_wasm_host.py --root upstream
-          sources=(
-            core.c guest_jmp.c strings.c system.c threads.c
-            crt_native.c kernel32.c sims2_audio.c sims2_bc1.c sims2_extender.c
-            sims2_fast.c sims2_loading.c sims2_patches.c sims2_previews.c
-            sims2_settings.c sims2_shaderasm.c sims2_shims.c sims2_tooltip.c
-            sims2_touch.c sims2_ui_quality.c
-          )
           pass=0
           fail=0
-          for name in "${sources[@]}"; do
-            src="upstream/android/host/$name"
+          total=0
+          while IFS= read -r src; do
+            name="$(basename "$src")"
+            case "$name" in
+              memory.c|android_main.c|castaway_resolver.c) continue ;;
+            esac
             log="/tmp/${name}.log"
+            total=$((total+1))
             if emcc -DVOID_MEM_DIAG_IMPL -Iupstream -Iupstream/android/host \
               -Iupstream/android/runtime -Iupstream/android/render -Iupstream/android/texconv \
-              -Iupstream/reference/mojoshader -O2 -Wno-everything -fsyntax-only "$src" >"$log" 2>&1; then
+              -Iupstream/android/launcher/native -Iupstream/reference/mojoshader \
+              -O2 -Wno-everything -fsyntax-only "$src" >"$log" 2>&1; then
               echo "PORTABLE: $name"
               pass=$((pass+1))
             else
               echo "BLOCKED: $name"
-              sed -n '1,12p' "$log"
+              sed -n '1,8p' "$log"
               fail=$((fail+1))
             fi
-          done
-          echo "SUMMARY: portable=$pass blocked=$fail total=${#sources[@]}"
+          done < <(find upstream/android/host -maxdepth 1 -name '*.c' -type f | sort)
+          zip_src="upstream/android/launcher/native/zipmount.c"
+          if [ -f "$zip_src" ]; then
+            if emcc -DVOID_MEM_DIAG_IMPL -Iupstream -Iupstream/android/host -Iupstream/android/runtime \
+              -Iupstream/android/launcher/native -O2 -Wno-everything -fsyntax-only "$zip_src" >/tmp/zipmount.log 2>&1; then
+              echo "PORTABLE: android/launcher/native/zipmount.c"
+              pass=$((pass+1))
+            else
+              echo "BLOCKED: android/launcher/native/zipmount.c"
+              sed -n '1,8p' /tmp/zipmount.log
+              fail=$((fail+1))
+            fi
+            total=$((total+1))
+          fi
+          echo "SUMMARY: portable=$pass blocked=$fail total=$total"
           test "$pass" -gt 0
