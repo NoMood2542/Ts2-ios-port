@@ -188,7 +188,7 @@ def main():
         "-sGL_ENABLE_GET_PROC_ADDRESS=1", "-sGL_WORKAROUND_SAFARI_GETCONTEXT_BUG=1",
         "-sEXPORTED_RUNTIME_METHODS=ccall,cwrap,FS,ENV,callMain,stringToUTF8,lengthBytesUTF8",
         "-sEXPORTED_FUNCTIONS=_main,_wasmfs_create_jsimpl_backend,_wasmfs_create_file,_ufront_wasmfs_register,_ufront_wasmfs_set_pending,_malloc,_free,_close",
-        "--post-js", str(root / "nagori/wasmfs_worker.js"),
+        "--post-js", str(root / "nagori/wasmfs_main_post.js"),
         "-sINVOKE_RUN=0", "-sEXIT_RUNTIME=0",
         "-sERROR_ON_UNDEFINED_SYMBOLS=0", "-sASSERTIONS=1",
         "-Wl,--gc-sections", "-Wno-error=pthreads-mem-growth",
