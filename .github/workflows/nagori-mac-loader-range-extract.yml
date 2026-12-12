@@ -1,0 +1,26 @@
+name: Extract reusable Mac Nagori loader bridge by ZIP range
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/nagori-mac-loader-range-extract.yml
+      - nagori/extract_mac_loader_members.py
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  loader:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Range-extract only the loader bridge JavaScript
+        run: |
+          set -euo pipefail
+          python3 nagori/extract_mac_loader_members.py --output build/mac-loader
+      - name: Upload loader bridge files only
+        uses: actions/upload-artifact@v4
+        with:
+          name: nagori-mac-loader-bridge
+          path: build/mac-loader/
+          retention-days: 1
