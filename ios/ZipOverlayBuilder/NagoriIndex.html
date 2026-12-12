@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#080b12">
+<title>The Sims 2: Legacy Collection</title>
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080b12;color:#e9edf5;font:14px system-ui,sans-serif}
+#stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#080b12}
+#view{width:min(100vw,133.3333vh);height:min(100vh,75vw);max-width:100vw;max-height:100vh;aspect-ratio:4/3;display:block;background:#000;touch-action:none;outline:none}
+#canvas{position:fixed;left:-10000px;top:0;width:1024px;height:768px;opacity:0;pointer-events:none}
+#status{position:fixed;left:8px;right:8px;top:8px;max-height:25vh;overflow:auto;pointer-events:none;color:#cbd5e1;text-shadow:0 1px 3px #000;font:12px ui-monospace,monospace;white-space:pre-wrap;opacity:.82}
+
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="view" width="1024" height="768" tabindex="0" aria-label="The Sims 2 game screen"></canvas></div>
+<canvas id="canvas" width="1024" height="768"></canvas>
+
+
+\n<pre id="status">The Sims 2: Legacy Collection
+Preparing Nagori runtime…</pre>
+<script src="shrek2-glue.js"></script>
+<script>
+(() => {
+'use strict';
+const canvas=document.getElementById('canvas'), view=document.getElementById('view'), status=document.getElementById('status');
+let viewCtx=null, view2d=null;
+function showFrame(bitmap){
+  if(!bitmap)return;
+  const width=bitmap.width||1024,height=bitmap.height||768;
+  if(view.width!==width)view.width=width;
+  if(view.height!==height)view.height=height;
+  if(!viewCtx&&!view2d){
+    try{viewCtx=view.getContext('bitmaprenderer');}catch(_){viewCtx=null;}
+    if(!viewCtx)view2d=view.getContext('2d');
+  }
+  if(viewCtx)viewCtx.transferFromImageBitmap(bitmap);
+  else{view2d.drawImage(bitmap,0,0,width,height);if(bitmap.close)bitmap.close();}
+}
+const glue=window.ufrontGlue||window.shrek2Glue;
+if(!glue)throw new Error('shrek2-glue.js did not initialize');
+const lines=[];
+function send(kind, data){
+  const message=JSON.stringify(Object.assign({kind},data||{}));
+  try{window.webkit.messageHandlers.xbox.postMessage(message);return;}catch(_){}
+  if(kind==='save'||kind==='saveGone'){
+    try{return fetch('/__app',{method:'POST',body:message}).catch(()=>{});}catch(_){}
+  }
+}
+function log(s){
+  const line=String(s);lines.push(line);while(lines.length>18)lines.shift();
+  status.textContent=lines.join('\n');send('line',{line});
+  try{fetch('/__log',{method:'POST',body:line}).catch(()=>{});}catch(_){}
+}
+function fail(e){log('ERROR: '+(e&&e.stack||e));}
+const runtimeReady=new Promise((resolve,reject)=>{
+  window.Module={
+    canvas,
+    print:(s)=>log(s),
+    printErr:(s)=>log('! '+s),
+    locateFile:(p)=>p,
+    onRuntimeInitialized:resolve,
+    onAbort:(why)=>reject(new Error('WASM abort: '+why)),
+    noExitRuntime:true
+  };
+});
+function keyCode(e){
+  const k=e.key;
+  if(k.length===1){const c=k.toUpperCase().charCodeAt(0);if((c>=65&&c<=90)||(c>=48&&c<=57))return c;}
+  const map={Enter:13,Escape:27,Backspace:8,Tab:9,' ':32,ArrowLeft:37,ArrowUp:38,ArrowRight:39,ArrowDown:40,
+    Shift:16,Control:17,Alt:18,CapsLock:20,Delete:46,Home:36,End:35,PageUp:33,PageDown:34,
+    F1:112,F2:113,F3:114,F4:115,F5:116,F6:117,F7:118,F8:119,F9:120,F10:121,F11:122,F12:123};
+  return map[k]||0;
+}
+function call(name,...args){try{Module.ccall(name,null,args.map(x=>typeof x==='number'?'number':'string'),args);}catch(e){log('input bridge: '+e);}}
+function point(e){
+  const r=view.getBoundingClientRect();
+  return [Math.max(0,Math.min(1023,Math.round((e.clientX-r.left)*1024/r.width))),
+          Math.max(0,Math.min(767,Math.round((e.clientY-r.top)*768/r.height)))];
+}
+view.addEventListener('pointerdown',e=>{e.preventDefault();view.focus();try{view.setPointerCapture(e.pointerId);}catch(_){}const [x,y]=point(e);setGamePointer(x,y);padCursor={x,y};call('nagori_input_button',e.button===2?2:e.button===1?1:0,1);});
+view.addEventListener('pointermove',e=>{const [x,y]=point(e);setGamePointer(x,y);padCursor={x,y};});
+function pointerUp(e){const [x,y]=point(e);setGamePointer(x,y);padCursor={x,y};call('nagori_input_button',e.button===2?2:e.button===1?1:0,0);}
+view.addEventListener('pointerup',pointerUp);view.addEventListener('pointercancel',pointerUp);
+view.addEventListener('contextmenu',e=>e.preventDefault());
+view.addEventListener('wheel',e=>{e.preventDefault();call('nagori_input_wheel',e.deltaY<0?120:-120);},{passive:false});
+window.addEventListener('keydown',e=>{const vk=keyCode(e);if(vk){e.preventDefault();call('nagori_input_key',vk,1);}});
+window.addEventListener('keyup',e=>{const vk=keyCode(e);if(vk){e.preventDefault();call('nagori_input_key',vk,0);}});
+
+// Native Nagori controller integration, following the Mac Sims 2 port contract.
+// Nagori supplies the 14-value pad packet through bridge://h/vsync. The Mac port
+// translates that packet into game input; this Windows build uses its exported
+// nagori_input_* functions instead of the Mac port's Mach-O shared-memory blocks.
+const PAD_DPAD = {up:1,down:2,left:4,right:8,start:0x10,back:0x20};
+const PAD_INDEX = {A:2,B:3,X:4,Y:5,Black:6,White:7,LT:8,RT:9};
+const PAD_KEYS = [
+  ['A',13,false],['B',27,false],['X',80,false],['Y',32,false],
+  ['White',33,false],['Black',34,false],
+  ['left',188,true],['right',190,true],['up',90,true],['down',88,true]
+];
+const PAD_MODS = [['back',16],['start',17]];
+const PAD_MOUSE = [['RT',0],['LT',2]];
+const PAD_CONFIG = {STICK_DEAD:0.15,CURSOR_SPEED:700,CURSOR_CURVE:2,CAM_DEAD:0.15,CAM_CURVE:1.5,CAM_REACH:150,TRIGGER_ON:64,REPEAT_DELAY:350,REPEAT_MS:90};
+let nativePad=[1,0,0,0,0,0,0,0,0,0,0,0,0,0],nativePadRaw='';
+let padHeld=new Map(),padModifiers=new Set(),padMouseButtons=new Set();
+let padCursor={x:512,y:384},padFrameAt=0,padDrag=false,pointerX=512,pointerY=384;
+function setGamePointer(x,y){
+  pointerX=Math.max(0,Math.min(1023,Math.round(x)));
+  pointerY=Math.max(0,Math.min(767,Math.round(y)));
+  call('nagori_input_pointer',pointerX,pointerY);
+}
+function padIsDown(p,name){
+  if(name in PAD_DPAD)return (p[1]&PAD_DPAD[name])!==0;
+  return p[PAD_INDEX[name]]>=PAD_CONFIG.TRIGGER_ON;
+}
+function padAxis(v,curve){
+  const a=Math.max(-1,Math.min(1,v/32767)),m=Math.abs(a);
+  if(m<=PAD_CONFIG.STICK_DEAD)return 0;
+  return Math.sign(a)*Math.pow((m-PAD_CONFIG.STICK_DEAD)/(1-PAD_CONFIG.STICK_DEAD),curve);
+}
+function padCameraOffset(vx,vy){
+  const x=Math.max(-1,Math.min(1,vx/32767)),y=-Math.max(-1,Math.min(1,vy/32767)),m=Math.min(1,Math.hypot(x,y));
+  if(m<=PAD_CONFIG.CAM_DEAD)return null;
+  const k=Math.pow((m-PAD_CONFIG.CAM_DEAD)/(1-PAD_CONFIG.CAM_DEAD),PAD_CONFIG.CAM_CURVE)*PAD_CONFIG.CAM_REACH/Math.hypot(x,y);
+  return {x:Math.round(x*k),y:Math.round(y*k)};
+}
+function padKey(vk,down){call('nagori_input_key',vk,down?1:0);}
+function releaseNativePad(){
+  for(const vk of padHeld.keys())padKey(vk,false);padHeld.clear();
+  for(const vk of padModifiers)padKey(vk,false);padModifiers.clear();
+  for(const b of padMouseButtons)call('nagori_input_button',b,0);padMouseButtons.clear();
+  if(padDrag){call('nagori_input_button',2,0);padDrag=false;}
+  nativePad=[1,0,0,0,0,0,0,0,0,0,0,0,0,0];
+}
+function applyNativePad(raw){
+  if(raw===nativePadRaw)return;
+  nativePadRaw=raw;
+  const values=raw.split(',').map(Number);
+  nativePad=Array.from({length:14},(_,i)=>Number.isFinite(values[i])?values[i]|0:0);
+  if(!nativePad[0])releaseNativePad();
+}
+function nativePadFrame(t){
+  requestAnimationFrame(nativePadFrame);
+  const dt=padFrameAt?Math.min(0.1,(t-padFrameAt)/1000):0;padFrameAt=t;
+  const p=nativePad,on=p[0]!==0;
+  for(const [name,vk] of PAD_MODS){
+    const down=on&&padIsDown(p,name),was=padModifiers.has(vk);
+    if(down&&!was){padModifiers.add(vk);padKey(vk,true);}else if(!down&&was){padModifiers.delete(vk);padKey(vk,false);}
+  }
+  for(const [name,vk,repeat] of PAD_KEYS){
+    const down=on&&padIsDown(p,name),was=padHeld.has(vk);
+    if(down&&!was){padKey(vk,true);padHeld.set(vk,repeat?t+PAD_CONFIG.REPEAT_DELAY:Infinity);}
+    else if(!down&&was){padKey(vk,false);padHeld.delete(vk);}
+    else if(down&&repeat&&t>=padHeld.get(vk)){padKey(vk,true);padHeld.set(vk,t+PAD_CONFIG.REPEAT_MS);}
+  }
+  const rx=on?padAxis(p[12],PAD_CONFIG.CURSOR_CURVE):0,ry=on?-padAxis(p[13],PAD_CONFIG.CURSOR_CURVE):0;
+  if(rx||ry){padCursor.x=Math.max(0,Math.min(1023,padCursor.x+rx*PAD_CONFIG.CURSOR_SPEED*dt));padCursor.y=Math.max(0,Math.min(767,padCursor.y+ry*PAD_CONFIG.CURSOR_SPEED*dt));setGamePointer(padCursor.x,padCursor.y);}
+  for(const [name,button] of PAD_MOUSE){
+    const down=on&&padIsDown(p,name),was=padMouseButtons.has(button);
+    if(down&&!was){padMouseButtons.add(button);call('nagori_input_button',button,1);}
+    else if(!down&&was){padMouseButtons.delete(button);call('nagori_input_button',button,0);}
+  }
+  const off=on?padCameraOffset(p[10],p[11]):null;
+  if(off){if(!padDrag){setGamePointer(512,384);call('nagori_input_button',2,1);padDrag=true;}setGamePointer(512+off.x,384+off.y);}
+  else if(padDrag){call('nagori_input_button',2,0);padDrag=false;setGamePointer(padCursor.x,padCursor.y);}
+}
+requestAnimationFrame(nativePadFrame);
+async function pollNativeNagoriPad(){
+  for(;;){
+    try{
+      const response=await fetch('bridge://h/vsync',{method:'POST',body:''});
+      const tick=await response.text();
+      const p=/ p([-\d,]+)/.exec(tick);if(p)applyNativePad(p[1]);
+      const m=/ m(-?[\d.]+),(-?[\d.]+)/.exec(tick);
+      if(m){
+        const rect=view.getBoundingClientRect();
+        setGamePointer(pointerX+(+m[1])*1024/Math.max(1,rect.width),pointerY+(+m[2])*768/Math.max(1,rect.height));
+        padCursor={x:pointerX,y:pointerY};
+      }
+    }catch(e){await new Promise(resolve=>setTimeout(resolve,250));}
+  }
+}
+pollNativeNagoriPad();
+window.addEventListener('blur',releaseNativePad);
+window.addEventListener('pagehide',releaseNativePad);
+
+function hasCompleteGame(list){
+  const paths=new Set((list||[]).map(x=>String(x.path||'').replace(/^\\/+/, '')));
+  const bootstrap=['Base/TSData/Control/control0.dat','EP9/TSBin/Sims2EP9.exe','EP9/TSBin/ijl15.dll'];
+  return (list||[]).length>1000 && bootstrap.every(p=>paths.has(p));
+}
+async function fileIndex(){
+  try{
+    const manifest=await fetch('nagori-files.json');
+    if(manifest.ok){
+      const parsed=glue.parseManifest(await manifest.json());
+      if(parsed && hasCompleteGame(parsed.list)){log('Embedded game manifest: '+parsed.list.length+' files');return {list:parsed.list,packed:parsed.packed};}
+    }
+  }catch(e){log('No packed game manifest: '+e.message);}
+  try{
+    const r=await fetch('/disc-files/index.txt');
+    if(r.ok){
+      const list=glue.parseIndex(await r.text());
+      if(hasCompleteGame(list)){log('Nagori PC-folder mount: '+list.length+' game files');return {list,packed:null};}
+      throw new Error('Nagori exposed a data index, but it does not contain the complete Sims 2 game folder.');
+    }
+  }catch(e){log('PC-folder index unavailable: '+e.message);}
+  throw new Error('No complete Sims 2 game folder is mounted. Import the self-contained Sims2-Legacy-Nagori.port.zip. The in-game file picker is not supported.');
+}
+function mkdir(path){try{Module.FS.mkdirTree(path);}catch(e){if(!e||e.errno!==20&&e.errno!==17)throw e;}}
+function adoptWorker(w,boot){
+  if(!w||w.nagoriBoot)return;
+  w.nagoriBoot=true;
+  // One independent read gate per pthread: a busy gate must never fall back to
+  // synchronous XHR, because the virtual ZIP URL exists only in this page.
+  const workerBoot=boot.gate ? Object.assign({},boot,{gate:glue.createGate({dataBytes:256*1024,urlBytes:4096})}) : boot;
+  w.addEventListener('message',e=>{
+    const d=e.data||{};
+    if(d.nagoriFrame){showFrame(d.nagoriFrame);return;}
+    if(d.nagoriFrameError){log('Frame transfer error: '+d.nagoriFrameError);return;}
+    if(d.ufrontChannel==='up')log('Game file worker ready ('+d.files+' files)');
+    if(d.ufrontChannel==='error')log('Worker filesystem error: '+d.message);
+    if(d.ufrontGlue==='up')log('Streamed filesystem online');
+  });
+  if(w.loaded){
+    w.postMessage(workerBoot);
+  }else{
+    const waitForLoad=e=>{
+      if(e.data&&e.data.cmd==='loaded'){
+        w.removeEventListener('message',waitForLoad);
+        w.postMessage(workerBoot);
+      }
+    };
+    w.addEventListener('message',waitForLoad);
+  }
+}
+async function start(){
+  try{
+    const {list,packed}=await fileIndex();
+    await runtimeReady;
+    const FS=Module.FS;
+    mkdir('/home');mkdir('/images');mkdir('/tmp');
+    const saveSync=glue.createSaveSync({FS:Module.FS,home:'/home',send,log});
+    saveSync.prepare();
+    const existingSaves=await saveSync.listSaves();
+    const restored=await saveSync.fetchSaves(existingSaves);
+    log('Restored '+restored+' saved files');
+    const mainFs=glue.createMainFs({sizes:list.map(x=>x.size),log});
+    Module.UE=Module.UE||{abiVersion:2,fs:{}};
+    Module.UE.fs=Module.UE.fs||{};
+    Module.UE.fs.backend=mainFs.backend;
+    const backend=Module._wasmfs_create_jsimpl_backend();
+    Module._ufront_wasmfs_register(backend);
+    const plan=glue.planTree(list,{root:'/Sims2'});
+    for(const dir of plan.dirs)mkdir(dir);
+    const created=glue.createFiles({Module,mainFs,backend,files:plan.files,log});
+    if(created.failed)throw new Error('WasmFS could not create '+created.failed+' game files');
+    log('Mounted '+created.created+' files ('+(plan.bytes/1073741824).toFixed(2)+' GiB logical)');
+    FS.chdir('/Sims2');
+    const boot={
+      ufrontChannel:'nagori',base:'/disc-files/',backend,
+      paths:list.map(x=>x.path),sizes:list.map(x=>x.size),bind:mainFs.bindings(),
+      packed,blockKB:256,cacheMB:16,fetchVia:'xhr',hello:true
+    };
+    const PT=Module.PThread;
+    if(!PT)throw new Error('Emscripten pthread runtime is unavailable');
+    for(const w of PT.unusedWorkers)adoptWorker(w,boot);
+    const allocate=PT.allocateUnusedWorker;
+    PT.allocateUnusedWorker=function(){
+      const result=allocate.apply(this,arguments);
+      adoptWorker(PT.unusedWorkers[PT.unusedWorkers.length-1],boot);
+      return result;
+    };
+    log('Starting Windows Legacy engine…');
+    Module.callMain([]);
+    for(const w of PT.runningWorkers||[])adoptWorker(w,boot);
+    let saveBusy=false;
+    const saveTimer=setInterval(async()=>{
+      if(saveBusy)return;
+      saveBusy=true;
+      try{await saveSync.syncSaves(false);}catch(e){log('Save sync: '+e);}
+      finally{saveBusy=false;}
+    },2000);
+    window.addEventListener('pagehide',()=>{
+      clearInterval(saveTimer);
+      try{saveSync.syncSaves(true);}catch(e){log('Final save sync: '+e);}
+    });
+    log('Engine entrypoint started. Select/tap the game canvas to send input.');
+  }catch(e){fail(e);}
+}
+const script=document.createElement('script');
+script.src='sims2_recomp.js';
+script.onerror=()=>fail(new Error('sims2_recomp.js failed to load'));
+document.body.appendChild(script);
+start();
+})();
+</script>
+</body>
+</html>
