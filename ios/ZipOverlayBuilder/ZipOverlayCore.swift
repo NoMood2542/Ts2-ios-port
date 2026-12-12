@@ -226,7 +226,7 @@ enum ZipOverlayBuilder {
             let prefix = String(item.1.name.dropLast(item.0.count))
             return prefix.hasSuffix("/") ? String(prefix.dropLast()) : prefix
         })
-        guard roots.count == 1, let root = roots.first, !root.isEmpty, !root.contains("..") else {
+        guard roots.count == 1, let root = roots.first, !root.contains(".."), !root.hasPrefix("/"), !root.contains("\\\\") else {
             throw PortBuildError.incompleteGame("the three required files do not share one safe top-level game folder")
         }
         guard Set(source.entries.map({ $0.name })).count == source.entries.count else {
