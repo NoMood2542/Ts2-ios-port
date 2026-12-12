@@ -13,6 +13,7 @@
 #define PAGES (1u << 20)
 #define MAX_REGIONS 256u
 #define PAGE_SHIFT 12u
+#define GUEST_USER_TOP 0xFFFE0000u
 #define PAGE_SIZE 4096u
 #define GRANULE 65536u
 #define ST_FREE 0u
@@ -64,7 +65,7 @@ static guest_region *find_region(uint32_t va, uint32_t size) {
 }
 static uint32_t find_free_base(uint32_t size) {
     uint32_t need=(size+GRANULE-1)/GRANULE, run=0;
-    for(uint32_t g=1;g<(0x7fff0000u/GRANULE);g++) {
+    for(uint32_t g=1;g<(GUEST_USER_TOP/GRANULE);g++) {
         uint32_t p=g*(GRANULE/PAGE_SIZE);
         int free=1;
         for(uint32_t j=0;j<GRANULE/PAGE_SIZE;j++) if(page_owner[p+j]) {free=0;break;}
@@ -75,7 +76,7 @@ static uint32_t find_free_base(uint32_t size) {
 }
 static uint32_t reserve_exact(uint32_t base,uint32_t size) {
     if(!size || (base&(GRANULE-1)) || (size&(GRANULE-1)) ||
-       (uint64_t)base+size>0x80000000ull) return 0;
+       (uint64_t)base+size>GUEST_USER_TOP) return 0;
     uint32_t first=base>>PAGE_SHIFT, count=size>>PAGE_SHIFT;
     for(uint32_t i=0;i<count;i++) if(page_owner[first+i]) return 0;
     uint32_t slot;
@@ -101,10 +102,10 @@ static int commit_range(uint32_t va,uint32_t size,uint32_t protection) {
     for(uint32_t i=0;i<count;i++) {
         uint32_t p=first+i;
         page_table[p]=r->backing+(size_t)(p-r->first_page)*PAGE_SIZE;
+        if(page_state[p]!=ST_COMMIT) committed_bytes+=PAGE_SIZE;
         page_state[p]=ST_COMMIT;
         page_protection[p]=(uint16_t)protection;
     }
-    committed_bytes+=(uint64_t)count*PAGE_SIZE;
     if(committed_bytes>peak_committed_bytes) peak_committed_bytes=committed_bytes;
     return 1;
 }
