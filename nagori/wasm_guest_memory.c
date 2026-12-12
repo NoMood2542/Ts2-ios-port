@@ -299,6 +299,32 @@ int void_fault_guest(uintptr_t fault,uint32_t *guest_va) {
 }
 int void_vm_readable(uint32_t a,uint32_t n){return access_ok(a,n,0);}
 int void_vm_writable(uint32_t a,uint32_t n){return access_ok(a,n,1);}
+int void_vm_release_range(uint32_t address,uint32_t size) {
+    if(!size || (address&(PAGE_SIZE-1)) || (uint64_t)address+size>GUEST_USER_TOP) return -1;
+    uint32_t first=address>>PAGE_SHIFT;
+    uint32_t end=(uint32_t)(((uint64_t)address+size+PAGE_SIZE-1)>>PAGE_SHIFT);
+    for(uint32_t p=first;p<end;p++)
+        if(!page_owner[p] || page_state[p]==ST_FREE) return -1;
+    for(uint32_t at=first;at<end;) {
+        uint16_t owner=page_owner[at];
+        if(!owner) return -1;
+        guest_region *r=&regions[owner-1];
+        if(!r->used) return -1;
+        uint32_t stop=r->first_page+r->page_count;
+        if(stop>end) stop=end;
+        if(at==r->first_page && stop==r->first_page+r->page_count) {
+            if(!void_vm_free(r->base,0,MEM_RELEASE_)) return -1;
+        } else {
+            if(!void_vm_free(at<<PAGE_SHIFT,(stop-at)<<PAGE_SHIFT,MEM_DECOMMIT_)) return -1;
+            int any_committed=0;
+            for(uint32_t p=r->first_page;p<r->first_page+r->page_count;p++)
+                if(page_state[p]==ST_COMMIT) { any_committed=1; break; }
+            if(!any_committed && !void_vm_free(r->base,0,MEM_RELEASE_)) return -1;
+        }
+        at=stop;
+    }
+    return 0;
+}
 int void_vm_snapshot_safe(uint32_t address) {
     uint32_t page=address>>PAGE_SHIFT;
     if(page>=PAGES || page_state[page]!=ST_COMMIT) return 0;
