@@ -126,6 +126,8 @@ uint32_t void_guest_reverse(const void *ptr) {
 }
 uint32_t void_vm_alloc(uint32_t address,uint32_t size,uint32_t type,uint32_t protect) {
     if(!size || !valid_protection(protect)) return 0;
+    /* Upstream compatibility: MEM_COMMIT with NULL address implies reserve+commit. */
+    if(!address && (type&MEM_COMMIT_)) type|=MEM_RESERVE_;
     uint32_t base=address&~(GRANULE-1);
     uint32_t end=(uint32_t)(((uint64_t)address+size+PAGE_SIZE-1)&~(uint64_t)(PAGE_SIZE-1));
     uint32_t span=end-base;
