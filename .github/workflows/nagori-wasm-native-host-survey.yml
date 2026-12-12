@@ -24,6 +24,9 @@ jobs:
           set -euo pipefail
           git clone --filter=blob:none https://github.com/phys-winner/pc_decomp_ts2.git upstream
           git -C upstream checkout 3bebe11e1067af564a3e43e3b943a6a8ed82413b
+          git clone --filter=blob:none https://github.com/icculus/mojoshader.git upstream/reference/mojoshader
+          git -C upstream/reference/mojoshader checkout cf2661bcb55d9a8732e86f79922592d7efdf5383
+          git -C upstream/reference/mojoshader apply "$GITHUB_WORKSPACE/upstream/patches/mojoshader.patch"
           cp nagori/wasm_guest_memory.h upstream/wasm_guest_memory.h
           python nagori/patch_recomp_types.py --root upstream
           sources=(
