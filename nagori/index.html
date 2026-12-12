@@ -8,19 +8,34 @@
 <style>
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080b12;color:#e9edf5;font:14px system-ui,sans-serif}
 #stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#080b12}
-#canvas{width:min(100vw,133.3333vh);height:min(100vh,75vw);max-width:100vw;max-height:100vh;aspect-ratio:4/3;display:block;background:#000;touch-action:none;outline:none}
+#view{width:min(100vw,133.3333vh);height:min(100vh,75vw);max-width:100vw;max-height:100vh;aspect-ratio:4/3;display:block;background:#000;touch-action:none;outline:none}
+#canvas{position:fixed;left:-10000px;top:0;width:1024px;height:768px;opacity:0;pointer-events:none}
 #status{position:fixed;left:8px;right:8px;top:8px;max-height:25vh;overflow:auto;pointer-events:none;color:#cbd5e1;text-shadow:0 1px 3px #000;font:12px ui-monospace,monospace;white-space:pre-wrap;opacity:.82}
 </style>
 </head>
 <body>
-<div id="stage"><canvas id="canvas" width="1024" height="768" tabindex="0"></canvas></div>
+<div id="stage"><canvas id="view" width="1024" height="768" tabindex="0" aria-label="The Sims 2 game screen"></canvas></div>
+<canvas id="canvas" width="1024" height="768"></canvas>
 <pre id="status">The Sims 2: Legacy Collection
 Preparing Nagori runtime…</pre>
 <script src="shrek2-glue.js"></script>
 <script>
 (() => {
 'use strict';
-const canvas=document.getElementById('canvas'), status=document.getElementById('status');
+const canvas=document.getElementById('canvas'), view=document.getElementById('view'), status=document.getElementById('status');
+let viewCtx=null, view2d=null;
+function showFrame(bitmap){
+  if(!bitmap)return;
+  const width=bitmap.width||1024,height=bitmap.height||768;
+  if(view.width!==width)view.width=width;
+  if(view.height!==height)view.height=height;
+  if(!viewCtx&&!view2d){
+    try{viewCtx=view.getContext('bitmaprenderer');}catch(_){viewCtx=null;}
+    if(!viewCtx)view2d=view.getContext('2d');
+  }
+  if(viewCtx)viewCtx.transferFromImageBitmap(bitmap);
+  else{view2d.drawImage(bitmap,0,0,width,height);if(bitmap.close)bitmap.close();}
+}
 const glue=window.ufrontGlue||window.shrek2Glue;
 if(!glue)throw new Error('shrek2-glue.js did not initialize');
 const lines=[];
@@ -58,16 +73,16 @@ function keyCode(e){
 }
 function call(name,...args){try{Module.ccall(name,null,args.map(x=>typeof x==='number'?'number':'string'),args);}catch(e){log('input bridge: '+e);}}
 function point(e){
-  const r=canvas.getBoundingClientRect();
+  const r=view.getBoundingClientRect();
   return [Math.max(0,Math.min(1023,Math.round((e.clientX-r.left)*1024/r.width))),
           Math.max(0,Math.min(767,Math.round((e.clientY-r.top)*768/r.height)))];
 }
-canvas.addEventListener('pointerdown',e=>{e.preventDefault();canvas.focus();try{canvas.setPointerCapture(e.pointerId);}catch(_){}const [x,y]=point(e);call('nagori_input_pointer',x,y);call('nagori_input_button',e.button===2?2:e.button===1?1:0,1);});
-canvas.addEventListener('pointermove',e=>{const [x,y]=point(e);call('nagori_input_pointer',x,y);});
+view.addEventListener('pointerdown',e=>{e.preventDefault();view.focus();try{view.setPointerCapture(e.pointerId);}catch(_){}const [x,y]=point(e);call('nagori_input_pointer',x,y);call('nagori_input_button',e.button===2?2:e.button===1?1:0,1);});
+view.addEventListener('pointermove',e=>{const [x,y]=point(e);call('nagori_input_pointer',x,y);});
 function pointerUp(e){const [x,y]=point(e);call('nagori_input_pointer',x,y);call('nagori_input_button',e.button===2?2:e.button===1?1:0,0);}
-canvas.addEventListener('pointerup',pointerUp);canvas.addEventListener('pointercancel',pointerUp);
-canvas.addEventListener('contextmenu',e=>e.preventDefault());
-canvas.addEventListener('wheel',e=>{e.preventDefault();call('nagori_input_wheel',e.deltaY<0?120:-120);},{passive:false});
+view.addEventListener('pointerup',pointerUp);view.addEventListener('pointercancel',pointerUp);
+view.addEventListener('contextmenu',e=>e.preventDefault());
+view.addEventListener('wheel',e=>{e.preventDefault();call('nagori_input_wheel',e.deltaY<0?120:-120);},{passive:false});
 window.addEventListener('keydown',e=>{const vk=keyCode(e);if(vk){e.preventDefault();call('nagori_input_key',vk,1);}});
 window.addEventListener('keyup',e=>{const vk=keyCode(e);if(vk){e.preventDefault();call('nagori_input_key',vk,0);}});
 async function fileIndex(){
@@ -88,6 +103,8 @@ function adoptWorker(w,boot){
   w.nagoriBoot=true;
   w.addEventListener('message',e=>{
     const d=e.data||{};
+    if(d.nagoriFrame){showFrame(d.nagoriFrame);return;}
+    if(d.nagoriFrameError){log('Frame transfer error: '+d.nagoriFrameError);return;}
     if(d.ufrontChannel==='up')log('Game file worker ready ('+d.files+' files)');
     if(d.ufrontChannel==='error')log('Worker filesystem error: '+d.message);
     if(d.ufrontGlue==='up')log('Streamed filesystem online');
