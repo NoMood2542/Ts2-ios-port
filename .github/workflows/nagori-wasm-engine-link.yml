@@ -11,6 +11,10 @@ on:
       - nagori/patch_native_overrides.py
       - nagori/patch_wasm_host.py
       - nagori/patch_wasm_renderer.py
+      - nagori/patch_wasm_compat.py
+      - nagori/wasm_posix_compat.h
+      - nagori/wasm_gl_compat.h
+      - nagori/wasm_gl_compat.c
       - nagori/patch_recomp_types.py
       - nagori/wasm_guest_memory.c
       - nagori/wasm_guest_memory.h
@@ -91,6 +95,8 @@ jobs:
           cp nagori/wasm_guest_memory.h upstream/nagori/
           cp nagori/wasm_guest_memory.c nagori/wasm_guest_heap.c upstream/nagori/
           cp nagori/wasm_android_shims.c upstream/nagori/
+          cp nagori/wasm_gl_compat.c nagori/wasm_gl_compat.h upstream/nagori/
+          cp nagori/wasm_posix_compat.h upstream/nagori/
           cp nagori/wasm_egl_shim.c nagori/wasm_egl_shim.h upstream/nagori/
           cp nagori/wasm_main.c nagori/wasmfs_bridge.c nagori/wasmfs_main_post.js upstream/nagori/
           cp nagori/include/sys/system_properties.h upstream/nagori/include/sys/
@@ -98,6 +104,7 @@ jobs:
           python3 nagori/patch_recomp_types.py --root upstream
           python3 nagori/patch_wasm_host.py --root upstream
           python3 nagori/patch_wasm_renderer.py --root upstream
+          python3 nagori/patch_wasm_compat.py --root upstream
       - name: Compile full generated corpus, host, MojoShader and GLES renderer, then diagnostic-link
         env:
           UPSTREAM_ROOT: ${{ github.workspace }}/upstream
