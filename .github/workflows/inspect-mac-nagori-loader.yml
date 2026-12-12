@@ -72,7 +72,9 @@ jobs:
           markers=["createMainFs","planTree","createFiles","createGate","serveGate","createSaveSync",
                    "wasmfs_create_jsimpl_backend","ufront_wasmfs_register","_nopfs_mount",
                    "OFFSCREENCANVASES_TO_PTHREAD","nagoriFrame","macho_web_pad_block",
-                   "macho_web_key_ring","macho_audio_ring","AudioWorklet","SharedArrayBuffer"]
+                   "macho_web_key_ring","macho_audio_ring","AudioWorklet","SharedArrayBuffer",
+                   "bridge://h/vsync","navigator.getGamepads","getGamepads","pad.ctl",
+                   "gamepad","button","stick","gyro","swipe","pointer","requestAnimationFrame"]
           report={"extracted":[],"files":{}}
           with zipfile.ZipFile(archive) as z:
               names=set(z.namelist())
