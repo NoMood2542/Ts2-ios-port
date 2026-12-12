@@ -286,6 +286,13 @@ int void_fault_guest(uintptr_t fault,uint32_t *guest_va) {
 }
 int void_vm_readable(uint32_t a,uint32_t n){return access_ok(a,n,0);}
 int void_vm_writable(uint32_t a,uint32_t n){return access_ok(a,n,1);}
+int void_vm_snapshot_safe(uint32_t address) {
+    uint32_t page=address>>PAGE_SHIFT;
+    if(page>=PAGES || page_state[page]!=ST_COMMIT) return 0;
+    uint16_t owner=page_owner[page];
+    if(!owner) return 0;
+    return regions[owner-1].map_fd<0;
+}
 int void_guest_reserve(void) { return 1; }
 int void_vm_claim(uint32_t address,uint32_t size,uint32_t protection) {
     if(!size || !valid_protection(protection) || (address&(PAGE_SIZE-1))) return 0;
