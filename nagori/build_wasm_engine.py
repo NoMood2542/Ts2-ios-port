@@ -69,7 +69,7 @@ def main():
     extra = [
         root / "nagori/wasm_guest_memory.c",
         root / "nagori/wasm_guest_heap.c",
-        root / "nagori/wasm_android_shims.c",
+        root / "nagori/wasm_android_shims.c",\n        root / "nagori/wasm_gl_compat.c",
         root / "nagori/wasm_egl_shim.c",
         root / "nagori/wasm_main.c",
         root / "nagori/wasmfs_bridge.c",
