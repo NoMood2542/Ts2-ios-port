@@ -29,7 +29,7 @@ permissions:
   contents: read
 concurrency:
   group: nagori-wasm-engine-link
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   diagnostic-link:
     runs-on: ubuntu-latest
