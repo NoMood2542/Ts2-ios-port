@@ -17,7 +17,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080b12;col
 #touchControls{position:fixed;inset:0;z-index:4;pointer-events:none;user-select:none;-webkit-user-select:none;touch-action:none;font:600 13px system-ui,sans-serif;color:#fff;text-shadow:0 1px 2px #000}
 #touchControls button{pointer-events:auto;touch-action:none;border:1px solid #ffffff55;background:#101827bb;color:#fff;border-radius:15px;min-width:48px;min-height:48px;padding:8px;box-shadow:0 3px 12px #0008;backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
 #touchControls button:active,#touchControls button.pressed{background:#2563ebdd;border-color:#bfdbfe}
-#touchToggle{position:absolute;right:10px;top:calc(env(safe-area-inset-top) + 10px);min-width:42px;min-height:38px;border-radius:12px;font-size:11px}
+#touchToggle{position:absolute;right:10px;top:calc(env(safe-area-inset-top) + 10px);min-width:42px;min-height:38px;border-radius:12px;font-size:11px}#touchMode{position:absolute;right:62px;top:calc(env(safe-area-inset-top) + 10px);min-width:58px;min-height:38px;border-radius:12px;font-size:11px}
 #touchPad{position:absolute;left:12px;bottom:calc(env(safe-area-inset-bottom) + 14px);width:150px;height:150px;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);gap:5px}
 #touchPad button{min-width:0;min-height:0;border-radius:12px;font-size:19px}
 #touchPad [data-vk="38"]{grid-area:1/2}#touchPad [data-vk="37"]{grid-area:2/1}#touchPad [data-vk="39"]{grid-area:2/3}#touchPad [data-vk="40"]{grid-area:3/2}
@@ -35,7 +35,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080b12;col
 <canvas id="canvas" width="1024" height="768"></canvas>
 
 <div id="touchControls" aria-label="Sims 2 touch controls">
- <button id="touchToggle" type="button">HIDE</button>
+ <button id="touchToggle" type="button">HIDE</button><button id="touchMode" type="button">KEYS</button>
  <div id="touchPad" class="controlCluster" aria-label="Directional controls">
   <button type="button" data-vk="38" aria-label="Up">▲</button><button type="button" data-vk="37" aria-label="Left">◀</button><button type="button" data-vk="39" aria-label="Right">▶</button><button type="button" data-vk="40" aria-label="Down">▼</button>
  </div>
@@ -118,20 +118,31 @@ view.addEventListener('wheel',e=>{e.preventDefault();call('nagori_input_wheel',e
 window.addEventListener('keydown',e=>{const vk=keyCode(e);if(vk){e.preventDefault();call('nagori_input_key',vk,1);}});
 window.addEventListener('keyup',e=>{const vk=keyCode(e);if(vk){e.preventDefault();call('nagori_input_key',vk,0);}});
 
-// Nagori touch overlay: send real virtual-key events into the existing WASM input bridge.
+// Nagori touch overlay: Android-inspired virtual keyboard and mouse modes.
 const touchControls=document.getElementById('touchControls');
 const touchToggle=document.getElementById('touchToggle');
+const touchModeButton=document.getElementById('touchMode');
 const heldTouchKeys=new Map();
+let touchMode='keys';
+function touchMouseClick(button){call('nagori_input_pointer',touchCursorX,touchCursorY);call('nagori_input_button',button,1);call('nagori_input_button',button,0);}
 function releaseTouchKey(button){const vk=Number(button.dataset.vk);if(!vk)return;const count=(heldTouchKeys.get(vk)||1)-1;if(count<=0){heldTouchKeys.delete(vk);call('nagori_input_key',vk,0);}else heldTouchKeys.set(vk,count);button.classList.remove('pressed');}
 touchControls.querySelectorAll('button[data-vk]').forEach(button=>{
  button.addEventListener('contextmenu',e=>e.preventDefault());
- button.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();try{button.setPointerCapture(e.pointerId);}catch(_){}const vk=Number(button.dataset.vk);heldTouchKeys.set(vk,(heldTouchKeys.get(vk)||0)+1);call('nagori_input_key',vk,1);button.classList.add('pressed');});
- const up=e=>{e.preventDefault();e.stopPropagation();releaseTouchKey(button);};
- button.addEventListener('pointerup',up);button.addEventListener('pointercancel',up);button.addEventListener('lostpointercapture',()=>{if(button.classList.contains('pressed'))releaseTouchKey(button);});
+ button.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();try{button.setPointerCapture(e.pointerId);}catch(_){}const vk=Number(button.dataset.vk);
+  if(touchMode==='mouse'){
+   if(vk===37)touchCursorX=Math.max(0,touchCursorX-56);else if(vk===39)touchCursorX=Math.min(1023,touchCursorX+56);else if(vk===38)touchCursorY=Math.max(0,touchCursorY-56);else if(vk===40)touchCursorY=Math.min(767,touchCursorY+56);
+   call('nagori_input_pointer',touchCursorX,touchCursorY);
+   if(vk===13)touchMouseClick(0);else if(vk===27)touchMouseClick(2);
+   else if(vk===32||vk===9){heldTouchKeys.set(vk,1);call('nagori_input_key',vk,1);}
+  }else{heldTouchKeys.set(vk,(heldTouchKeys.get(vk)||0)+1);call('nagori_input_key',vk,1);}
+  button.classList.add('pressed');
+ });
+ const up=e=>{e.preventDefault();e.stopPropagation();if(heldTouchKeys.has(Number(button.dataset.vk)))releaseTouchKey(button);else button.classList.remove('pressed');};
+ button.addEventListener('pointerup',up);button.addEventListener('pointercancel',up);button.addEventListener('lostpointercapture',()=>{if(button.classList.contains('pressed'))up(new Event('pointercancel'));});
 });
+touchModeButton.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();touchMode=touchMode==='keys'?'mouse':'keys';touchModeButton.textContent=touchMode.toUpperCase();});
 touchToggle.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();touchControls.classList.toggle('hidden');touchToggle.textContent=touchControls.classList.contains('hidden')?'SHOW':'HIDE';});
 window.addEventListener('blur',()=>{for(const vk of heldTouchKeys.keys())call('nagori_input_key',vk,0);heldTouchKeys.clear();touchControls.querySelectorAll('.pressed').forEach(b=>b.classList.remove('pressed'));});
-
 function chooseArchive(){
   picker.hidden=false;
   return new Promise((resolve,reject)=>{
