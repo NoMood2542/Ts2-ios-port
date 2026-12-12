@@ -19,7 +19,8 @@ on:
       - nagori/wasm_egl_shim.h
       - nagori/wasm_main.c
       - nagori/wasmfs_bridge.c
-      - nagori/wasmfs_worker.js
+      - nagori/patch_emscripten_pthread.py
+      - nagori/wasmfs_main_post.js
       - nagori/index.html
       - nagori/port.windows.template.json
       - nagori/include/**
@@ -98,6 +99,11 @@ jobs:
         with:
           version: 3.1.74
           actions-cache-folder: emsdk-cache
+      - name: Patch Emscripten pthread worker dispatch for Nagori file streaming
+        run: |
+          set -euo pipefail
+          python3 -m py_compile nagori/patch_emscripten_pthread.py
+          python3 nagori/patch_emscripten_pthread.py
       - name: Stage WebAssembly VM, heap, host and renderer adapters
         run: |
           set -euo pipefail
@@ -106,7 +112,7 @@ jobs:
           cp nagori/wasm_guest_memory.c nagori/wasm_guest_heap.c upstream/nagori/
           cp nagori/wasm_android_shims.c upstream/nagori/
           cp nagori/wasm_egl_shim.c nagori/wasm_egl_shim.h upstream/nagori/
-          cp nagori/wasm_main.c nagori/wasmfs_bridge.c nagori/wasmfs_worker.js upstream/nagori/
+          cp nagori/wasm_main.c nagori/wasmfs_bridge.c nagori/wasmfs_main_post.js upstream/nagori/
           cp nagori/include/sys/system_properties.h upstream/nagori/include/sys/
           cp nagori/include/android/native_window.h upstream/nagori/include/android/
           python3 nagori/patch_recomp_types.py --root upstream
