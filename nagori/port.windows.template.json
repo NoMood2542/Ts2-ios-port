@@ -5,11 +5,16 @@
   "origin": "pc",
   "runtime": "web",
   "module": "index.html",
-  "data": {
-    "kind": "pc-folder",
-    "root": "Sims2",
-    "required": "Base/TSData/Control/control0.dat"
-  },
+  "data": [
+    {
+      "kind": "pc-folder",
+      "name": "The Sims 2 Legacy Collection Data",
+      "root": "Sims2",
+      "required": [
+        "Base/TSData/Control/control0.dat"
+      ]
+    }
+  ],
   "env": {
     "NAGORI_FPS": "20",
     "HOME": "/home",
@@ -18,11 +23,5 @@
     "NAGORI_LANG": "en",
     "S2_SCREEN": "1024x768"
   },
-  "aspect": "4:3",
-  "saves": [
-    "The Sims 2"
-  ],
-  "keyboard": true,
-  "pointer": true,
-  "draw": "app"
+  "aspect": "4:3"
 }
