@@ -91,7 +91,7 @@ static uint32_t reserve_exact(uint32_t base,uint32_t size) {
 }
 static int ensure_backing(guest_region *r) {
     if(r->backing) return 1;
-    r->backing=(uint8_t*)calloc(1,r->size);
+    r->backing=(uint8_t*)malloc(r->size);
     if(!r->backing) return 0;
     return 1;
 }
@@ -102,7 +102,10 @@ static int commit_range(uint32_t va,uint32_t size,uint32_t protection) {
     for(uint32_t i=0;i<count;i++) {
         uint32_t p=first+i;
         page_table[p]=r->backing+(size_t)(p-r->first_page)*PAGE_SIZE;
-        if(page_state[p]!=ST_COMMIT) committed_bytes+=PAGE_SIZE;
+        if(page_state[p]!=ST_COMMIT) {
+            memset(page_table[p],0,PAGE_SIZE);
+            committed_bytes+=PAGE_SIZE;
+        }
         page_state[p]=ST_COMMIT;
         page_protection[p]=(uint16_t)protection;
     }
@@ -150,6 +153,7 @@ uint32_t void_vm_alloc(uint32_t address,uint32_t size,uint32_t type,uint32_t pro
 int void_vm_free(uint32_t address,uint32_t size,uint32_t type) {
     if(type&MEM_RELEASE_) {
         if(size || (address&(PAGE_SIZE-1))) return 0;
+        if(address>=GUEST_USER_TOP) return 0;
         uint32_t p=address>>PAGE_SHIFT;
         uint16_t owner=page_owner[p];
         if(!owner) return 0;
@@ -267,7 +271,14 @@ int void_vm_readable(uint32_t a,uint32_t n){return access_ok(a,n,0);}
 int void_vm_writable(uint32_t a,uint32_t n){return access_ok(a,n,1);}
 int void_guest_reserve(void) { return 1; }
 int void_vm_claim(uint32_t address,uint32_t size,uint32_t protection) {
-    return void_vm_alloc(address,size,MEM_RESERVE_|MEM_COMMIT_,protection)==address;
+    if(!size || !valid_protection(protection) || (address&(PAGE_SIZE-1))) return 0;
+    uint32_t span=(uint32_t)(((uint64_t)size+PAGE_SIZE-1)&~(uint64_t)(PAGE_SIZE-1));
+    if(!reserve_exact(address,span)) return 0;
+    if(!commit_range(address,span,protection)) {
+        void_vm_free(address,0,MEM_RELEASE_);
+        return 0;
+    }
+    return 1;
 }
 /* WASMFS-backed file mapping is copy-in, not OS mmap/MAP_SHARED. This matches
  * read-only game asset use; writable shared mappings remain unsupported. */
