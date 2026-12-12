@@ -152,9 +152,11 @@ def main():
                 compiled += 1
                 object_bytes += detail
             else:
+                error_lines = [line for line in detail.splitlines()
+                               if "fatal error:" in line or " error:" in line]
                 failures.append({"source": str(source.relative_to(root)) if source.is_relative_to(root) else source.name,
-                                 "exit_code": code, "diagnostic": detail})
-                print(f"COMPILE_FAIL: {source}\n{detail}", flush=True)
+                                 "exit_code": code, "error_line_count": len(error_lines)})
+                print(f"COMPILE_FAIL: {source} exit={code} error_lines={len(error_lines)}", flush=True)
             if index % 25 == 0 or index == len(jobs):
                 print(f"COMPILE_PROGRESS: {index}/{len(jobs)} passed={compiled} failed={len(failures)}", flush=True)
     if failures:
