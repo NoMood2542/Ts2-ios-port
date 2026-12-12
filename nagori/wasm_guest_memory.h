@@ -4,6 +4,7 @@
 #include <stddef.h>
 void *void_guest_translate(uint32_t guest_va);
 uint32_t void_guest_reverse(const void *host_ptr);
+#ifndef RECOMP_TYPES_H
 #define ADDR(va) ((uintptr_t)void_guest_translate((uint32_t)(va)))
 #define GPTR(va) ((void *)void_guest_translate((uint32_t)(va)))
 #define GVA(p) void_guest_reverse((const void *)(p))
@@ -13,6 +14,7 @@ uint32_t void_guest_reverse(const void *host_ptr);
 #define MEM64(va) (*(uint64_t *)ADDR(va))
 #define MEMF(va)  (*(float *)ADDR(va))
 #define MEMD(va)  (*(double *)ADDR(va))
+#endif
 uint32_t void_vm_alloc(uint32_t,uint32_t,uint32_t,uint32_t);
 int void_vm_free(uint32_t,uint32_t,uint32_t);
 int void_vm_protect(uint32_t,uint32_t,uint32_t,uint32_t *);
