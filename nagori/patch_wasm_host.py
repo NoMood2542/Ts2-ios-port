@@ -15,6 +15,7 @@ THREAD_START = "#define HOLD_SAMPLE_SIGNAL (SIGRTMIN + 8)"
 THREAD_END = "static int park_ticket(uint64_t ticket)"
 THREAD_STUB = """#else
 /* Browser workers do not expose a POSIX signal context for sampling. */
+static _Atomic int holder_host_tid;
 static void holder_stack_publish(void) { }
 static void hold_sample_request(void) { }
 static void hold_sample_text(char *out, size_t size) { if (size) out[0] = 0; }
