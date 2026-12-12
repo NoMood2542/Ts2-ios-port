@@ -21,7 +21,7 @@ Preparing Nagori runtime…</pre>
 (() => {
 'use strict';
 const canvas=document.getElementById('canvas'), status=document.getElementById('status');
-const glue=window.ufrontGlue;
+const glue=window.ufrontGlue||window.shrek2Glue;
 if(!glue)throw new Error('shrek2-glue.js did not initialize');
 const lines=[];
 function send(kind, data){
