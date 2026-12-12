@@ -32,6 +32,7 @@ jobs:
           for(const s of scripts) new vm.Script(s[1]);
           const m=JSON.parse(fs.readFileSync('nagori/port.windows.template.json','utf8'));
           if(!m.data||m.data.kind!=='pc-folder'||m.data.root!=='Sims2'||m.data.required!=='Base/TSData/Control/control0.dat') throw new Error('Nagori PC data-root marker manifest mismatch');
+          if(typeof m.data.required!=='string') throw new Error('Nagori data.required must be one scalar path, matching the inspected PC reference manifest');
           console.log('PASS: loader syntax and no-extraction manifest');
           JS
       - name: Download previously verified engine artifact
