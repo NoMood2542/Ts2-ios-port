@@ -377,6 +377,7 @@ enum ZipOverlayBuilder {
             end.le(UInt32(0xffffffff)); end.le(UInt32(0xffffffff)); end.le(UInt16(0))
             try sourceHandle.write(contentsOf: end)
             try sourceHandle.synchronize()
+            try markJournalCommitted(fileName: sourceURL.lastPathComponent, originalSize: originalSize)
             clearJournal()
             progress("Finished. ZIP64 directory written and file synchronized.")
             return root
@@ -396,7 +397,13 @@ enum ZipOverlayBuilder {
     }
 
     private static func writeJournal(fileName: String, originalSize: UInt64) throws {
-        let object: [String: Any] = ["fileName": fileName, "originalSize": originalSize]
+        let object: [String: Any] = ["fileName": fileName, "originalSize": originalSize, "state": "writing"]
+        let data = try JSONSerialization.data(withJSONObject: object)
+        try data.write(to: journalURL(), options: .atomic)
+    }
+
+    private static func markJournalCommitted(fileName: String, originalSize: UInt64) throws {
+        let object: [String: Any] = ["fileName": fileName, "originalSize": originalSize, "state": "committed"]
         let data = try JSONSerialization.data(withJSONObject: object)
         try data.write(to: journalURL(), options: .atomic)
     }
@@ -411,6 +418,7 @@ enum ZipOverlayBuilder {
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               object["fileName"] as? String == sourceURL.lastPathComponent,
               let number = object["originalSize"] as? NSNumber else { return }
+        if object["state"] as? String == "committed" { clearJournal(); return }
         let originalSize = number.uint64Value
         let attrs = try FileManager.default.attributesOfItem(atPath: sourceURL.path)
         let currentSize = (attrs[.size] as? NSNumber)?.uint64Value ?? 0
