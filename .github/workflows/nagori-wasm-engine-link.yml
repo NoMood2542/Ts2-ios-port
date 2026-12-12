@@ -35,7 +35,7 @@ concurrency:
   group: nagori-wasm-engine-link
   cancel-in-progress: true
 jobs:
-  diagnostic-link:
+  optimized-link:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
@@ -105,11 +105,11 @@ jobs:
           python3 nagori/patch_wasm_host.py --root upstream
           python3 nagori/patch_wasm_renderer.py --root upstream
           python3 nagori/patch_wasm_compat.py --root upstream
-      - name: Compile full generated corpus, host, MojoShader and GLES renderer, then diagnostic-link
+      - name: Compile full generated corpus, host, MojoShader and GLES renderer, then optimized strict-link
         env:
           UPSTREAM_ROOT: ${{ github.workspace }}/upstream
           PORT_ROOT: ${{ github.workspace }}
-          NAGORI_OPT_LEVEL: "0"
+          NAGORI_OPT_LEVEL: "2"
           NAGORI_STRICT_LINK: "1"
         run: |
           set -euo pipefail
@@ -127,7 +127,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: nagori-wasm-diagnostic-link-report
+          name: nagori-wasm-optimized-strict-link-report
           path: build/wasm-link/report.json
           if-no-files-found: warn
           retention-days: 7
