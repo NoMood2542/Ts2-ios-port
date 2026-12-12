@@ -1,0 +1,106 @@
+name: Nagori OffscreenCanvas WebGL2 runtime probe
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/nagori-wasm-webgl-runtime-probe.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  webgl-worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 3.1.74
+          actions-cache-folder: emsdk-cache
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build direct WebGL2 OffscreenCanvas worker probe
+        run: |
+          set -euo pipefail
+          cat > webgl_probe.c <<'EOF'
+          #include <stdio.h>
+          #include <emscripten/html5.h>
+          #include <GLES3/gl3.h>
+          int main(void) {
+            EmscriptenWebGLContextAttributes attr;
+            emscripten_webgl_init_context_attributes(&attr);
+            attr.majorVersion=2;
+            attr.minorVersion=0;
+            attr.alpha=1;
+            attr.depth=1;
+            attr.stencil=1;
+            attr.antialias=0;
+            attr.enableExtensionsByDefault=1;
+            attr.explicitSwapControl=1;
+            attr.proxyContextToMainThread=EMSCRIPTEN_WEBGL_CONTEXT_PROXY_DISALLOW;
+            EMSCRIPTEN_WEBGL_CONTEXT_HANDLE ctx=emscripten_webgl_create_context("#canvas",&attr);
+            if(ctx<=0) { printf("FAIL: create WebGL2 context result=%d\\n",(int)ctx); return 1; }
+            if(emscripten_webgl_make_context_current(ctx)!=EMSCRIPTEN_RESULT_SUCCESS) {
+              printf("FAIL: make WebGL2 context current\\n"); return 2;
+            }
+            const char *version=(const char*)glGetString(GL_VERSION);
+            const char *renderer=(const char*)glGetString(GL_RENDERER);
+            if(!version || !renderer) { printf("FAIL: GL strings unavailable\\n"); return 3; }
+            glViewport(0,0,640,480);
+            glClearColor(0.15f,0.25f,0.35f,1.0f);
+            glClear(GL_COLOR_BUFFER_BIT);
+            if(emscripten_webgl_commit_frame()!=EMSCRIPTEN_RESULT_SUCCESS) {
+              printf("FAIL: OffscreenCanvas frame commit\\n"); return 4;
+            }
+            printf("GL_VERSION: %s\\n",version);
+            printf("GL_RENDERER: %s\\n",renderer);
+            printf("PASS: direct WebGL2 context on OffscreenCanvas worker; clear/commit\\n");
+            emscripten_webgl_destroy_context(ctx);
+            return 0;
+          }
+          EOF
+          emcc webgl_probe.c -O2 -pthread -sPROXY_TO_PTHREAD=1 -sOFFSCREENCANVAS_SUPPORT=1 \
+            -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 -sPTHREAD_POOL_SIZE=4 \
+            -sEXIT_RUNTIME=1 -sALLOW_MEMORY_GROWTH=1 -Wno-error=pthreads-mem-growth -o webgl_probe.html
+      - name: Run in headless Chromium
+        run: |
+          set -euo pipefail
+          npm init -y >/dev/null
+          npm install --no-save playwright >/dev/null
+          npx playwright install --with-deps chromium
+          cat > server.py <<'PY'
+          from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+          class Handler(SimpleHTTPRequestHandler):
+              def end_headers(self):
+                  self.send_header("Cross-Origin-Opener-Policy", "same-origin")
+                  self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
+                  super().end_headers()
+          ThreadingHTTPServer(("127.0.0.1", 8765), Handler).serve_forever()
+          PY
+          python3 server.py >/tmp/webgl-server.log 2>&1 &
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8765/webgl_probe.html >/dev/null && break; sleep 1; done
+          cat > probe.cjs <<'JS'
+          const { chromium } = require("playwright");
+          (async () => {
+            const browser = await chromium.launch({headless:true,args:[
+              "--enable-webgl","--ignore-gpu-blocklist","--use-gl=angle",
+              "--use-angle=swiftshader","--enable-unsafe-swiftshader"
+            ]});
+            const page = await browser.newPage();
+            let passed = false;
+            const logs = [];
+            page.on("console", msg => {
+              logs.push(msg.text());
+              if (msg.text().includes("PASS: direct WebGL2 context")) passed = true;
+            });
+            page.on("pageerror", err => logs.push("PAGEERROR: "+err.message));
+            await page.goto("http://127.0.0.1:8765/webgl_probe.html");
+            const deadline = Date.now()+45000;
+            while (!passed && Date.now()<deadline) await new Promise(r=>setTimeout(r,250));
+            await browser.close();
+            if (!passed) { console.error(logs.join("\n")); process.exit(1); }
+            console.log(logs.filter(x=>x.includes("GL_VERSION")||x.includes("GL_RENDERER")||x.includes("PASS:")).join("\n"));
+          })().catch(e=>{console.error(e);process.exit(1);});
+          JS
+          node probe.cjs
