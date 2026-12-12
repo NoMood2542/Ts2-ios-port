@@ -18,7 +18,7 @@ NEW_BASE = """#if defined(__EMSCRIPTEN__)
 OLD_ADDR = """#define ADDR(va)     ((uintptr_t)(uint32_t)(va) + (uintptr_t)VOID_GUEST_BASE)"""
 NEW_ADDR = """#if defined(__EMSCRIPTEN__)
 #include "wasm_guest_memory.h"
-#define ADDR(va)     ((uintptr_t)void_guest_translate((uint32_t)(va)))
+#define ADDR(va)     ((uintptr_t)void_guest_addr((uint32_t)(va)))
 #else
 #define ADDR(va)     ((uintptr_t)(uint32_t)(va) + (uintptr_t)VOID_GUEST_BASE)
 #endif"""
