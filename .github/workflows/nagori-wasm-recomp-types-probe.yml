@@ -38,3 +38,5 @@ jobs:
             -O2 -Wall -Wextra -Werror -fsyntax-only upstream/recomp_types_probe.c
           echo "PASS: pinned upstream recomp_types.h compiles for Emscripten"
           echo "PASS: ADDR/GPTR/GVA/MEM32 use the sparse guest translation API"
+
+# The patcher is tested against the pinned upstream source revision.
