@@ -30,7 +30,7 @@ The helper modifies the selected source ZIP. Its original game entries remain pr
 - Sparse ZIP64 fixture with central directory beyond 5 GiB passed; newly appended engine entries had offsets beyond 4 GiB and were readable by Python's ZIP64 reader.
 - XcodeGen project generation passed.
 - Unsigned iOS app build and IPA packaging passed.
-- The later CI gate additionally tests that DEFLATE archives are rejected without changing their SHA-256. See the latest run of `.github/workflows/build-nagori-inplace-builder.yml`.
+- The later CI gate additionally confirmed that DEFLATE archives are rejected without changing their SHA-256. The full latest builder workflow passed: https://github.com/NoMood2542/Ts2-ios-port/actions/runs/49006997725.
 
 These are format/build tests only. They do not validate the user's 13 GB archive, iPhone file-provider write behavior, Nagori import, or gameplay.
 
@@ -50,8 +50,8 @@ These are format/build tests only. They do not validate the user's 13 GB archive
 | Old HTML picker path | **Retired / failed on user's device** |
 | Native ZIP64 appender core | **CI format tests passed** |
 | ZIP64 offsets beyond 4 GiB | **CI passed** |
-| DEFLATE safe rejection | **CI gate added; latest run pending** |
-| Unsigned iOS IPA | **Built in CI** |
+| DEFLATE safe rejection | **CI passed; no mutation on rejection** |
+| Unsigned iOS IPA | **Built in CI; artifact uploaded** |
 | Actual 13 GB archive processing | **Unverified** |
 | In-place write on iPhone 12 | **Unverified** |
 | Nagori 4.9.5 import | **Unverified** |
