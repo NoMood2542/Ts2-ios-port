@@ -132,6 +132,9 @@ struct ZipArchive {
         guard UInt64(entries.count) == count else {
             throw PortBuildError.invalidZip("central-directory count mismatch (\(entries.count) vs \(count))")
         }
+        guard position == central.count else {
+            throw PortBuildError.invalidZip("unsupported trailing data inside central directory")
+        }
         return ZipArchive(url: url, fileSize: fileSize, entries: entries, centralDirectory: central)
     }
 
@@ -154,7 +157,9 @@ struct ZipArchive {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
         try handle.seek(toOffset: offset)
-        return try handle.read(upToCount: count) ?? Data()
+        let data = try handle.read(upToCount: count) ?? Data()
+        guard data.count == count else { throw PortBuildError.invalidZip("unexpected end of file while reading ZIP data") }
+        return data
     }
 
     static func findSignature(_ signature: Data, in data: Data) -> Int? {
