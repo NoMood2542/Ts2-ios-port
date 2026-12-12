@@ -1,0 +1,83 @@
+name: Nagori WASM guest heap probe
+on:
+  push:
+    branches: [main]
+    paths:
+      - nagori/wasm_guest_memory.c
+      - nagori/wasm_guest_memory.h
+      - nagori/wasm_guest_heap.c
+      - nagori/patch_recomp_types.py
+      - .github/workflows/nagori-wasm-heap-probe.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  wasm-guest-heap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 3.1.74
+          actions-cache-folder: emsdk-cache
+      - name: Build pinned upstream dlmalloc and exercise guest heap API
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none https://github.com/phys-winner/pc_decomp_ts2.git upstream
+          git -C upstream checkout 3bebe11e1067af564a3e43e3b943a6a8ed82413b
+          mkdir -p upstream/nagori
+          cp nagori/wasm_guest_memory.h nagori/wasm_guest_memory.c nagori/wasm_guest_heap.c upstream/nagori/
+          python nagori/patch_recomp_types.py --root upstream
+          cat > upstream/heap_probe.c <<'EOF'
+          #include "android/host/host.h"
+          #include "wasm_guest_memory.h"
+          #include <stdarg.h>
+          #include <stdio.h>
+          #include <stdlib.h>
+          #include <string.h>
+          _Noreturn void void_fatal(const char *fmt, ...) { (void)fmt; abort(); }
+          void void_log(const char *fmt, ...) { (void)fmt; }
+          #define C(x) do { if(!(x)){fprintf(stderr,"FAIL line %d: %s\\n",__LINE__,#x);return 1;} }while(0)
+          int main(void) {
+            uint32_t heap=void_heap_create(0,0);
+            C(heap!=0);
+            uint32_t a=void_heap_alloc(heap,64,1);
+            C(a!=0 && void_heap_size(heap,a)==64);
+            MEM32(a)=0x12345678u;
+            C(MEM32(a)==0x12345678u);
+            uint32_t b=void_heap_alloc(heap,1024u*1024u,1);
+            C(b!=0 && void_heap_size(heap,b)==1024u*1024u);
+            uint32_t grown=void_heap_realloc(heap,a,256,1,0);
+            C(grown!=0 && void_heap_size(heap,grown)==256);
+            C(MEM32(grown)==0x12345678u);
+            C(MEM32(grown+64u)==0u);
+            C(void_heap_free(heap,b));
+            C(void_heap_free(heap,grown));
+            uint64_t footprint=0,peak=0,released=0,live_bytes=99,live_blocks=99;
+            int count=0;
+            void_heap_stats(&footprint,&peak,&count,&released);
+            void_heap_live_stats(&live_bytes,&live_blocks);
+            C(count==1 && footprint>0 && peak>=footprint);
+            C(live_bytes==0 && live_blocks==0);
+            C(void_heap_destroy(heap));
+            uint32_t g=void_galloc(128);
+            C(g!=0);
+            memcpy(GPTR(g),"Nagori heap",12);
+            C(strcmp((char*)GPTR(g),"Nagori heap")==0);
+            void_gfree(g);
+            printf("PASS: upstream dlmalloc mspace guest heap create/alloc/free/realloc\\n");
+            printf("PASS: guest VA headers, zeroing, footprint and live statistics\\n");
+            printf("PASS: process heap and host guest-string allocation\\n");
+            printf("METRIC: committed=%llu peak=%llu\\n",
+              (unsigned long long)void_vm_committed_bytes(),
+              (unsigned long long)void_vm_peak_bytes());
+            return 0;
+          }
+          EOF
+          emcc -Iupstream -Iupstream/android/runtime -Iupstream/android/host -Iupstream/nagori \
+            -pthread -O2 -Wall -Wextra -Werror -Wno-unused-parameter -Wno-unused-function \
+            upstream/nagori/wasm_guest_memory.c upstream/nagori/wasm_guest_heap.c upstream/heap_probe.c \
+            -sINITIAL_MEMORY=67108864 -sMAXIMUM_MEMORY=536870912 -sALLOW_MEMORY_GROWTH=1 \
+            -sWASMFS -sFORCE_FILESYSTEM -sPTHREAD_POOL_SIZE=4 -sEXIT_RUNTIME=1 -o heap_probe.js
+          node heap_probe.js
