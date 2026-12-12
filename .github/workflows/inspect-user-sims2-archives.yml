@@ -81,9 +81,27 @@ jobs:
               with zipfile.ZipFile(p) as z:
                   infos = z.infolist()
                   names = [i.filename for i in infos]
+                  loader_template = {}
+                  if name == "sims2_mac_nagori_reference":
+                      template_dir = OUT / "mac-loader-template"
+                      template_dir.mkdir(parents=True, exist_ok=True)
+                      for member in ("index.html", "port.json"):
+                          if member in names:
+                              (template_dir / member).write_bytes(z.read(member))
+                      markers = ("wasmfs_jsimpl", "NAGORI_OPFS", "SharedArrayBuffer",
+                                 "PTHREAD_POOL_SIZE", "OffscreenCanvas", "WebGL2",
+                                 "Module.arguments", "Module.preRun", "locateFile")
+                      for member in ("shrek2-glue.js", "nopfs-page.js", "ufront-audio.js"):
+                          if member in names:
+                              js = z.read(member).decode("utf-8", "replace")
+                              loader_template[member] = {
+                                  "bytes": len(js.encode("utf-8")),
+                                  "markers": {marker: marker in js for marker in markers}
+                              }
                   interesting = [n for n in names if re.search(r'(Sims2EP9\.exe|Sims2\.exe|\.app/|\.wasm$|\.html$|\.js$|\.dylib$|\.dll$|\.framework/|\.ipa$|manifest|package\.json|\.exe$)',n,re.I)]
                   report = {
                       "archive": name, "size_bytes": size, "sha256": sha,
+                      "loader_template": loader_template,
                       "zip_entries": len(infos),
                       "total_uncompressed_bytes": sum(i.file_size for i in infos),
                       "zip_test": "PASS" if z.testzip() is None else "FAIL",
