@@ -208,13 +208,13 @@ enum ZipOverlayBuilder {
     static func build(sourceURL: URL, engineURL: URL?, updatedIndexHTML: Data,
                       progress: @escaping (String) -> Void) throws -> String {
         try recoverInterruptedWrite(for: sourceURL)
-        let source = try ZipArchive.open(sourceURL)
+        var source = try ZipArchive.open(sourceURL)
         if source.entries.contains(where: { $0.name == "port.json" }) &&
            source.entries.contains(where: { $0.name == "sims2_recomp.wasm" }) &&
            source.entries.contains(where: { $0.name == "sims2_recomp.js" }) &&
            source.entries.contains(where: { $0.name == "index.html" }) {
             progress("Detected an existing port package. Repairing its manifest in place…")
-            return try repairExistingPackage(sourceURL: sourceURL, source: source)
+            return try repairExistingPackage(sourceURL: sourceURL, source: source, updatedIndexHTML: updatedIndexHTML, progress: progress)
         }
         guard let engineURL else {
             throw PortBuildError.unsupportedBase("Select the inner Sims2-Legacy-Nagori.port.zip engine package for an original game ZIP.")
@@ -403,8 +403,16 @@ enum ZipOverlayBuilder {
             try sourceHandle.synchronize()
             try markJournalCommitted(fileName: sourceURL.lastPathComponent, originalSize: originalSize)
             clearJournal()
-            progress("Finished. ZIP64 directory written and file synchronized.")
-            return root
+            progress("Initial package assembly complete; normalizing the game directory to Sims2/…")
+            try? sourceHandle.close()
+            try? engineHandle.close()
+            source = try ZipArchive.open(sourceURL)
+            return try repairExistingPackage(
+                sourceURL: sourceURL,
+                source: source,
+                updatedIndexHTML: updatedIndexHTML,
+                progress: progress
+            )
         } catch {
             try? sourceHandle.truncate(atOffset: originalSize)
             try? sourceHandle.synchronize()
@@ -413,11 +421,16 @@ enum ZipOverlayBuilder {
         }
     }
 
-    private static func repairExistingPackage(sourceURL: URL, source: ZipArchive) throws -> String {
+    private static func repairExistingPackage(
+        sourceURL: URL,
+        source: ZipArchive,
+        updatedIndexHTML: Data,
+        progress: @escaping (String) -> Void
+    ) throws -> String {
         guard source.entries.count > 1000 else {
             throw PortBuildError.incompleteGame("existing port package has too few entries")
         }
-        guard Set(source.entries.map({ $0.name })).count == source.entries.count else {
+        guard Set(source.entries.map({ $0.name }).count == source.entries.count else {
             throw PortBuildError.incompleteGame("existing port package contains duplicate paths")
         }
         let compressedCount = source.entries.filter { !$0.isDirectory && $0.method != 0 }.count
@@ -436,9 +449,7 @@ enum ZipOverlayBuilder {
             return entry
         }
         let roots = Set(zip(found, required).map { pair -> String in
-            let entry = pair.0
-            let suffix = pair.1
-            let prefix = String(entry.name.dropLast(suffix.count))
+            let prefix = String(pair.0.name.dropLast(pair.1.count))
             return prefix.hasSuffix("/") ? String(prefix.dropLast()) : prefix
         })
         guard roots.count == 1, let detectedRoot = roots.first,
@@ -446,7 +457,43 @@ enum ZipOverlayBuilder {
               !detectedRoot.contains("\\") else {
             throw PortBuildError.incompleteGame("the game-data files do not share one safe root")
         }
-        let manifestRoot = detectedRoot.isEmpty ? "." : detectedRoot
+
+        let engineAnchors = Set(["index.html", "port.json", "sims2_recomp.wasm", "sims2_recomp.js"])
+        guard let engineStart = source.entries
+            .filter({ engineAnchors.contains($0.name) })
+            .map({ $0.localOffset })
+            .min() else {
+            throw PortBuildError.unsupportedBase("could not identify where the appended Nagori runtime begins")
+        }
+        let gameEntries = source.entries.filter { $0.localOffset < engineStart }
+        guard found.allSatisfy({ $0.localOffset < engineStart }) else {
+            throw PortBuildError.incompleteGame("one or more required Sims 2 files are not inside the game-data portion of the ZIP")
+        }
+
+        var renamedPaths: [UInt64: String] = [:]
+        if detectedRoot != "Sims2" {
+            if detectedRoot.isEmpty {
+                for entry in gameEntries {
+                    guard !entry.name.hasPrefix("Sims2/") else {
+                        throw PortBuildError.incompleteGame("the archive mixes root-level files with an existing Sims2/ folder")
+                    }
+                    renamedPaths[entry.localOffset] = "Sims2/" + entry.name
+                }
+            } else {
+                let oldPrefix = detectedRoot + "/"
+                for entry in gameEntries {
+                    if entry.name.hasPrefix(oldPrefix) {
+                        let relative = String(entry.name.dropFirst(oldPrefix.count))
+                        renamedPaths[entry.localOffset] = "Sims2/" + relative
+                    } else if entry.name.hasPrefix("Sims2/") {
+                        throw PortBuildError.incompleteGame("the archive mixes the detected game root with an existing Sims2/ folder")
+                    }
+                    // Files outside the detected game folder (for example __MACOSX metadata)
+                    // remain outside the PC-folder root and are not mounted by Nagori.
+                }
+            }
+        }
+
         guard let portEntry = source.entries.first(where: { $0.name == "port.json" }),
               portEntry.method == 0, portEntry.flags & 0x0009 == 0,
               portEntry.uncompressedSize == portEntry.compressedSize else {
@@ -458,71 +505,25 @@ enum ZipOverlayBuilder {
               data[0]["kind"] as? String == "pc-folder" else {
             throw PortBuildError.unsupportedBase("port.json does not match the expected PC-folder manifest")
         }
-        data[0]["root"] = manifestRoot
-        data[0]["required"] = ["Base/TSData/Control/control0.dat"]
+        data[0]["root"] = "Sims2"
+        data[0]["required"] = required
         manifest["data"] = data
-        let json = try JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted, .sortedKeys])
-        guard json.count <= originalManifestData.count else {
-            throw PortBuildError.unsupportedBase("corrected manifest does not fit the existing ZIP entry")
-        }
-        var paddedManifest = json
-        paddedManifest.append(contentsOf: repeatElement(UInt8(0x20), count: originalManifestData.count - json.count))
-        let checksum = crc32(paddedManifest)
+        let manifestData = try JSONSerialization.data(withJSONObject: manifest, options: [.sortedKeys])
 
-        let localHeader = try ZipArchive.readRange(sourceURL, offset: portEntry.localOffset, count: 30)
-        guard ZipArchive.u32(localHeader, 0) == 0x04034b50 else {
-            throw PortBuildError.invalidZip("bad local header for existing port.json")
-        }
-        let dataOffset = portEntry.localOffset + 30 + UInt64(ZipArchive.u16(localHeader, 26)) + UInt64(ZipArchive.u16(localHeader, 28))
-
-        var central = source.centralDirectory
-        var position = 0
-        var matchCount = 0
-        while position + 46 <= central.count {
-            guard ZipArchive.u32(central, position) == 0x02014b50 else { break }
-            let nameLength = Int(ZipArchive.u16(central, position + 28))
-            let extraLength = Int(ZipArchive.u16(central, position + 30))
-            let commentLength = Int(ZipArchive.u16(central, position + 32))
-            let nameStart = position + 46
-            let nameEnd = nameStart + nameLength
-            let end = nameEnd + extraLength + commentLength
-            guard end <= central.count else {
-                throw PortBuildError.invalidZip("truncated central directory while repairing port.json")
-            }
-            let name = String(data: central.subdata(in: nameStart..<nameEnd), encoding: .utf8) ?? ""
-            if name == "port.json" {
-                matchCount += 1
-                central.setLE(checksum, at: position + 16)
-            }
-            position = end
-        }
-        guard matchCount == 1, position == central.count else {
-            throw PortBuildError.invalidZip("expected exactly one port.json central-directory entry")
-        }
-
-        let handle = try FileHandle(forUpdating: sourceURL)
-        defer { try? handle.close() }
-        do {
-            try handle.seek(toOffset: dataOffset)
-            try handle.write(contentsOf: paddedManifest)
-            var updatedLocalHeader = localHeader
-            updatedLocalHeader.setLE(checksum, at: 14)
-            try handle.seek(toOffset: portEntry.localOffset)
-            try handle.write(contentsOf: updatedLocalHeader)
-            try handle.seek(toOffset: source.centralDirectoryOffset)
-            try handle.write(contentsOf: central)
-            try handle.synchronize()
-        } catch {
-            try? handle.seek(toOffset: dataOffset)
-            try? handle.write(contentsOf: originalManifestData)
-            try? handle.seek(toOffset: portEntry.localOffset)
-            try? handle.write(contentsOf: localHeader)
-            try? handle.seek(toOffset: source.centralDirectoryOffset)
-            try? handle.write(contentsOf: source.centralDirectory)
-            try? handle.synchronize()
-            throw error
-        }
-        return manifestRoot
+        let replacements = [
+            "port.json": manifestData,
+            "index.html": updatedIndexHTML
+        ]
+        progress("Verified the game tree. Rebuilding entries beneath Sims2/ with a bounded-memory stream…")
+        try ZipPackageRepacker.rebuild(
+            sourceURL: sourceURL,
+            source: source,
+            renamedPaths: renamedPaths,
+            replacements: replacements,
+            requiredPaths: required.map { "Sims2/" + $0 },
+            progress: progress
+        )
+        return "Sims2"
     }
 
     private static func journalURL() throws -> URL {
