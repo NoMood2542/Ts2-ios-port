@@ -316,7 +316,7 @@ uint32_t void_vm_map_file(int fd,uint64_t offset,uint32_t size,int writable,int 
     uint8_t *dst=(uint8_t*)void_guest_translate(base);
     uint32_t done=0;
     while(done<size) {
-        ssize_t n=pread(owned_fd,dst+done,size-done,(off_t)(offset+done));
+        ssize_t n=pread(fd,dst+done,size-done,(off_t)(offset+done));
         if(n<=0) {
             close(owned_fd);
             void_vm_free(base,0,MEM_RELEASE_);
