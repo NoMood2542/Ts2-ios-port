@@ -4,136 +4,38 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#111827">
-<title>Sims 2 Nagori Import Patcher</title>
+<title>Sims 2 Nagori In-place Builder</title>
 <style>
 :root{color-scheme:dark;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#0b1020;color:#f3f4f6}
-*{box-sizing:border-box}body{margin:0;padding:24px 16px 48px;max-width:760px;margin-inline:auto}
-h1{font-size:clamp(28px,6vw,40px);margin:8px 0}p{color:#b9c2d0;line-height:1.5}
-.card{background:#151d2e;border:1px solid #2c3b53;border-radius:18px;padding:18px;margin:16px 0}
-label{display:block;font-weight:650;margin-bottom:8px}
-input[type=file]{display:block;width:100%;padding:14px;background:#0c1424;border:1px solid #40516d;border-radius:12px;color:#fff}
-button{width:100%;border:0;border-radius:14px;padding:16px;font-size:17px;font-weight:700;background:#8bb8ff;color:#081222;margin-top:12px}
-button:disabled{opacity:.45}small{color:#93a4bb;line-height:1.5;display:block;margin-top:8px}
-#status{white-space:pre-wrap;overflow-wrap:anywhere;background:#080e19;border-radius:12px;padding:14px;min-height:64px;color:#c9d7e8}
-.pill{display:inline-block;border:1px solid #466080;border-radius:99px;padding:5px 10px;color:#a9caff;font-size:12px}
-.warn{border-color:#80633b}.warn p{color:#f2d5a5}
+*{box-sizing:border-box}body{margin:0;padding:28px 18px 48px;max-width:760px;margin-inline:auto}
+h1{font-size:clamp(28px,6vw,40px);margin:12px 0}p{color:#c3ccda;line-height:1.55}
+.card{background:#151d2e;border:1px solid #34445f;border-radius:18px;padding:20px;margin:16px 0}
+a{color:#9dc4ff;word-break:break-word}.status{display:inline-block;padding:5px 10px;border:1px solid #b98542;border-radius:99px;color:#ffd59b;font-size:12px}
+li{margin:9px 0;color:#c3ccda}
 </style>
 </head>
 <body>
-<span class="pill">LOCAL-ONLY · EXPERIMENTAL · BUILD 2</span>
-<h1>Sims 2 Nagori Import Patcher</h1>
-<p>This fixes the previous package: it adds three genuine Sims 2 bootstrap files so Nagori can identify the PC game folder. It does not copy or recompress the rest of your game archive.</p>
+<span class="status">OLD BROWSER PATCHER DISABLED</span>
+<h1>Sims 2 Nagori in-place builder</h1>
 <div class="card">
-<label for="base">1. Select the engine package</label>
-<input id="base" type="file" accept=".zip,.port.zip,application/zip">
-<small>Choose the downloaded GitHub Actions artifact ZIP directly, or its inner Sims2-Legacy-Nagori.port.zip. The patcher can open either one.</small>
+<p><strong>Do not use the old browser patcher.</strong> It only added three bootstrap files and then depended on an in-game HTML ZIP picker that does not work in your Nagori session. Its output was not a complete game package.</p>
+<p>The replacement is a native iOS helper. It appends the engine and a corrected manifest to the existing game ZIP in place, so it does not create a second 13 GB copy.</p>
 </div>
 <div class="card">
-<label for="game">2. Select your original Sims 2 Legacy ZIP</label>
-<input id="game" type="file" accept=".zip,application/zip">
-<small>Choose your existing 13 GB ZIP directly. No extraction is needed. The patcher reads only three entries and accepts a single outer folder inside the ZIP.</small>
+<h2>Current build</h2>
+<ol>
+<li>Download the unsigned iOS helper from the <a href="https://github.com/NoMood2542/Ts2-ios-port/actions/workflows/build-nagori-inplace-builder.yml">GitHub Actions builder workflow</a>.</li>
+<li>Install the IPA through your existing sideloading workflow.</li>
+<li>Select the original Sims 2 ZIP and the inner <code>Sims2-Legacy-Nagori.port.zip</code> engine package.</li>
+<li>The helper checks the archive first. It only proceeds if every game entry is ZIP STORE (method 0).</li>
+</ol>
+<p>If the original ZIP uses DEFLATE compression, the helper stops before writing. It will not risk damaging the only game archive.</p>
 </div>
 <div class="card">
-<button id="run" disabled>Build import-ready Nagori package</button>
-<div id="status" role="status" aria-live="polite">Select both ZIP files to begin.</div>
+<h2>Important</h2>
+<p>The helper modifies the selected game ZIP in place. The original game entries are retained, but the resulting file becomes the Nagori port package. Keep a backup if you need the untouched ZIP.</p>
+<p>ZIP64 format tests above 4 GiB pass in CI. Actual processing of your 13 GB archive and import/launch on iPhone are not yet verified.</p>
+<p><a href="https://github.com/NoMood2542/Ts2-ios-port/blob/main/ios/ZipOverlayBuilder/README.md">Read the builder instructions and limitations</a></p>
 </div>
-<div class="card warn">
-<strong>What this build does</strong>
-<p>It copies only Base/TSData/Control/control0.dat, EP9/TSBin/Sims2EP9.exe, and EP9/TSBin/ijl15.dll into the engine package. The original game ZIP remains unchanged. At launch, the game loader will ask you to select that original ZIP again for the full archive-backed filesystem.</p>
-<p>Only the small bootstrap files are embedded. This is designed to avoid the previous multi-gigabyte repack and the iPhone memory failure.</p>
-</div>
-<script type="module">
-import { BlobReader, BlobWriter, ZipReader, ZipWriter } from "https://esm.sh/@zip.js/zip.js@2.7.57";
-const $=id=>document.getElementById(id), baseInput=$("base"),gameInput=$("game"),runButton=$("run"),statusBox=$("status");
-const required=["Base/TSData/Control/control0.dat","EP9/TSBin/Sims2EP9.exe","EP9/TSBin/ijl15.dll"];
-const marker="Sims2/Base/TSData/Control/control0.dat";
-function status(s){statusBox.textContent=s}
-function cleanPath(value){
- const p=String(value||"").replace(/\\/g,"/").replace(/^\.\/+/,"").replace(/^\/+/,"");
- if(!p||p.split("/").some(x=>x===".."||x==="."))throw Error("Unsafe ZIP path: "+value);
- return p;
-}
-function toggle(){runButton.disabled=!(baseInput.files.length&&gameInput.files.length)}
-baseInput.addEventListener("change",toggle);gameInput.addEventListener("change",toggle);
-async function openZip(file){const reader=new ZipReader(new BlobReader(file));try{return{reader,entries:await reader.getEntries()}}catch(e){await reader.close();throw e}}
-async function entryBlob(entry){const blob=await entry.getData(new BlobWriter("application/octet-stream"));if(entry.uncompressedSize!=null&&blob.size!==Number(entry.uncompressedSize))throw Error("Extracted size mismatch for "+entry.filename);return blob}
-async function build(){
- runButton.disabled=true;let baseZip=null,gameZip=null,writer=null;
- try{
-  const baseFile=baseInput.files[0],gameFile=gameInput.files[0];
-  if(!baseFile||!gameFile)throw Error("Choose both ZIP files.");
-  status("Opening engine package or GitHub Actions artifact…");
-  baseZip=await openZip(baseFile);
-  let baseEntries=baseZip.entries.filter(e=>!e.directory);
-  let baseNames=new Set(baseEntries.map(e=>cleanPath(e.filename)));
-  // GitHub Actions downloads an outer artifact ZIP containing the actual .port.zip.
-  // Unwrap that one nested package automatically so the user need not extract it first.
-  if(!baseNames.has("index.html")){
-   const nested=baseEntries.filter(e=>cleanPath(e.filename).toLowerCase().endsWith("sims2-legacy-nagori.port.zip"));
-   if(nested.length!==1)throw Error("Could not find exactly one Sims2-Legacy-Nagori.port.zip inside the selected artifact. Choose the downloaded GitHub Actions artifact ZIP or the inner .port.zip.");
-   const innerBlob=await entryBlob(nested[0]);
-   await baseZip.reader.close();
-   baseZip=await openZip(innerBlob);
-   baseEntries=baseZip.entries.filter(e=>!e.directory);
-   baseNames=new Set(baseEntries.map(e=>cleanPath(e.filename)));
-  }
-  for(const name of ["index.html","port.json","sims2_recomp.js","sims2_recomp.wasm"])if(!baseNames.has(name))throw Error("Engine package missing "+name+". Select the GitHub Actions artifact ZIP or its inner .port.zip.");
-  if(!baseNames.has(marker))throw Error("Engine package does not contain the expected placeholder; wrong engine package selected.");
-  const portEntry=baseEntries.find(e=>cleanPath(e.filename)==="port.json");
-  const portBlob=await entryBlob(portEntry),port=JSON.parse(await portBlob.text());
-  const data=port.data;
-  if(!Array.isArray(data)||data.length!==1||data[0].kind!=="pc-folder"||data[0].root!=="Sims2")throw Error("The engine package manifest is not the verified Nagori PC-folder schema.");
-  for(const suffix of required)if(!data[0].required.includes(suffix))throw Error("port.json does not declare required game file "+suffix);
-  status("Reading the original ZIP directory only…");
-  gameZip=await openZip(gameFile);
-  const gameEntries=gameZip.entries.filter(e=>!e.directory);
-  const normalized=gameEntries.map(e=>({entry:e,name:cleanPath(e.filename)}));
-  const chosen=required.map(suffix=>{
-   const matches=normalized.filter(x=>x.name.toLowerCase()===suffix.toLowerCase()||x.name.toLowerCase().endsWith("/"+suffix.toLowerCase()));
-   if(matches.length!==1)throw Error("Expected exactly one "+suffix+" in the original ZIP; found "+matches.length+". Check that this is the complete Sims 2 Legacy archive.");
-   return matches[0];
-  });
-  const prefixes=chosen.map((x,i)=>x.name.slice(0,x.name.length-required[i].length));
-  if(!prefixes.every(x=>x===prefixes[0]))throw Error("The three required files do not share one common game-folder root.");
-  status("Extracting only three real game files…");
-  const extracted=[];
-  for(let i=0;i<chosen.length;i++){
-   const blob=await entryBlob(chosen[i].entry);
-   if(!blob.size)throw Error("Required game file is empty: "+required[i]);
-   extracted.push({name:"Sims2/"+required[i],blob,size:blob.size});
-   status("Verified "+(i+1)+"/3: "+required[i]+" ("+(blob.size/1024/1024).toFixed(2)+" MiB)");
-  }
-  const replacements=new Map(extracted.map(x=>[x.name,x]));
-  const total=baseEntries.length+2;
-  status("Building compact package; copying engine files and replacing the placeholder…");
-  writer=new ZipWriter(new BlobWriter("application/zip"));
-  let done=0;
-  for(const entry of baseEntries){
-   const name=cleanPath(entry.filename);
-   if(name===marker||name==="README.txt")continue;
-   const blob=await entryBlob(entry);
-   await writer.add(name,new BlobReader(blob),{level:0});
-   done++;
-   if(done%8===0)status("Copying engine files: "+done+"…");
-  }
-  for(const item of extracted){
-   await writer.add(item.name,new BlobReader(item.blob),{level:0});
-   done++;
-   status("Adding genuine game files: "+done+" entries processed…");
-  }
-  const readme="THE SIMS 2: LEGACY COLLECTION — NAGORI ARCHIVE-BACKED PORT\n\nThis package contains the WebAssembly engine and three genuine bootstrap files from your own game archive. It does NOT contain the full game.\n\nAt launch, choose your original Sims 2 Legacy Collection ZIP in the Files picker. The loader reads the original ZIP in place using a bounded decompressed cache; it does not extract or repack the full archive.\n\nIncluded bootstrap files:\n- Base/TSData/Control/control0.dat\n- EP9/TSBin/Sims2EP9.exe\n- EP9/TSBin/ijl15.dll\n\nThe original game archive is not modified or uploaded by this patcher. Nagori import and actual game boot must still be tested on-device.\n";
-  await writer.add("README.txt",new BlobReader(new Blob([readme],{type:"text/plain"})),{level:0});
-  status("Finalizing ZIP…");
-  const output=await writer.close();
-  if(output.size>baseFile.size+80*1024*1024)throw Error("Unexpected output size; refusing a full-game repack.");
-  const url=URL.createObjectURL(output),link=document.createElement("a");
-  link.href=url;link.download="Sims2-Legacy-Nagori.port.zip";document.body.appendChild(link);link.click();link.remove();
-  setTimeout(()=>URL.revokeObjectURL(url),180000);
-  status("PATCH COMPLETE\nOutput: Sims2-Legacy-Nagori.port.zip\nEngine source: "+(baseFile.size/1024/1024).toFixed(1)+" MiB\nOutput: "+(output.size/1024/1024).toFixed(1)+" MiB\nReal game files added: 3\nFull game archive copied: NO\nCompression: STORE (method 0)\n\nImport this output ZIP into Nagori. Import success and game boot are not yet verified.");
- }catch(err){status("PATCH FAILED\n"+(err&&err.message?err.message:String(err))+"\n\nNo output package was produced.");}
- finally{if(baseZip)await baseZip.reader.close().catch(()=>{});if(gameZip)await gameZip.reader.close().catch(()=>{});runButton.disabled=!(baseInput.files.length&&gameInput.files.length)}
-}
-runButton.addEventListener("click",build);
-</script>
 </body>
 </html>
