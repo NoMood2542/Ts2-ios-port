@@ -31,9 +31,10 @@ def main() -> None:
         if (!self.ufrontGlue && !self.shrek2Glue) importScripts('shrek2-glue.js');
         var glue = self.ufrontGlue || self.shrek2Glue;
         if (!glue) throw new Error('Nagori filesystem glue is missing');
-        var table = glue.createWorkerFs({ Module: Module, boot: boot });
-        Module.UE = Module.UE || {};
+        Module.UE = Module.UE || { abiVersion: 2, fs: {} };
+        Module.UE.abiVersion = Module.UE.abiVersion || 2;
         Module.UE.fs = Module.UE.fs || {};
+        var table = glue.createWorkerFs({ Module: Module, boot: boot });
         Module.UE.fs.backend = table;
         Module._ufront_wasmfs_register(boot.backend);
         self.postMessage({ ufrontChannel: 'up', files: boot.bind ? boot.bind.length : 0 });
