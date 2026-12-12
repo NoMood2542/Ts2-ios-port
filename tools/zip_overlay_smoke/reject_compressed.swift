@@ -15,4 +15,6 @@ do {
 } catch PortBuildError.compressedSource(let count) {
     guard count > 0 else { fatalError("FAIL: invalid compressed-entry count") }
     print("ZIP_OVERLAY_DEFLATE_REJECTION_PASS entries=\(count)")
+} catch {
+    fatalError("Unexpected rejection reason: \(error)")
 }
