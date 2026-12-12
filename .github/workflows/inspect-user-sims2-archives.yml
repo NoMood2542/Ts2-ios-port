@@ -89,7 +89,9 @@ jobs:
                       "zip_test": "PASS" if z.testzip() is None else "FAIL",
                       "matches": interesting[:2000],
                       "executables": [n for n in names if n.lower().endswith((".exe", ".dll", ".dylib", ".wasm"))][:2000],
-                      "key_game_files": [n for n in names if re.search(r"(sims2ep9\\.exe|ijl15\\.dll|\\.package$|\\.sc4$|\\.dat$)", n, re.I)][:2000],
+                      "key_game_files": [n for n in names if re.search(r"(sims2ep9\.exe|ijl15\.dll|control0\.dat$|\.package$|\.sc4$)", n, re.I)][:3000],
+                      "tsdata_files": [n for n in names if "/tsdata/" in n.lower() and n.lower().endswith((".dat", ".package", ".sc4", ".ini", ".xml"))][:4000],
+                      "control_files": [n for n in names if n.lower().endswith("control0.dat") or "/control/" in n.lower()][:1000],
                       "top_level": sorted(set(n.split("/")[0] for n in names if n))[:200]
                   }
                   OUT.joinpath(name+".json").write_text(json.dumps(report,indent=2)+"\\n")
