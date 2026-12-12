@@ -54,7 +54,7 @@ jobs:
           static uint8_t page_state[GUEST_PAGES];
           static uint8_t page_protect[GUEST_PAGES];
           static region regions[MAX_REGIONS];
-          static uint64_t backing_bytes;
+          static uint64_t backing_bytes, peak_backing_bytes;
 
           static int range_ok(uint32_t address, uint32_t size) {
               return size && !(address & (GUEST_PAGE - 1u)) &&
@@ -102,6 +102,7 @@ jobs:
                   r->backing = (uint8_t *)calloc(r->page_count, GUEST_PAGE);
                   if (!r->backing) return 0;
                   backing_bytes += r->size;
+                  if (backing_bytes > peak_backing_bytes) peak_backing_bytes = backing_bytes;
               }
               uint32_t first = address / GUEST_PAGE;
               uint32_t count = size / GUEST_PAGE;
@@ -187,7 +188,7 @@ jobs:
               uint8_t *p0 = guest_ptr(va);
               uint8_t *p1 = guest_ptr(va + 4u);
               CHECK(p0 && p1 && p1 == p0 + 4, "contiguous pointer across guest page boundary");
-              p0[0] = 0x11; p0[1] = 0x22; p0[2] = 0x33; p0[3] = 0x44;
+              p0[0] = 0x11; p0[1] = 0x22; p0[2] = 0x33; p0[4] = 0x44;
               CHECK(p1[0] == 0x44, "cross-page byte visibility");
 
               CHECK(reserve_region(0x30000000u, 0x00020000u), "reserve dynamic heap region");
@@ -210,7 +211,7 @@ jobs:
               printf("PASS: fixed EXE/DLL bases and cross-page contiguous backing\\n");
               printf("PASS: reserve/commit/protect/decommit/recommit/release metadata\\n");
               printf("PASS: backing allocated only for committed regions; peak backing %llu bytes\\n",
-                     (unsigned long long)backing_bytes);
+                     (unsigned long long)peak_backing_bytes);
               return 0;
           }
           EOF
