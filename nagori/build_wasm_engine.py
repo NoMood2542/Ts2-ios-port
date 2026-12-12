@@ -71,6 +71,7 @@ def main():
         root / "nagori/wasm_guest_heap.c",
         root / "nagori/wasm_android_shims.c",
         root / "nagori/wasm_egl_shim.c",
+        root / "nagori/wasm_main.c",
     ]
 
     sources = []
@@ -121,7 +122,7 @@ def main():
         if category == "generated":
             flags = generated_flags + ["-I" + str(source.parent)]
         elif category == "host":
-            flags = host_flags
+            flags = host_flags + (["-DVOID_ANDROID_APP"] if source.name == "main.c" else [])
         elif category == "render":
             flags = render_flags
         elif category == "mojo":
@@ -181,7 +182,8 @@ def main():
         "-sSTACK_SIZE=67108864", "-sDEFAULT_PTHREAD_STACK_SIZE=8388608",
         "-sWASM_BIGINT=1", "-sENVIRONMENT=web,worker",
         "-sGL_ENABLE_GET_PROC_ADDRESS=1", "-sGL_WORKAROUND_SAFARI_GETCONTEXT_BUG=1",
-        "-sEXPORTED_RUNTIME_METHODS=ccall,cwrap,FS,ENV",
+        "-sEXPORTED_RUNTIME_METHODS=ccall,cwrap,FS,ENV,callMain",
+        "-sINVOKE_RUN=0", "-sEXIT_RUNTIME=0",
         "-sERROR_ON_UNDEFINED_SYMBOLS=0", "-sASSERTIONS=1",
         "-Wl,--gc-sections", "-Wno-error=pthreads-mem-growth",
         "-o", str(out / "sims2_recomp.js"),
