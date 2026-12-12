@@ -435,7 +435,9 @@ enum ZipOverlayBuilder {
             }
             return entry
         }
-        let roots = Set(zip(found, required).map { entry, suffix -> String in
+        let roots = Set(zip(found, required).map { pair -> String in
+            let entry = pair.0
+            let suffix = pair.1
             let prefix = String(entry.name.dropLast(suffix.count))
             return prefix.hasSuffix("/") ? String(prefix.dropLast()) : prefix
         })
