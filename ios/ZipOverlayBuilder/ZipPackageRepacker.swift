@@ -333,25 +333,36 @@ enum ZipPackageRepacker {
         entry: ZipEntry,
         localHeader: Data
     ) throws -> Data {
-        let zip64 = ZipArchive.u32(localHeader, 18) == UInt32.max ||
-                    ZipArchive.u32(localHeader, 22) == UInt32.max ||
-                    entry.compressedSize > zip32Limit ||
-                    entry.uncompressedSize > zip32Limit
-        let bodyLength = 4 + (zip64 ? 16 : 8)
+        let preferredZip64 = ZipArchive.u32(localHeader, 18) == UInt32.max ||
+                             ZipArchive.u32(localHeader, 22) == UInt32.max ||
+                             entry.compressedSize > zip32Limit ||
+                             entry.uncompressedSize > zip32Limit
         let first = try ZipArchive.readRange(sourceURL, offset: offset, count: 4)
-        let hasSignature = ZipArchive.u32(first, 0) == 0x08074b50
-        let length = bodyLength + (hasSignature ? 4 : 0)
-        let data = try ZipArchive.readRange(sourceURL, offset: offset, count: length)
-        let start = hasSignature ? 4 : 0
-        guard ZipArchive.u32(data, start) == entry.crc32 else {
-            throw PortBuildError.invalidZip("data-descriptor CRC does not match \(entry.name)")
+        let signaturePresent = ZipArchive.u32(first, 0) == 0x08074b50
+        let signatureVariants = signaturePresent ? [true, false] : [false]
+        let sizeVariants = preferredZip64 ? [true, false] : [false, true]
+
+        for hasSignature in signatureVariants {
+            for zip64 in sizeVariants {
+                let start = hasSignature ? 4 : 0
+                let bodyLength = 4 + (zip64 ? 16 : 8)
+                let length = start + bodyLength
+                guard let data = try? ZipArchive.readRange(sourceURL, offset: offset, count: length),
+                      ZipArchive.u32(data, start) == entry.crc32 else {
+                    continue
+                }
+                let compressed = zip64
+                    ? ZipArchive.u64(data, start + 4)
+                    : UInt64(ZipArchive.u32(data, start + 4))
+                let uncompressed = zip64
+                    ? ZipArchive.u64(data, start + 12)
+                    : UInt64(ZipArchive.u32(data, start + 8))
+                if compressed == entry.compressedSize && uncompressed == entry.uncompressedSize {
+                    return data
+                }
+            }
         }
-        let compressed = zip64 ? ZipArchive.u64(data, start + 4) : UInt64(ZipArchive.u32(data, start + 4))
-        let uncompressed = zip64 ? ZipArchive.u64(data, start + 12) : UInt64(ZipArchive.u32(data, start + 8))
-        guard compressed == entry.compressedSize, uncompressed == entry.uncompressedSize else {
-            throw PortBuildError.invalidZip("data-descriptor sizes do not match \(entry.name)")
-        }
-        return data
+        throw PortBuildError.invalidZip("data descriptor does not match \(entry.name)")
     }
 
     private static func updateZip64Extra(
