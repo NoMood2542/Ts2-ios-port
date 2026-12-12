@@ -104,17 +104,23 @@ function chooseArchive(){
     archiveInput.click();
   });
 }
+async function hasCompleteGame(list){
+  const paths=new Set((list||[]).map(x=>String(x.path||'').replace(/^\\//,'')));
+  return ['Base/TSData/Control/control0.dat','EP9/TSBin/Sims2EP9.exe','EP9/TSBin/ijl15.dll'].every(p=>paths.has(p));
+}
 async function fileIndex(){
   try{
     const manifest=await fetch('nagori-files.json');
     if(manifest.ok){
       const parsed=glue.parseManifest(await manifest.json());
-      if(parsed){log('Runtime file manifest: '+parsed.list.length+' entries');return {list:parsed.list,packed:parsed.packed};}
+      if(parsed && hasCompleteGame(parsed.list)){log('Runtime file manifest: '+parsed.list.length+' game files');return {list:parsed.list,packed:parsed.packed};}
+      if(parsed)log('Bundled data is only an import placeholder; select your original game ZIP.');
     }
     const r=await fetch('/disc-files/index.txt');
     if(r.ok){
       const list=glue.parseIndex(await r.text());
-      if(list.length){log('Nagori folder source: '+list.length+' files');return {list,packed:null};}
+      if(hasCompleteGame(list)){log('Nagori folder source: '+list.length+' game files');return {list,packed:null};}
+      if(list.length)log('Nagori data folder is an import placeholder; original ZIP required.');
     }
   }catch(e){log('No folder index: '+e.message);}
   log('Choose your original Sims 2 ZIP in the Files picker…');
