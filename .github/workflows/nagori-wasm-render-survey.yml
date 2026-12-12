@@ -52,7 +52,7 @@ jobs:
             log="/tmp/${name}.log"
             if emcc -DGL_GLEXT_PROTOTYPES=1 -I. -Iandroid/host -Iandroid/runtime \
               -Iandroid/render -Ireference/mojoshader -Inagori/include -Ibuild/arm64/gen \
-              -sUSE_WEBGL2=1 -O2 -Wno-everything -fsyntax-only "$src" >"$log" 2>&1; then
+              -O2 -Wno-everything -fsyntax-only "$src" >"$log" 2>&1; then
               echo "WEBGL2_PORTABLE: $name"
               pass=$((pass+1))
             else
