@@ -1,0 +1,64 @@
+name: Build Sims 2 Nagori in-place builder
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/build-nagori-inplace-builder.yml"
+      - "ios/ZipOverlayBuilder/**"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Compile ZIP64 core
+        run: |
+          set -euo pipefail
+          swiftc -emit-library ios/ZipOverlayBuilder/ZipOverlayCore.swift -o /tmp/libZipOverlayCore.dylib
+          echo "PASS: ZIP64 overlay core compiles on macOS"
+
+      - name: Generate Xcode project
+        run: xcodegen generate --spec ios/ZipOverlayBuilder/project.yml --project ios/ZipOverlayBuilder/Sims2NagoriInPlaceBuilder.xcodeproj
+
+      - name: Build unsigned iOS app
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project ios/ZipOverlayBuilder/Sims2NagoriInPlaceBuilder.xcodeproj \
+            -scheme Sims2NagoriInPlaceBuilder \
+            -sdk iphoneos \
+            -configuration Release \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_IDENTITY="" \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          APP="build/DerivedData/Build/Products/Release-iphoneos/Sims2NagoriInPlaceBuilder.app"
+          test -d "$APP"
+          mkdir -p build/ipa/Payload
+          cp -R "$APP" build/ipa/Payload/
+          (cd build/ipa && zip -qry ../../Sims2NagoriInPlaceBuilder-unsigned.ipa Payload)
+          shasum -a 256 Sims2NagoriInPlaceBuilder-unsigned.ipa
+          ls -lh Sims2NagoriInPlaceBuilder-unsigned.ipa
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: sims2-nagori-inplace-builder-unsigned-ipa
+          path: Sims2NagoriInPlaceBuilder-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
