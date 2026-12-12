@@ -133,22 +133,25 @@ function mkdir(path){try{Module.FS.mkdirTree(path);}catch(e){if(!e||e.errno!==20
 function adoptWorker(w,boot){
   if(!w||w.nagoriBoot)return;
   w.nagoriBoot=true;
+  // One independent read gate per pthread: a busy gate must never fall back to
+  // synchronous XHR, because the virtual ZIP URL exists only in this page.
+  const workerBoot=boot.gate ? Object.assign({},boot,{gate:glue.createGate({dataBytes:256*1024,urlBytes:4096})}) : boot;
   w.addEventListener('message',e=>{
     const d=e.data||{};
     if(d.nagoriFrame){showFrame(d.nagoriFrame);return;}
-    if(d.ufrontGlue==='fetch' && boot.gate && zipFetch){glue.serveGate(boot.gate,d.seq,{fetch:zipFetch}).catch(e=>log('ZIP read gate: '+e));return;}
+    if(d.ufrontGlue==='fetch' && workerBoot.gate && zipFetch){glue.serveGate(workerBoot.gate,d.seq,{fetch:zipFetch}).catch(e=>log('ZIP read gate: '+e));return;}
     if(d.nagoriFrameError){log('Frame transfer error: '+d.nagoriFrameError);return;}
     if(d.ufrontChannel==='up')log('Game file worker ready ('+d.files+' files)');
     if(d.ufrontChannel==='error')log('Worker filesystem error: '+d.message);
     if(d.ufrontGlue==='up')log('Streamed filesystem online');
   });
   if(w.loaded){
-    w.postMessage(boot);
+    w.postMessage(workerBoot);
   }else{
     const waitForLoad=e=>{
       if(e.data&&e.data.cmd==='loaded'){
         w.removeEventListener('message',waitForLoad);
-        w.postMessage(boot);
+        w.postMessage(workerBoot);
       }
     };
     w.addEventListener('message',waitForLoad);
@@ -181,10 +184,10 @@ async function start(){
       ufrontChannel:'nagori',base:zipMode?'/__sims2zip__/':'/disc-files/',backend,
       paths:list.map(x=>x.path),sizes:list.map(x=>x.size),bind:mainFs.bindings(),
       packed,blockKB:256,cacheMB:16,fetchVia:zipMode?'main':'xhr',
-      gate:zipMode?glue.createGate({dataBytes:256*1024,urlBytes:4096}):undefined,
+      gate:zipMode?true:undefined,
       gateTimeoutMs:30000,hello:true
     };
-    if(zipMode && !boot.gate)throw new Error('Could not create Nagori ZIP read gate');
+    if(zipMode && !boot.gate)throw new Error('Could not enable Nagori ZIP read gate');
     const PT=Module.PThread;
     if(!PT)throw new Error('Emscripten pthread runtime is unavailable');
     for(const w of PT.unusedWorkers)adoptWorker(w,boot);
