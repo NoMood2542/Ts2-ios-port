@@ -58,3 +58,35 @@ Sources:
 | Serious Sam `/disc-files/` + WasmFS design | **PARTIALLY REVERSE-ENGINEERED** |
 | Arbitrary external ZIP mount after port install | **UNVERIFIED** |
 | Sims 2 gameplay through this Nagori package | **NOT VERIFIED** |
+
+
+## 13 December 2026 — decisive public-import clarification
+
+The official Nagori PC-port pages were re-checked after the user's manual re-zip attempt still produced “no game file found in archive.” They state explicitly:
+
+- Serious Sam requires a game-specific Nagori build delivered as a single file; the Windows installation does not start in Nagori.
+- The supported user flow is to copy that Nagori build file into Files, add it as a game, and play it without unpacking.
+- Unreal Tournament 2004 documents the same single-file, game-specific build requirement and explicitly says a user's own Windows install cannot be added.
+- The generic “Add Games” ZIP/RAR instructions describe supported console game files (PS1, GBA, GameCube), not arbitrary PC-folder archives or third-party PC-port bundles.
+
+Sources checked 13 Dec 2026:
+- https://nagori.games/games/serious-sam/ (sections “What you need”, “How to play”, FAQ)
+- https://nagori.games/games/unreal-tournament-2004/ (same)
+- https://nagori.games/guides/how-to-add-games/ (archive and supported-file guidance)
+
+### Consequence for Sims 2
+
+A ZIP containing only an extracted Sims2/ directory is not a Nagori PC build. Renaming it .port.zip, setting ZIP STORE, or moving the folder to the archive root cannot turn the Windows Legacy Collection into a Nagori-compatible executable. It lacks the game-specific engine/runtime integration and the complete single-file package expected by Nagori's documented PC-port path.
+
+The repository's current nagori-port-package-fast.yml output must therefore be described accurately: it packages an engine/loader artifact plus a placeholder Sims2/Base/TSData/Control/control0.dat marker; it explicitly contains no real Sims 2 game data and reports nagori_launch_verified: false. Its schema assertions validate our own assumptions, not Nagori's acceptance contract. Do not use that artifact as a supposed playable release.
+
+The current pc-folder manifest and /disc-files/ + WasmFS design remain reverse-engineering hypotheses based on one reference package, not a documented public third-party SDK. The ZIP-0 diagnostic package proved only that Nagori can launch the tested HTML/WebAssembly-capable diagnostic page; it did not prove a general PC-port installer or Sims 2 data import.
+
+### Required next engineering gates (reordered)
+
+1. Obtain a complete, known-working Nagori PC-port file and verify its exact file bytes, archive layout, and device launch. The earlier Serious Sam reference upload in this repository is truncated and is not sufficient for full-package validation.
+2. Establish the actual accepted custom-port delivery/import mechanism (official SDK, developer-provided package format, or reproducible reference implementation). Do not infer it from the generic console ZIP importer.
+3. Complete and validate the Sims 2 game-specific engine build for the Nagori WebKit/WASM runtime, including graphics, filesystem, input, audio, lifecycle and saves. A Windows executable plus a marker file is insufficient.
+4. Only after gates 1–3 pass, assemble one self-contained Nagori build file with the user's legally owned game data included or attached through a proven host mechanism, then test import and boot on-device.
+
+**Status:** manual folder re-zip — confirmed ineffective by user report; generic PC-folder import contract — unverified; current engine/loader artifact — not a verified playable Nagori build; Sims 2 gameplay in Nagori — not achieved.
