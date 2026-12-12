@@ -290,10 +290,14 @@ enum ZipPackageRepacker {
             throw PortBuildError.unsupportedBase("rebuilt archive is missing port.json")
         }
         let portBytes = try rebuilt.data(for: port)
-        guard let manifest = try JSONSerialization.jsonObject(with: portBytes) as? [String: Any],
+        let manifestRequiredPaths = requiredPaths.compactMap { path -> String? in
+            path.hasPrefix("Sims2/") ? String(path.dropFirst("Sims2/".count)) : nil
+        }
+        guard manifestRequiredPaths.count == requiredPaths.count,
+              let manifest = try JSONSerialization.jsonObject(with: portBytes) as? [String: Any],
               let data = manifest["data"] as? [[String: Any]],
               data.first?["root"] as? String == "Sims2",
-              data.first?["required"] as? [String] == requiredPaths else {
+              data.first?["required"] as? [String] == manifestRequiredPaths else {
             throw PortBuildError.unsupportedBase("rebuilt manifest does not match the Sims2 folder contract")
         }
         if let indexEntry = rebuilt.entries.first(where: { $0.name == "index.html" }),
