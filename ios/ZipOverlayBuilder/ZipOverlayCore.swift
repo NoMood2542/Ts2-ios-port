@@ -201,8 +201,8 @@ enum ZipOverlayBuilder {
             throw PortBuildError.incompleteGame("only \(source.entries.count) entries were found; expected a full Legacy installation")
         }
         guard let portEntry = engine.entries.first(where: { $0.name == "port.json" }),
-              let wasmEntry = engine.entries.first(where: { $0.name == "sims2_recomp.wasm" }),
-              let jsEntry = engine.entries.first(where: { $0.name == "sims2_recomp.js" }),
+              engine.entries.contains(where: { $0.name == "sims2_recomp.wasm" }),
+              engine.entries.contains(where: { $0.name == "sims2_recomp.js" }),
               engine.entries.contains(where: { $0.name == marker }) else {
             throw PortBuildError.unsupportedBase("select the inner Sims2-Legacy-Nagori.port.zip, not the GitHub artifact wrapper")
         }
