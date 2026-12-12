@@ -11,6 +11,8 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080b12;col
 #view{width:min(100vw,133.3333vh);height:min(100vh,75vw);max-width:100vw;max-height:100vh;aspect-ratio:4/3;display:block;background:#000;touch-action:none;outline:none}
 #canvas{position:fixed;left:-10000px;top:0;width:1024px;height:768px;opacity:0;pointer-events:none}
 #status{position:fixed;left:8px;right:8px;top:8px;max-height:25vh;overflow:auto;pointer-events:none;color:#cbd5e1;text-shadow:0 1px 3px #000;font:12px ui-monospace,monospace;white-space:pre-wrap;opacity:.82}
+#picker{position:fixed;z-index:5;left:16px;right:16px;top:50%;transform:translateY(-50%);padding:18px;border:1px solid #64748b;border-radius:14px;background:#111827;color:#f8fafc;box-shadow:0 12px 40px #0009}
+#picker h2{font-size:18px;margin:0 0 8px}#picker p{line-height:1.45;color:#cbd5e1}#archive{display:block;width:100%;margin-top:12px;color:#fff}
 </style>
 </head>
 <body>
@@ -18,11 +20,15 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080b12;col
 <canvas id="canvas" width="1024" height="768"></canvas>
 <pre id="status">The Sims 2: Legacy Collection
 Preparing Nagori runtime…</pre>
+<div id="picker" hidden><h2>Select your existing Sims 2 ZIP</h2><p>Choose the original Legacy Collection ZIP in Files. It will be read in place: no extraction, repacking, or second game copy.</p><input id="archive" type="file" accept=".zip,application/zip"></div>
+<script src="zip64_stream.js"></script>
 <script src="shrek2-glue.js"></script>
 <script>
 (() => {
 'use strict';
 const canvas=document.getElementById('canvas'), view=document.getElementById('view'), status=document.getElementById('status');
+const picker=document.getElementById('picker'), archiveInput=document.getElementById('archive');
+let zipFetch=null, zipMode=false, zipIndex=null;
 let viewCtx=null, view2d=null;
 function showFrame(bitmap){
   if(!bitmap)return;
@@ -85,17 +91,43 @@ view.addEventListener('contextmenu',e=>e.preventDefault());
 view.addEventListener('wheel',e=>{e.preventDefault();call('nagori_input_wheel',e.deltaY<0?120:-120);},{passive:false});
 window.addEventListener('keydown',e=>{const vk=keyCode(e);if(vk){e.preventDefault();call('nagori_input_key',vk,1);}});
 window.addEventListener('keyup',e=>{const vk=keyCode(e);if(vk){e.preventDefault();call('nagori_input_key',vk,0);}});
+function chooseArchive(){
+  picker.hidden=false;
+  return new Promise((resolve,reject)=>{
+    const onChange=()=>{
+      archiveInput.removeEventListener('change',onChange);
+      const file=archiveInput.files&&archiveInput.files[0];
+      if(!file){reject(new Error('No ZIP archive selected'));return;}
+      resolve(file);
+    };
+    archiveInput.addEventListener('change',onChange,{once:true});
+    archiveInput.click();
+  });
+}
 async function fileIndex(){
-  const manifest=await fetch('nagori-files.json');
-  if(manifest.ok){
-    const parsed=glue.parseManifest(await manifest.json());
-    if(parsed){log('Runtime file manifest: '+parsed.list.length+' entries');return {list:parsed.list,packed:parsed.packed};}
-  }
-  const r=await fetch('/disc-files/index.txt');
-  if(!r.ok)throw new Error('Nagori did not provide /disc-files/index.txt (HTTP '+r.status+')');
-  const list=glue.parseIndex(await r.text());
-  if(!list.length)throw new Error('The selected Sims 2 folder is empty or unreadable');
-  return {list,packed:null};
+  try{
+    const manifest=await fetch('nagori-files.json');
+    if(manifest.ok){
+      const parsed=glue.parseManifest(await manifest.json());
+      if(parsed){log('Runtime file manifest: '+parsed.list.length+' entries');return {list:parsed.list,packed:parsed.packed};}
+    }
+    const r=await fetch('/disc-files/index.txt');
+    if(r.ok){
+      const list=glue.parseIndex(await r.text());
+      if(list.length){log('Nagori folder source: '+list.length+' files');return {list,packed:null};}
+    }
+  }catch(e){log('No folder index: '+e.message);}
+  log('Choose your original Sims 2 ZIP in the Files picker…');
+  const file=await chooseArchive();
+  log('Reading ZIP directory ('+(file.size/1073741824).toFixed(2)+' GiB); no extraction or copy…');
+  if(!window.NagoriZip64)throw new Error('ZIP64 reader failed to load');
+  zipIndex=await window.NagoriZip64.parse(file);
+  const required=['Base/TSData/Control/control0.dat','EP9/TSBin/Sims2EP9.exe','EP9/TSBin/ijl15.dll'];
+  for(const path of required)if(!zipIndex.byPath.has(path))throw new Error('Required game file missing from ZIP: '+path);
+  zipFetch=window.NagoriZip64.createReader(zipIndex,32*1024*1024);
+  zipMode=true;picker.hidden=true;
+  log('ZIP index PASS: '+zipIndex.list.length+' files; archive stays in place; decompressed block cache capped at 32 MB');
+  return {list:zipIndex.list,packed:null,zip:true};
 }
 function mkdir(path){try{Module.FS.mkdirTree(path);}catch(e){if(!e||e.errno!==20&&e.errno!==17)throw e;}}
 function adoptWorker(w,boot){
@@ -104,6 +136,7 @@ function adoptWorker(w,boot){
   w.addEventListener('message',e=>{
     const d=e.data||{};
     if(d.nagoriFrame){showFrame(d.nagoriFrame);return;}
+    if(d.ufrontGlue==='fetch' && boot.gate && zipFetch){glue.serveGate(boot.gate,d.seq,{fetch:zipFetch}).catch(e=>log('ZIP read gate: '+e));return;}
     if(d.nagoriFrameError){log('Frame transfer error: '+d.nagoriFrameError);return;}
     if(d.ufrontChannel==='up')log('Game file worker ready ('+d.files+' files)');
     if(d.ufrontChannel==='error')log('Worker filesystem error: '+d.message);
@@ -145,10 +178,13 @@ async function start(){
     log('Mounted '+created.created+' files ('+(plan.bytes/1073741824).toFixed(2)+' GiB logical)');
     FS.chdir('/Sims2');
     const boot={
-      ufrontChannel:'nagori',base:'/disc-files/',backend,
+      ufrontChannel:'nagori',base:zipMode?'/__sims2zip__/':'/disc-files/',backend,
       paths:list.map(x=>x.path),sizes:list.map(x=>x.size),bind:mainFs.bindings(),
-      packed,blockKB:256,cacheMB:16,fetchVia:'xhr',hello:true
+      packed,blockKB:256,cacheMB:16,fetchVia:zipMode?'main':'xhr',
+      gate:zipMode?glue.createGate({dataBytes:256*1024,urlBytes:4096}):undefined,
+      gateTimeoutMs:30000,hello:true
     };
+    if(zipMode && !boot.gate)throw new Error('Could not create Nagori ZIP read gate');
     const PT=Module.PThread;
     if(!PT)throw new Error('Emscripten pthread runtime is unavailable');
     for(const w of PT.unusedWorkers)adoptWorker(w,boot);
