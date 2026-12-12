@@ -12,8 +12,16 @@ int void_game_main(const char *game, const char *data, const char *images, int s
 EMSCRIPTEN_KEEPALIVE void nagori_input_key(uint32_t vk, int down) {
     void_input_key(vk, down);
 }
+static int pointer_x, pointer_y, pointer_ready;
 EMSCRIPTEN_KEEPALIVE void nagori_input_pointer(int x, int y) {
-    void_input_mouse_warp(x, y);
+    if (!pointer_ready) {
+        void_input_mouse_warp(x, y);
+        pointer_ready = 1;
+    } else {
+        void_input_mouse_move(x - pointer_x, y - pointer_y);
+    }
+    pointer_x = x;
+    pointer_y = y;
 }
 EMSCRIPTEN_KEEPALIVE void nagori_input_button(int button, int down) {
     void_input_mouse_button(button, down);
