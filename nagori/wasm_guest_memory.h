@@ -20,6 +20,7 @@ int void_vm_free(uint32_t,uint32_t,uint32_t);
 int void_vm_protect(uint32_t,uint32_t,uint32_t,uint32_t *);
 int void_vm_readable(uint32_t,uint32_t);
 int void_vm_writable(uint32_t,uint32_t);
+int void_vm_snapshot_safe(uint32_t);
 int void_guest_reserve(void);
 int void_fault_guest(uintptr_t fault, uint32_t *guest_va);
 uint32_t void_vm_query(uint32_t address, uint32_t info);
