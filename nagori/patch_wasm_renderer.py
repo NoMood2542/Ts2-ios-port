@@ -26,8 +26,17 @@ def main():
                  "#endif\n/* The app's private cache folder (empty before nativeRenderer): the GLES program binaries go there too. */", "close renderer JNI guard")
     replace_once(core, "JNIEXPORT jint JNICALL Java_org_sims2_port_GameActivity_nativeRendererActive(",
                  "#ifndef __EMSCRIPTEN__\nJNIEXPORT jint JNICALL Java_org_sims2_port_GameActivity_nativeRendererActive(", "guard Android active-renderer JNI")
-    replace_once(core, "    return 1;\n}\n",
-                 "    return 1;\n}\n#endif\n", "close active-renderer JNI guard")
+    active_jni = """JNIEXPORT jint JNICALL Java_org_sims2_port_GameActivity_nativeRendererActive(JNIEnv *env, jclass type)
+{
+    (void)env; (void)type;
+    if (!g_d3d_device || !active) return -1;
+    if (device.backend_kind == S2R_BACKEND_VULKAN) {
+        int driver = s2r_vk_active_driver();
+        return driver == S2R_VK_TURNIP ? 3 : driver == S2R_VK_PANVK ? 4 : 2;
+    }
+    return 1;
+}"""
+    replace_once(core, active_jni, "#ifndef __EMSCRIPTEN__\n" + active_jni + "\n#endif", "guard Android active-renderer JNI")
 
     gles = root / "android/render/s2r_gles.c"
     old_make = """static int make_surface(void)
