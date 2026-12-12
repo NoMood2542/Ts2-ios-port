@@ -57,6 +57,7 @@ jobs:
             MEM8(exe+0x200u)=0xA5u; MEM8(exe+0x201u)=0x5Au;
             const uint8_t needle[2]={0xA5u,0x5Au}; uint32_t hits[4]={0};
             C(void_vm_find(needle,2,hits,4)==1 && hits[0]==exe+0x200u);
+            C(void_vm_alloc(0x72000000u,0x10000u,0x2000u,4u)==0x72000000u);
             uint64_t committed=0,reserved=0,resident=0;
             void_vm_stats(&committed,&reserved,&resident);
             C(committed>0 && reserved>0 && resident==committed);
