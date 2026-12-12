@@ -33,6 +33,7 @@ jobs:
             C(exe==0xA0000000u);
             C(void_guest_translate(0x50000000u)==NULL);
             C((uintptr_t)void_guest_addr(0x50000000u)==UINTPTR_MAX);
+            C(GPTR(0)==NULL);
             uint32_t dll=void_vm_alloc(0x60000000u,0x00060000u,0x3000u,0x20u);
             C(dll==0x60000000u);
             C(void_vm_readable(exe,4096));
