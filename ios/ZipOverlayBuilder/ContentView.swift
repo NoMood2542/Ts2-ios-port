@@ -23,9 +23,9 @@ struct ContentView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text("Build the Nagori package without making another 13 GB copy.")
+                    Text("Repair the Nagori package without creating another 13 GB copy.")
                         .font(.title2.bold())
-                    Text("This helper appends the engine and corrected port manifest to your existing game ZIP in place. It only works when every game entry is already ZIP STORE (method 0). If the archive is compressed, it stops without changing it.")
+                    Text("First build: select the original game ZIP and the engine package. Repair: select the already-built ZIP by itself. The helper updates the Nagori manifest in place; it does not copy the game data.")
                         .foregroundStyle(.secondary)
 
                     fileCard(
@@ -37,7 +37,7 @@ struct ContentView: View {
 
                     fileCard(
                         title: "2. Nagori engine package",
-                        subtitle: "Choose the inner Sims2-Legacy-Nagori.port.zip from the GitHub Actions download, not the outer artifact ZIP.",
+                        subtitle: "Required only for the first build. For a ZIP you already built, leave this empty and select only that ZIP above.",
                         file: engineURL,
                         action: { choosingEngine = true }
                     )
@@ -54,7 +54,7 @@ struct ContentView: View {
                         .padding(.vertical, 15)
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(isBuilding || sourceURL == nil || engineURL == nil)
+                    .disabled(isBuilding || sourceURL == nil)
 
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Status").font(.headline)
@@ -76,7 +76,7 @@ struct ContentView: View {
                     .foregroundStyle(.secondary)
 
                     if finished {
-                        Text("Next: open Files, rename the modified game ZIP to Sims2-Legacy-Nagori.port.zip, then import that single file into Nagori. Do not select a ZIP from inside the running game.")
+                        Text("Next: import this updated ZIP into Nagori. If needed, rename it to Sims2-Legacy-Nagori.port.zip in Files first.")
                             .font(.callout.weight(.semibold))
                             .padding()
                             .background(Color.green.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
@@ -122,17 +122,18 @@ struct ContentView: View {
     }
 
     private func build() {
-        guard let sourceURL, let engineURL else { return }
+        guard let sourceURL else { return }
+        let selectedEngineURL = engineURL
         isBuilding = true
         finished = false
         status = "Checking both ZIP archives…"
 
         DispatchQueue.global(qos: .userInitiated).async {
             let sourceAccess = sourceURL.startAccessingSecurityScopedResource()
-            let engineAccess = engineURL.startAccessingSecurityScopedResource()
+            let engineAccess = selectedEngineURL?.startAccessingSecurityScopedResource() ?? false
             defer {
                 if sourceAccess { sourceURL.stopAccessingSecurityScopedResource() }
-                if engineAccess { engineURL.stopAccessingSecurityScopedResource() }
+                if engineAccess, let selectedEngineURL { selectedEngineURL.stopAccessingSecurityScopedResource() }
             }
 
             do {
@@ -144,24 +145,45 @@ struct ContentView: View {
                 var coordinationError: NSError?
                 var result: Result<String, Error>?
 
-                coordinator.coordinate(
-                    readingItemAt: engineURL,
-                    options: [],
-                    writingItemAt: sourceURL,
-                    options: .forMerging,
-                    error: &coordinationError
-                ) { coordinatedEngine, coordinatedSource in
-                    do {
-                        let root = try ZipOverlayBuilder.build(
-                            sourceURL: coordinatedSource,
-                            engineURL: coordinatedEngine,
-                            updatedIndexHTML: html
-                        ) { message in
-                            DispatchQueue.main.async { self.status = message }
+                if let selectedEngineURL {
+                    coordinator.coordinate(
+                        readingItemAt: selectedEngineURL,
+                        options: [],
+                        writingItemAt: sourceURL,
+                        options: .forMerging,
+                        error: &coordinationError
+                    ) { coordinatedEngine, coordinatedSource in
+                        do {
+                            let root = try ZipOverlayBuilder.build(
+                                sourceURL: coordinatedSource,
+                                engineURL: coordinatedEngine,
+                                updatedIndexHTML: html
+                            ) { message in
+                                DispatchQueue.main.async { self.status = message }
+                            }
+                            result = .success(root)
+                        } catch {
+                            result = .failure(error)
                         }
-                        result = .success(root)
-                    } catch {
-                        result = .failure(error)
+                    }
+                } else {
+                    coordinator.coordinate(
+                        writingItemAt: sourceURL,
+                        options: .forMerging,
+                        error: &coordinationError
+                    ) { coordinatedSource in
+                        do {
+                            let root = try ZipOverlayBuilder.build(
+                                sourceURL: coordinatedSource,
+                                engineURL: nil,
+                                updatedIndexHTML: html
+                            ) { message in
+                                DispatchQueue.main.async { self.status = message }
+                            }
+                            result = .success(root)
+                        } catch {
+                            result = .failure(error)
+                        }
                     }
                 }
 
