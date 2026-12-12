@@ -79,7 +79,7 @@ jobs:
           }
           EOF
           emcc -Iupstream -Iupstream/android/runtime -Iupstream/android/host -Iupstream/nagori \
-            -pthread -O2 -Wall -Wextra -Werror -Wno-unused-parameter -Wno-unused-function \
+            -pthread -O2 -Wall -Wextra -Werror -Wno-unused-parameter -Wno-unused-function -Wno-gnu-null-pointer-arithmetic \
             upstream/nagori/wasm_guest_memory.c upstream/nagori/wasm_guest_heap.c upstream/heap_probe.c \
             -sINITIAL_MEMORY=67108864 -sMAXIMUM_MEMORY=536870912 -sALLOW_MEMORY_GROWTH=1 \
             -sWASMFS -sFORCE_FILESYSTEM -sPTHREAD_POOL_SIZE=4 -sEXIT_RUNTIME=1 -o heap_probe.js
