@@ -25,17 +25,37 @@ def inventory(reader):
         if sig!=b"PK\x06\x06" or disk or cd_disk: raise RuntimeError("Bad ZIP64 EOCD")
     elif disk or cd_disk: raise RuntimeError("Multi-disk archive")
     central=reader.read(cd_offset,cd_offset+cd_size-1)
-    names=[]
+    entries=[]
     pos=0
     while pos+46<=len(central):
         f=struct.unpack_from("<4sHHHHHHIIIHHHHHII",central,pos)
         if f[0]!=b"PK\x01\x02": break
-        flags=f[3]; nl,el,cl=f[10],f[11],f[12]
-        raw=central[pos+46:pos+46+nl]
-        names.append(raw.decode("utf-8" if flags&0x800 else "cp437"))
-        pos+=46+nl+el+cl
-    if len(names)!=n_total: raise RuntimeError(f"Entry count mismatch {len(names)} != {n_total}")
-    return names,cd_size
+        flags=f[3]
+        comp=f[8]
+        size=f[9]
+        nl,el,cl=f[10],f[11],f[12]
+        extra_start=pos+46+nl
+        raw=central[pos+46:extra_start]
+        extra=central[extra_start:extra_start+el]
+        name=raw.decode("utf-8" if flags&0x800 else "cp437")
+        cursor=0
+        while cursor+4<=len(extra):
+            tag,length=struct.unpack_from("<HH",extra,cursor)
+            payload=extra[cursor+4:cursor+4+length]
+            if tag==1:
+                p=0
+                if size==0xffffffff:
+                    size=struct.unpack_from("<Q",payload,p)[0]
+                    p+=8
+                if comp==0xffffffff:
+                    comp=struct.unpack_from("<Q",payload,p)[0]
+                    p+=8
+                break
+            cursor+=4+length
+        entries.append({"name":name,"size":size,"compressed_size":comp})
+        pos=extra_start+el+cl
+    if len(entries)!=n_total: raise RuntimeError(f"Entry count mismatch {len(entries)} != {n_total}")
+    return entries,cd_size
 
 def main():
     reader=RangeReader(URL)
