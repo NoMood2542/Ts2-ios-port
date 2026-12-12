@@ -19,8 +19,6 @@ static void screen_size(int *w,int *h) {
     if(h) *h=height;
 }
 
-uint64_t void_audio_pause_state(void) { return 0; }
-void void_android_frame_presented(void) { }
 void void_android_gpu_strings(const char *renderer,const char *version) {
     (void)renderer; (void)version;
 }
