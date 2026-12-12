@@ -1,4 +1,4 @@
-name: Nagori full Sims 2 WebAssembly diagnostic link
+name: Nagori strict Sims 2 WebAssembly link gate
 on:
   workflow_dispatch:
   push:
@@ -109,6 +109,8 @@ jobs:
         env:
           UPSTREAM_ROOT: ${{ github.workspace }}/upstream
           PORT_ROOT: ${{ github.workspace }}
+          NAGORI_OPT_LEVEL: "0"
+          NAGORI_STRICT_LINK: "1"
         run: |
           set -euo pipefail
           python3 nagori/build_wasm_engine.py
@@ -121,7 +123,7 @@ jobs:
           if [ -f upstream/build/wasm32/report.json ]; then
             cp upstream/build/wasm32/report.json build/wasm-link/report.json
           fi
-      - name: Upload sanitized build and link report only
+      - name: Upload sanitized strict-link report only
         if: always()
         uses: actions/upload-artifact@v4
         with:
