@@ -1,4 +1,4 @@
-name: Deploy Sims 2 Nagori browser patcher
+name: Validate Sims 2 Nagori browser patcher
 on:
   workflow_dispatch:
   push:
@@ -8,33 +8,28 @@ on:
       - .github/workflows/deploy-nagori-patcher.yml
 permissions:
   contents: read
-  pages: write
-  id-token: write
 concurrency:
-  group: nagori-patcher-pages
+  group: nagori-patcher-validation
   cancel-in-progress: true
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  validate:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Validate browser patcher source
+      - name: Validate patcher source and module syntax
         run: |
           set -euo pipefail
           test -s patcher/index.html
           grep -q 'ZipReader' patcher/index.html
           grep -q 'Sims2/' patcher/index.html
           grep -q 'level:0' patcher/index.html
-          echo "PASS: browser patcher source contains ZIP reader, game root mapping, and STORE output"
-      - uses: actions/configure-pages@v5
-        with:
-          enablement: true
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: patcher
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+          grep -q 'endsWith("sims2-legacy-nagori.port.zip")' patcher/index.html
+          grep -q 'const required=\["Base/TSData/Control/control0.dat","EP9/TSBin/Sims2EP9.exe","EP9/TSBin/ijl15.dll"\]' patcher/index.html
+          python3 - <<'PY'
+          from pathlib import Path
+          html=Path('patcher/index.html').read_text()
+          script=html.split('<script type="module">',1)[1].split('</script>',1)[0]
+          Path('/tmp/nagori-patcher.mjs').write_text(script)
+          PY
+          node --check /tmp/nagori-patcher.mjs
+          echo "PASS: local-only three-file patcher and ES module syntax"
