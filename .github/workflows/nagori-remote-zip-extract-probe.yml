@@ -1,0 +1,20 @@
+name: Test selective extraction from Sims 2 Legacy remote ZIP
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/nagori-remote-zip-extract-probe.yml
+      - nagori/extract_remote_zip_members.py
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  remote-zip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract and hash only the executable and IJL DLL
+        run: |
+          set -euo pipefail
+          python3 nagori/extract_remote_zip_members.py --output "$RUNNER_TEMP/sims2"
