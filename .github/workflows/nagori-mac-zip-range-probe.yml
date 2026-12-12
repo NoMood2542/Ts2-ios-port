@@ -29,7 +29,7 @@ jobs:
               candidate=final
           else:
               html=body.decode('utf-8','ignore')
-              m=re.search(r'[?&]confirm=([0-9A-Za-z_-]+)',html) or re.search(r'name="confirm"\\s+value="([^"]+)"',html)
+              m=re.search(r'[?&]confirm=([0-9A-Za-z_-]+)',html) or re.search(r'name="confirm"\s+value="([^"]+)"',html)
               if not m:
                   print('CONFIRM_PAGE:',html[:1200])
                   raise SystemExit('Google Drive confirmation token not found')
