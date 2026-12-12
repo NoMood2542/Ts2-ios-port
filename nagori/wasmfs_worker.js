@@ -1,6 +1,10 @@
 /* Runs in each Emscripten pthread worker after its Wasm module is loaded. */
 (function () {
-  if (typeof ENVIRONMENT_IS_PTHREAD === "undefined" || !ENVIRONMENT_IS_PTHREAD) return;
+  if (typeof ENVIRONMENT_IS_PTHREAD === "undefined") return;
+  if (!ENVIRONMENT_IS_PTHREAD) {
+    if (typeof PThread !== "undefined") Module.PThread = PThread;
+    return;
+  }
 
   function installNagoriHandler() {
     const previous = self.onmessage;
