@@ -11,8 +11,8 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080b12;col
 #view{width:min(100vw,133.3333vh);height:min(100vh,75vw);max-width:100vw;max-height:100vh;aspect-ratio:4/3;display:block;background:#000;touch-action:none;outline:none}
 #canvas{position:fixed;left:-10000px;top:0;width:1024px;height:768px;opacity:0;pointer-events:none}
 #status{position:fixed;left:8px;right:8px;top:8px;max-height:25vh;overflow:auto;pointer-events:none;color:#cbd5e1;text-shadow:0 1px 3px #000;font:12px ui-monospace,monospace;white-space:pre-wrap;opacity:.82}
-#picker{position:fixed;z-index:5;left:16px;right:16px;top:50%;transform:translateY(-50%);padding:18px;border:1px solid #64748b;border-radius:14px;background:#111827;color:#f8fafc;box-shadow:0 12px 40px #0009}
-#picker h2{font-size:18px;margin:0 0 8px}#picker p{line-height:1.45;color:#cbd5e1}#archive{display:block;width:100%;margin-top:12px;color:#fff}
+#picker{position:fixed;z-index:9999;left:16px;right:16px;top:50%;transform:translateY(-50%);padding:20px;border:1px solid #64748b;border-radius:14px;background:#111827;color:#f8fafc;box-shadow:0 12px 40px #0009;pointer-events:auto;max-height:80vh;overflow:auto}#picker[hidden]{display:none}
+#picker h2{font-size:19px;margin:0 0 8px}#picker p{line-height:1.5;color:#cbd5e1}#archive{display:block;box-sizing:border-box;width:100%;min-height:56px;margin-top:16px;padding:10px;border:1px solid #94a3b8;border-radius:10px;background:#1e293b;color:#fff;font:600 16px system-ui,sans-serif;touch-action:manipulation}#archive::file-selector-button{min-height:42px;margin-right:10px;padding:8px 14px;border:0;border-radius:8px;background:#2563eb;color:#fff;font:600 15px system-ui,sans-serif}
 
 </style>
 </head>
@@ -23,7 +23,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080b12;col
 
 \n<pre id="status">The Sims 2: Legacy Collection
 Preparing Nagori runtime…</pre>
-<div id="picker" hidden><h2>Select your existing Sims 2 ZIP</h2><p>Choose the original Legacy Collection ZIP in Files. It will be read in place: no extraction, repacking, or second game copy.</p><input id="archive" type="file" accept=".zip,application/zip"></div>
+<div id="picker" hidden><h2>Import your Sims 2 game ZIP</h2><p>Tap <b>Choose File</b> and select your original Sims 2 Legacy Collection ZIP from the iPhone Files app. The ZIP is read in place: no full extraction, repacking, or second game copy.</p><input id="archive" type="file" accept=".zip,application/zip" aria-label="Choose original Sims 2 ZIP"></div>
 <script src="zip64_stream.js"></script>
 <script src="shrek2-glue.js"></script>
 <script>
@@ -193,16 +193,28 @@ window.addEventListener('blur',releaseNativePad);
 window.addEventListener('pagehide',releaseNativePad);
 
 function chooseArchive(){
+  // iOS WebKit only presents the Files picker reliably from a direct user
+  // activation. Do not call input.click() here: start()/fileIndex() is async,
+  // so that synthetic click has no trusted tap behind it. Show a real,
+  // visible file input and let the user tap its native Choose File control.
   picker.hidden=false;
   return new Promise((resolve,reject)=>{
-    const onChange=()=>{
+    const cleanup=()=>{
       archiveInput.removeEventListener('change',onChange);
+      archiveInput.removeEventListener('cancel',onCancel);
+    };
+    const onChange=()=>{
       const file=archiveInput.files&&archiveInput.files[0];
+      cleanup();
       if(!file){reject(new Error('No ZIP archive selected'));return;}
       resolve(file);
     };
+    const onCancel=()=>{
+      cleanup();
+      log('ZIP selection cancelled. Tap Choose File to try again.');
+    };
     archiveInput.addEventListener('change',onChange,{once:true});
-    archiveInput.click();
+    archiveInput.addEventListener('cancel',onCancel,{once:true});
   });
 }
 function hasCompleteGame(list){
