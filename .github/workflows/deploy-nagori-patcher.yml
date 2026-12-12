@@ -1,4 +1,4 @@
-name: Validate Sims 2 Nagori browser patcher
+name: Validate Sims 2 Nagori patcher retirement page
 on:
   workflow_dispatch:
   push:
@@ -16,20 +16,28 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Validate patcher source and module syntax
+      - name: Validate retired browser patcher notice
         run: |
           set -euo pipefail
           test -s patcher/index.html
-          grep -q 'ZipReader' patcher/index.html
-          grep -q 'Sims2/' patcher/index.html
-          grep -q 'level:0' patcher/index.html
-          grep -q 'endsWith("sims2-legacy-nagori.port.zip")' patcher/index.html
-          grep -q 'const required=\["Base/TSData/Control/control0.dat","EP9/TSBin/Sims2EP9.exe","EP9/TSBin/ijl15.dll"\]' patcher/index.html
+          grep -q 'OLD BROWSER PATCHER DISABLED' patcher/index.html
+          grep -q 'native iOS helper' patcher/index.html
+          grep -q 'ZIP STORE (method 0)' patcher/index.html
+          grep -q 'build-nagori-inplace-builder.yml' patcher/index.html
           python3 - <<'PY'
+          from html.parser import HTMLParser
           from pathlib import Path
-          html=Path('patcher/index.html').read_text()
-          script=html.split('<script type="module">',1)[1].split('</script>',1)[0]
-          Path('/tmp/nagori-patcher.mjs').write_text(script)
+          class Check(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.title=False
+                  self.links=0
+              def handle_starttag(self,tag,attrs):
+                  if tag=="a": self.links+=1
+              def handle_data(self,data):
+                  if "Sims 2 Nagori in-place builder" in data: self.title=True
+          p=Check()
+          p.feed(Path("patcher/index.html").read_text())
+          assert p.title and p.links >= 2
+          print("PASS: retired browser patcher page points users to native builder")
           PY
-          node --check /tmp/nagori-patcher.mjs
-          echo "PASS: local-only three-file patcher and ES module syntax"
