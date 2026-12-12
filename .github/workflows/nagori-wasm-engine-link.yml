@@ -6,6 +6,7 @@ on:
     paths:
       - .github/workflows/nagori-wasm-engine-link.yml
       - nagori/build_wasm_engine.py
+      - nagori/wasm-engine-link-trigger.txt
       - nagori/patch_native_overrides.py
       - nagori/patch_wasm_host.py
       - nagori/patch_wasm_renderer.py
@@ -101,6 +102,13 @@ jobs:
           python3 nagori/build_wasm_engine.py
           mkdir -p build/wasm-link
           cp upstream/build/wasm32/report.json build/wasm-link/report.json
+      - name: Preserve sanitized diagnostic report after compile or link failure
+        if: always()
+        run: |
+          mkdir -p build/wasm-link
+          if [ -f upstream/build/wasm32/report.json ]; then
+            cp upstream/build/wasm32/report.json build/wasm-link/report.json
+          fi
       - name: Upload sanitized build and link report only
         if: always()
         uses: actions/upload-artifact@v4
