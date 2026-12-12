@@ -1,0 +1,20 @@
+name: Inspect Sims 2 Legacy Windows data paths by ZIP64 range
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/nagori-remote-zip-inventory.yml
+      - nagori/inspect_remote_zip_paths.py
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read exact Windows game data paths from remote ZIP index
+        run: |
+          set -euo pipefail
+          python3 nagori/inspect_remote_zip_paths.py
