@@ -37,6 +37,9 @@ def main():
     replace_once(core, active_jni, "#ifndef __EMSCRIPTEN__\n" + active_jni + "\n#endif", "guard Android active-renderer JNI")
 
     gles = root / "android/render/s2r_gles.c"
+    replace_once(gles, "#include <EGL/egl.h>",
+                 "#include <EGL/egl.h>\n#ifdef __EMSCRIPTEN__\n#include \"wasm_egl_shim.h\"\n#endif",
+                 "route EGL calls through direct WebGL context shim")
     old_make = """static int make_surface(void)
 {
     uint32_t serial = 0;
