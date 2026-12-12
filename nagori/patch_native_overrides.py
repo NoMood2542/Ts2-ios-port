@@ -55,11 +55,23 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=Path, default=Path("."))
     parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--list-host-sources", action="store_true")
     args = parser.parse_args()
     root = args.root.resolve()
     names = native_overrides(root / "tools/build_android.py")
     if args.self_test:
         self_test(names)
+        return
+    if args.list_host_sources:
+        wanted = set(names)
+        total = 0
+        for path in sorted((root / "android/host").glob("*.c")):
+            data = path.read_bytes()
+            found = sorted(set(m.group(1).decode("ascii") for m in DEF.finditer(data)) & wanted)
+            if found:
+                total += len(found)
+                print(f"{path.relative_to(root)}: {', '.join(found)}")
+        print(f"HOST_OVERRIDE_DEFINITIONS: {total}/{len(names)} names across native host C files")
         return
     generated = root / "generated"
     paths = []
