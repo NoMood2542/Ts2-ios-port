@@ -40,19 +40,31 @@ class RangeReader:
     def read(self, start: int, end: int) -> bytes:
         if start < 0 or end < start or end >= self.size:
             raise ValueError(f"Invalid range {start}-{end} for {self.size}-byte object")
-        headers = {"Range": f"bytes={start}-{end}", "User-Agent": UA}
-        # Do not send If-Range: this origin intermittently answers 200 to tail
-        # requests when its multipart ETag changes, even though byte ranges work.
-        # Exact Content-Range checks plus per-member SHA-256 protect each transfer.
-        req = urllib.request.Request(self.url, headers=headers)
-        with urllib.request.urlopen(req, timeout=90) as response:
-            expected = f"bytes {start}-{end}/{self.size}"
-            got = response.headers.get("Content-Range", "")
-            if response.status != 206 or got != expected:
-                raise RuntimeError(
-                    f"Range not honored: HTTP {response.status}, Content-Range={got!r}, expected={expected!r}"
-                )
-            data = response.read(end - start + 1)
+        expected = f"bytes {start}-{end}/{self.size}"
+        last_error = None
+        for attempt in range(3):
+            url = self.url
+            headers = {
+                "Range": f"bytes={start}-{end}",
+                "User-Agent": UA,
+                "Accept-Encoding": "identity",
+                "Cache-Control": "no-cache",
+                "Pragma": "no-cache",
+            }
+            # Retry through a cache-busting URL when the CDN serves a stale
+            # full-object 200 response instead of the requested byte range.
+            if attempt:
+                separator = "&" if "?" in url else "?"
+                url = f"{url}{separator}nagori_range_retry={attempt}"
+            req = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(req, timeout=90) as response:
+                got = response.headers.get("Content-Range", "")
+                if response.status == 206 and got == expected:
+                    data = response.read(end - start + 1)
+                    break
+                last_error = f"HTTP {response.status}, Content-Range={got!r}, expected={expected!r}"
+        else:
+            raise RuntimeError(f"Range not honored after retries: {last_error}")
         if len(data) != end - start + 1:
             raise RuntimeError(f"Short range: got {len(data)}, expected {end-start+1}")
         self.requests += 1
@@ -62,7 +74,15 @@ class RangeReader:
 def zip_directory(reader: RangeReader):
     tail_size = min(reader.size, 65557)
     tail_start = reader.size - tail_size
-    tail = reader.read(tail_start, reader.size - 1)
+    # Keep each tail request below 32 KiB: some CDN edges ignore ranges just
+    # above 64 KiB even when HEAD advertises byte-range support.
+    tail_parts = []
+    cursor = tail_start
+    while cursor < reader.size:
+        stop = min(cursor + 32768, reader.size) - 1
+        tail_parts.append(reader.read(cursor, stop))
+        cursor = stop + 1
+    tail = b"".join(tail_parts)
     eocd_pos = tail.rfind(b"PK\x05\x06")
     if eocd_pos < 0 or eocd_pos + 22 > len(tail):
         raise RuntimeError("ZIP EOCD not found in archive tail")
