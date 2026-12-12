@@ -124,11 +124,18 @@ void *void_guest_translate(uint32_t va) {
 }
 uint32_t void_guest_reverse(const void *ptr) {
     uintptr_t q=(uintptr_t)ptr;
+    /* Prefer an interior match; only then accept one-past-end pointers. */
     for(uint32_t i=0;i<MAX_REGIONS;i++) {
         guest_region *r=&regions[i];
         if(!r->used || !r->backing) continue;
         uintptr_t b=(uintptr_t)r->backing;
         if(q>=b && q<b+r->size) return r->base+(uint32_t)(q-b);
+    }
+    for(uint32_t i=0;i<MAX_REGIONS;i++) {
+        guest_region *r=&regions[i];
+        if(!r->used || !r->backing) continue;
+        uintptr_t b=(uintptr_t)r->backing;
+        if(q==b+r->size) return r->base+r->size;
     }
     return 0;
 }
