@@ -5,18 +5,7 @@
   "origin": "pc",
   "runtime": "web",
   "module": "index.html",
-  "data": [
-    {
-      "kind": "pc-folder",
-      "name": "The Sims 2 Legacy Collection game folder",
-      "root": "Sims2",
-      "required": [
-        "Base/TSData/Control/control0.dat",
-        "EP9/TSBin/Sims2EP9.exe",
-        "EP9/TSBin/ijl15.dll"
-      ]
-    }
-  ],
+  "data": [],
   "env": {
     "NAGORI_FPS": "20",
     "HOME": "/home",
