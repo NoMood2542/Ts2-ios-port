@@ -187,6 +187,13 @@ private extension Data {
         var v = value.littleEndian
         Swift.withUnsafeBytes(of: &v) { append(contentsOf: $0) }
     }
+
+    mutating func setLE<T: FixedWidthInteger>(_ value: T, at offset: Int) {
+        var v = value.littleEndian
+        Swift.withUnsafeBytes(of: &v) {
+            replaceSubrange(offset..<(offset + MemoryLayout<T>.size), with: $0)
+        }
+    }
 }
 
 enum ZipOverlayBuilder {
@@ -404,6 +411,116 @@ enum ZipOverlayBuilder {
             clearJournal()
             throw error
         }
+    }
+
+    private static func repairExistingPackage(sourceURL: URL, source: ZipArchive) throws -> String {
+        guard source.entries.count > 1000 else {
+            throw PortBuildError.incompleteGame("existing port package has too few entries")
+        }
+        guard Set(source.entries.map({ $0.name })).count == source.entries.count else {
+            throw PortBuildError.incompleteGame("existing port package contains duplicate paths")
+        }
+        let compressedCount = source.entries.filter { !$0.isDirectory && $0.method != 0 }.count
+        guard compressedCount == 0, source.entries.allSatisfy({ $0.flags & 1 == 0 }) else {
+            throw PortBuildError.compressedSource(compressedCount)
+        }
+
+        let found = try required.map { suffix -> ZipEntry in
+            let matches = source.entries.filter {
+                $0.name.caseInsensitiveCompare(suffix) == .orderedSame ||
+                $0.name.lowercased().hasSuffix("/" + suffix.lowercased())
+            }
+            guard matches.count == 1, let entry = matches.first else {
+                throw PortBuildError.incompleteGame("expected exactly one " + suffix + "; found " + String(matches.count))
+            }
+            return entry
+        }
+        let roots = Set(zip(found, required).map { entry, suffix -> String in
+            let prefix = String(entry.name.dropLast(suffix.count))
+            return prefix.hasSuffix("/") ? String(prefix.dropLast()) : prefix
+        })
+        guard roots.count == 1, let detectedRoot = roots.first,
+              !detectedRoot.contains(".."), !detectedRoot.hasPrefix("/"),
+              !detectedRoot.contains("\\") else {
+            throw PortBuildError.incompleteGame("the game-data files do not share one safe root")
+        }
+        let manifestRoot = detectedRoot.isEmpty ? "." : detectedRoot
+        guard let portEntry = source.entries.first(where: { $0.name == "port.json" }),
+              portEntry.method == 0, portEntry.flags & 0x0009 == 0,
+              portEntry.uncompressedSize == portEntry.compressedSize else {
+            throw PortBuildError.unsupportedBase("existing package has no editable STORE-format port.json")
+        }
+        let originalManifestData = try source.data(for: portEntry)
+        guard var manifest = try JSONSerialization.jsonObject(with: originalManifestData) as? [String: Any],
+              var data = manifest["data"] as? [[String: Any]], data.count == 1,
+              data[0]["kind"] as? String == "pc-folder" else {
+            throw PortBuildError.unsupportedBase("port.json does not match the expected PC-folder manifest")
+        }
+        data[0]["root"] = manifestRoot
+        data[0]["required"] = ["Base/TSData/Control/control0.dat"]
+        manifest["data"] = data
+        let json = try JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted, .sortedKeys])
+        guard json.count <= originalManifestData.count else {
+            throw PortBuildError.unsupportedBase("corrected manifest does not fit the existing ZIP entry")
+        }
+        var paddedManifest = json
+        paddedManifest.append(contentsOf: repeatElement(UInt8(0x20), count: originalManifestData.count - json.count))
+        let checksum = crc32(paddedManifest)
+
+        let localHeader = try ZipArchive.readRange(sourceURL, offset: portEntry.localOffset, count: 30)
+        guard ZipArchive.u32(localHeader, 0) == 0x04034b50 else {
+            throw PortBuildError.invalidZip("bad local header for existing port.json")
+        }
+        let dataOffset = portEntry.localOffset + 30 + UInt64(ZipArchive.u16(localHeader, 26)) + UInt64(ZipArchive.u16(localHeader, 28))
+
+        var central = source.centralDirectory
+        var position = 0
+        var matchCount = 0
+        while position + 46 <= central.count {
+            guard ZipArchive.u32(central, position) == 0x02014b50 else { break }
+            let nameLength = Int(ZipArchive.u16(central, position + 28))
+            let extraLength = Int(ZipArchive.u16(central, position + 30))
+            let commentLength = Int(ZipArchive.u16(central, position + 32))
+            let nameStart = position + 46
+            let nameEnd = nameStart + nameLength
+            let end = nameEnd + extraLength + commentLength
+            guard end <= central.count else {
+                throw PortBuildError.invalidZip("truncated central directory while repairing port.json")
+            }
+            let name = String(data: central.subdata(in: nameStart..<nameEnd), encoding: .utf8) ?? ""
+            if name == "port.json" {
+                matchCount += 1
+                central.setLE(checksum, at: position + 16)
+            }
+            position = end
+        }
+        guard matchCount == 1, position == central.count else {
+            throw PortBuildError.invalidZip("expected exactly one port.json central-directory entry")
+        }
+
+        let handle = try FileHandle(forUpdating: sourceURL)
+        defer { try? handle.close() }
+        do {
+            try handle.seek(toOffset: dataOffset)
+            try handle.write(contentsOf: paddedManifest)
+            var updatedLocalHeader = localHeader
+            updatedLocalHeader.setLE(checksum, at: 14)
+            try handle.seek(toOffset: portEntry.localOffset)
+            try handle.write(contentsOf: updatedLocalHeader)
+            try handle.seek(toOffset: source.centralDirectoryOffset)
+            try handle.write(contentsOf: central)
+            try handle.synchronize()
+        } catch {
+            try? handle.seek(toOffset: dataOffset)
+            try? handle.write(contentsOf: originalManifestData)
+            try? handle.seek(toOffset: portEntry.localOffset)
+            try? handle.write(contentsOf: localHeader)
+            try? handle.seek(toOffset: source.centralDirectoryOffset)
+            try? handle.write(contentsOf: source.centralDirectory)
+            try? handle.synchronize()
+            throw error
+        }
+        return manifestRoot
     }
 
     private static func journalURL() throws -> URL {
