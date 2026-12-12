@@ -144,8 +144,17 @@ async function start(){
     log('Starting Windows Legacy engine…');
     Module.callMain([]);
     for(const w of PT.runningWorkers||[])adoptWorker(w,boot);
-    const saveTimer=setInterval(()=>{try{saveSync.syncSaves(false);}catch(e){log('Save sync: '+e);}},2000);
-    window.addEventListener('pagehide',()=>{try{saveSync.syncSaves(true);}catch(e){log('Final save sync: '+e);}clearInterval(saveTimer);});
+    let saveBusy=false;
+    const saveTimer=setInterval(async()=>{
+      if(saveBusy)return;
+      saveBusy=true;
+      try{await saveSync.syncSaves(false);}catch(e){log('Save sync: '+e);}
+      finally{saveBusy=false;}
+    },2000);
+    window.addEventListener('pagehide',()=>{
+      clearInterval(saveTimer);
+      try{saveSync.syncSaves(true);}catch(e){log('Final save sync: '+e);}
+    });
     log('Engine entrypoint started. Select/tap the game canvas to send input.');
   }catch(e){fail(e);}
 }
