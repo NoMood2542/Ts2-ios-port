@@ -31,7 +31,7 @@ jobs:
           if(!scripts.length) throw new Error('No inline loader script found');
           for(const s of scripts) new vm.Script(s[1]);
           const m=JSON.parse(fs.readFileSync('nagori/port.windows.template.json','utf8'));
-          if(!Array.isArray(m.data)||m.data.length!==0) throw new Error('Runtime ZIP picker manifest must not request extracted pc-folder data');
+          if(!m.data||m.data.kind!=='pc-folder'||m.data.root!=='Sims2'||!m.data.required.includes('Base/TSData/Control/control0.dat')) throw new Error('Nagori PC data-root marker manifest mismatch');
           console.log('PASS: loader syntax and no-extraction manifest');
           JS
       - name: Download previously verified engine artifact
@@ -59,7 +59,7 @@ jobs:
           cp nagori/index.html nagori/zip64_stream.js dist/nagori-sims2-port/
           cp nagori/port.windows.template.json dist/nagori-sims2-port/port.json
           mkdir -p dist/nagori-sims2-port/Sims2/Base/TSData/Control
-          printf 'USER_GAME_ARCHIVE_REQUIRED\\n' > dist/nagori-sims2-port/Sims2/Base/TSData/Control/control0.dat
+          printf 'USER_GAME_ARCHIVE_REQUIRED\n' > dist/nagori-sims2-port/Sims2/Base/TSData/Control/control0.dat
           cat > dist/nagori-sims2-port/README.txt <<'EOF'
           THE SIMS 2: LEGACY COLLECTION — NAGORI ARCHIVE-BACKED PORT
 
@@ -92,7 +92,7 @@ jobs:
           manifest=json.loads((root/'port.json').read_text())
           assert manifest['data']=={'kind':'pc-folder','root':'Sims2','required':['Base/TSData/Control/control0.dat']}
           marker=root/'Sims2/Base/TSData/Control/control0.dat'
-          assert marker.read_text()=='USER_GAME_ARCHIVE_REQUIRED\\n'
+          assert marker.read_text()=='USER_GAME_ARCHIVE_REQUIRED\n'
           forbidden={'Sims2EP9.exe','ijl15.dll'}
           assert not any(p.name in forbidden for p in root.rglob('*') if p.is_file())
           out=Path('dist/Sims2-Legacy-Nagori.port.zip')
