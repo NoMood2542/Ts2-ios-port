@@ -13,7 +13,9 @@ SHIM_NEW = """#if defined(__EMSCRIPTEN__)
 
 ZIP_OLD = """    int fd = (int)syscall(__NR_memfd_create, "sims2-zip-view", MFD_CLOEXEC);"""
 ZIP_NEW = """#if defined(__EMSCRIPTEN__)
-    int fd = memfd_create("sims2-zip-view", MFD_CLOEXEC);
+    char temp_path[] = "/tmp/sims2-zip-view-XXXXXX";
+    int fd = mkstemp(temp_path);
+    if (fd >= 0) unlink(temp_path);
 #else
     int fd = (int)syscall(__NR_memfd_create, "sims2-zip-view", MFD_CLOEXEC);
 #endif"""
@@ -46,7 +48,12 @@ def main():
     args = parser.parse_args()
     root = Path(args.root)
     patch_one(root / "android/host/sims2_shims.c", SHIM_OLD, SHIM_NEW, "Emscripten getrandom")
-    patch_one(root / "android/host/zip_files.c", ZIP_OLD, ZIP_NEW, "Emscripten memfd_create")
+    zip_file = root / "android/host/zip_files.c"
+    ztext = zip_file.read_text(encoding="utf-8")
+    if "#include <stdlib.h>" not in ztext:
+        ztext = ztext.replace("#include <string.h>", "#include <string.h>\n#include <stdlib.h>", 1)
+        zip_file.write_text(ztext, encoding="utf-8", newline="\n")
+    patch_one(zip_file, ZIP_OLD, ZIP_NEW, "Emscripten temporary-file ZIP backing")
     threads = root / "android/host/threads.c"
     source = threads.read_text(encoding="utf-8")
     if "Browser workers do not expose a POSIX signal context" in source:
