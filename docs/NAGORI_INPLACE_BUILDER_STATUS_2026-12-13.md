@@ -58,3 +58,18 @@ These are format/build tests only. They do not validate the user's 13 GB archive
 | Sims 2 gameplay | **Unverified** |
 
 Do not describe the game as fixed or playable until the actual device import and boot succeed.
+
+
+## 13 Dec 2026 follow-up — rootless manifest repair
+
+The first in-place build accepted a source ZIP whose Sims 2 files were at the ZIP root, but wrote an empty `data[0].root`. Nagori then rejected the resulting package as having no game disc/data inside. Passing a ZIP-format test was not sufficient to prove the Nagori data-root declaration.
+
+The builder now:
+- Writes `data[0].root = "."` when the three validated game paths are directly at ZIP root.
+- Declares the actual game data marker `Base/TSData/Control/control0.dat` as the required file; it still independently validates the executable and DLL before assembly.
+- Detects a previously built package and repairs its `port.json` in place, updating the JSON bytes and both ZIP CRC fields without rewriting the full archive.
+- Allows the repair workflow to run with only the already-built ZIP selected; an engine ZIP is required only for a first build.
+
+Latest code change: `f2d3d1d96ea250a84b49a50a28224f827ee5d8f2`.
+
+The new CI path tests a rootless source archive, then runs the repair path a second time and checks the resulting ZIP CRCs and manifest. A successful CI run still does not prove Nagori's own importer accepts the package or that Sims 2 boots; those remain device gates.
