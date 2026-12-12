@@ -30,6 +30,7 @@ jobs:
           cp nagori/wasm_guest_memory.h upstream/wasm_guest_memory.h
           python nagori/patch_recomp_types.py --root upstream
           sources=(
+            core.c guest_jmp.c strings.c system.c threads.c
             crt_native.c kernel32.c sims2_audio.c sims2_bc1.c sims2_extender.c
             sims2_fast.c sims2_loading.c sims2_patches.c sims2_previews.c
             sims2_settings.c sims2_shaderasm.c sims2_shims.c sims2_tooltip.c
