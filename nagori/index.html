@@ -75,7 +75,8 @@ function keyCode(e){
     F1:112,F2:113,F3:114,F4:115,F5:116,F6:117,F7:118,F8:119,F9:120,F10:121,F11:122,F12:123};
   return map[k]||0;
 }
-function call(name,...args){if(!runtimeInitialized)return false;try{Module.ccall(name,null,args.map(x=>typeof x==='number'?'number':'string'),args);return true;}catch(e){log('input bridge: '+e);return false;}}
+let engineInputReady=false;
+function call(name,...args){if(!runtimeInitialized||!engineInputReady)return false;try{Module.ccall(name,null,args.map(x=>typeof x==='number'?'number':'string'),args);return true;}catch(e){log('input bridge: '+e);return false;}}
 function point(e){
   const r=view.getBoundingClientRect();
   return [Math.max(0,Math.min(1023,Math.round((e.clientX-r.left)*1024/r.width))),
@@ -241,7 +242,9 @@ async function start(){
   try{
     const {list,packed}=await fileIndex();
     await runtimeReady;
-    call('nagori_input_pointer',pointerX,pointerY);
+    // Do not expose native input exports until the game entrypoint has started.
+    // Nagori's controller bridge can emit pointer packets during page startup;
+    // those must not reach Emscripten while the engine is still bootstrapping.
     const FS=Module.FS;
     mkdir('/home');mkdir('/images');mkdir('/tmp');
     const saveSync=glue.createSaveSync({FS:Module.FS,home:'/home',send,log});
@@ -277,6 +280,9 @@ async function start(){
     };
     log('Starting Windows Legacy engine…');
     Module.callMain([]);
+    engineInputReady=true;
+    call('nagori_input_pointer',pointerX,pointerY);
+    log('Native input bridge enabled after engine entrypoint.');
     for(const w of PT.runningWorkers||[])adoptWorker(w,boot);
     let saveBusy=false;
     const saveTimer=setInterval(async()=>{
