@@ -287,10 +287,8 @@
     manifest.data[0].root = 'Sims2';
     manifest.data[0].required = REQUIRED.slice();
     const portBytes = enc.encode(JSON.stringify(manifest, null, 2));
-    const readmeBytes = enc.encode('THE SIMS 2: LEGACY COLLECTION — NAGORI PORT PACKAGE\n\nThis package contains the complete game-data tree beneath Sims2/.\nport.json declares data.root as Sims2 and lists the three required Legacy Collection files.\n\nGame payloads are copied in bounded chunks without decompression or recompression.\nImport this single ZIP through Nagori PC-port import. ZIP construction alone does not prove gameplay.\n');
     const replacements = new Map([
-      ['port.json', { bytes: portBytes, crc: crc32(portBytes) }],
-      ['README.txt', { bytes: readmeBytes, crc: crc32(readmeBytes) }]
+      ['port.json', { bytes: portBytes, crc: crc32(portBytes) }]
     ]);
     const srcByName = new Map(game.map(e => [e.outputName, e]));
     const append = engine.entries.filter(e => !e.isDirectory && e.name !== MARKER && e.name !== 'README.txt' && e.name !== 'index.html' && e.name !== 'port.json');
