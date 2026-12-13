@@ -28,12 +28,29 @@ enum ZipPackageRepacker {
             throw PortBuildError.invalidZip("multiple directory entries point to the same local ZIP record")
         }
 
-        let tempURL = sourceURL.deletingLastPathComponent()
-            .appendingPathComponent(".\(sourceURL.lastPathComponent).\(UUID().uuidString).rebuild")
+        // Ask iOS for a replacement staging directory on the same volume as
+        // the selected document. Creating an arbitrary sibling beside a Files
+        // provider document is not permitted by every provider.
+        let replacementDirectory: URL
+        do {
+            replacementDirectory = try FileManager.default.url(
+                for: .itemReplacementDirectory,
+                in: .userDomainMask,
+                appropriateFor: sourceURL,
+                create: true
+            )
+        } catch {
+            throw PortBuildError.io(
+                "iOS could not create same-volume temporary replacement storage for this location. In Files, copy the game ZIP to an available local folder (for example, On My iPhone) and select that copy. Details: \(error.localizedDescription)"
+            )
+        }
+        let tempURL = replacementDirectory
+            .appendingPathComponent("Sims2-\(UUID().uuidString).rebuild.zip")
         defer {
             if FileManager.default.fileExists(atPath: tempURL.path) {
                 try? FileManager.default.removeItem(at: tempURL)
             }
+            try? FileManager.default.removeItem(at: replacementDirectory)
         }
 
         let estimated = source.fileSize + 64 * 1024 * 1024
@@ -453,23 +470,17 @@ enum ZipPackageRepacker {
 
     private static func replaceOriginal(sourceURL: URL, with tempURL: URL) throws {
         do {
+            // tempURL lives in FileManager's same-volume item-replacement
+            // directory, so replacement remains a single coordinated operation.
             _ = try FileManager.default.replaceItemAt(sourceURL, withItemAt: tempURL)
-            return
         } catch {
-            let backup = sourceURL.deletingLastPathComponent()
-                .appendingPathComponent(".\(sourceURL.lastPathComponent).\(UUID().uuidString).backup")
-            try FileManager.default.moveItem(at: sourceURL, to: backup)
-            do {
-                try FileManager.default.moveItem(at: tempURL, to: sourceURL)
-            } catch {
-                if !FileManager.default.fileExists(atPath: sourceURL.path) {
-                    try? FileManager.default.moveItem(at: backup, to: sourceURL)
-                }
-                throw PortBuildError.io("could not install the rebuilt ZIP; the previous file was retained as \(backup.lastPathComponent). \(error.localizedDescription)")
-            }
-            // Cleanup is non-fatal: a backup-removal error must never turn a
-            // successfully installed and verified archive into a reported failure.
-            try? FileManager.default.removeItem(at: backup)
+            // Do not fall back to moving/renaming sibling files beside the
+            // provider document. Some Files providers forbid that operation.
+            // replaceItemAt is the no-data-loss primitive; on failure the
+            // original remains the authoritative copy.
+            throw PortBuildError.io(
+                "iOS could not replace the selected ZIP through its Files provider. The original archive was not deliberately moved or deleted. Try a copy under On My iPhone. Details: \(error.localizedDescription)"
+            )
         }
     }
 
