@@ -113,7 +113,7 @@
   async function readDescriptor(file, e) {
     const at = e.dataOffset + e.compressedSize, first = await read(file, at, 4);
     const sig = u32(first, 0) === 0x08074b50, start = sig ? 4 : 0;
-    const zip64 = e.c32 === 0xffffffff || e.s32 === 0xffffffff || e.compressedSize > 0xffffffff || e.size > 0xffffffff;
+    const zip64 = e.c32 === 0xffffffff || e.s32 === 0xffffffff || u32(e.localHeader, 18) === 0xffffffff || u32(e.localHeader, 22) === 0xffffffff || e.compressedSize > 0xffffffff || e.size > 0xffffffff;
     const n = start + 4 + (zip64 ? 16 : 8), b = await read(file, at, n);
     const crc = u32(b, start);
     const cs = zip64 ? u64(b, start + 4) : u32(b, start + 4);
@@ -183,7 +183,6 @@
     const roots = found.map((e, i) => e.name.slice(0, e.name.length - REQUIRED[i].length).replace(/\/$/, ''));
     if (!roots.every(x => x === roots[0]) || roots[0].includes('..') || roots[0].startsWith('/')) throw Error('The three required game files do not share one safe root folder.');
     const root = roots[0];
-    const engineStart = Math.min(...engine.entries.map(e => e.localOffset));
     const game = source.entries.map(e => ({ ...e, outputName: renamedGamePath(e.name, root) }));
     if (root && root !== 'Sims2') {
       for (const e of game) {
@@ -265,11 +264,14 @@
           newOffsets.set(item, outOffset);
           await writer.write(header); await writer.write(nameBytes); await writer.write(e.localExtra);
           outOffset += header.length + nameBytes.length + e.localExtra.length;
-          let pos = e.dataOffset, remaining = e.compressedSize;
+          let pos = e.dataOffset, remaining = e.compressedSize, copiedCRC = 0xffffffff;
           while (remaining > 0) {
             const n = Math.min(CHUNK, remaining), block = await read(archive.file, pos, n);
-            await writer.write(block); pos += n; remaining -= n; outOffset += n;
+            await writer.write(block);
+            if (archive === plan.engine) for (const byte of block) { copiedCRC ^= byte; for (let bit = 0; bit < 8; bit++) copiedCRC = (copiedCRC >>> 1) ^ ((copiedCRC & 1) ? 0xedb88320 : 0); }
+            pos += n; remaining -= n; outOffset += n;
           }
+          if (archive === plan.engine && ((copiedCRC ^ 0xffffffff) >>> 0) !== e.crc) throw Error('Engine file CRC mismatch while copying: ' + e.name);
           if (e.descriptor.length) { await writer.write(e.descriptor); outOffset += e.descriptor.length; }
           central.push(centralRecord(e, item.name, newOffsets.get(item), null));
         }
