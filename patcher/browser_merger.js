@@ -269,10 +269,14 @@
     const roots = found.map((e, i) => e.name.slice(0, e.name.length - REQUIRED[i].length).replace(/\/$/, ''));
     if (!roots.every(x => x === roots[0]) || roots[0].includes('..') || roots[0].startsWith('/')) throw Error('The three required game files do not share one safe root folder.');
     const root = roots[0];
-    const game = source.entries.map(e => ({ ...e, outputName: renamedGamePath(e.name, root) }));
+    const game = source.entries
+      .filter(e => !e.isDirectory)
+      .map(e => ({ ...e, outputName: renamedGamePath(e.name, root) }))
+      .filter(e => /^(Base|EP[1-9]|SP[1-7])\//.test(e.outputName))
+      .sort((a,b)=>a.outputName.localeCompare(b.outputName));
     if (root && root !== 'Sims2') {
-      for (const e of game) {
-        if (e.name.startsWith('Sims2/')) throw Error('Archive mixes the detected game folder with an existing Sims2/ folder.');
+      for (const e of source.entries) {
+        if (!e.isDirectory && e.name.startsWith('Sims2/')) throw Error('Archive mixes the detected game folder with an existing Sims2/ folder.');
       }
     }
     const manifestBytes = await bytesOfEntry(engine, engineByName.get('port.json'));
@@ -305,15 +309,14 @@
     if (!append.some(e => e.name === 'sims2_recomp.wasm') || !append.some(e => e.name === 'sims2_recomp.js'))
       throw Error('Engine ZIP is missing its WebAssembly runtime files.');
     const output = [];
-    for (const e of game) output.push({ archive: source, entry: e, name: e.outputName, replacement: null });
-    for (const e of appendUnique) output.push({ archive: engine, entry: e, name: e.name, replacement: null });
-    const engineIndex = engineByName.get('index.html');
-    if (!engineIndex) throw Error('Engine ZIP is missing index.html.');
-    output.push({ archive: engine, entry: engineIndex, name: 'index.html', replacement: null });
+    // Match the known-good desktop builder's canonical entry order:
+    // port.json first, engine payload next, then sorted game files.
     output.push({ archive: engine, entry: engineByName.get('port.json'), name: 'port.json', replacement: replacements.get('port.json') });
-    const oldReadme = engineByName.get('README.txt');
-    if (oldReadme) output.push({ archive: engine, entry: oldReadme, name: 'README.txt', replacement: replacements.get('README.txt') });
-    else output.push({ archive: null, entry: null, name: 'README.txt', replacement: replacements.get('README.txt') });
+    const enginePayload = appendUnique.concat([engineByName.get('index.html')])
+      .filter(Boolean)
+      .sort((a,b)=>a.name.localeCompare(b.name));
+    for (const e of enginePayload) output.push({ archive: engine, entry: e, name: e.name, replacement: null });
+    for (const e of game) output.push({ archive: source, entry: e, name: e.outputName, replacement: null });
     const names = output.map(x => x.name);
     if (new Set(names).size !== names.length) throw Error('The combined package contains duplicate paths.');
     for (const x of output) if (!safePath(x.name)) throw Error('Unsafe output path: ' + x.name);
