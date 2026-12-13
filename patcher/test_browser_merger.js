@@ -69,8 +69,7 @@ async function main(){
   assert.deepEqual(manifest.data[0].required,Merger.REQUIRED);
   const deflated=rebuilt.entries.find(e=>e.name==='Sims2/EP1/TSData/compressed-test.dat');
   assert.equal(deflated.method,8);
-  const original=await sourceBlob.arrayBuffer();
-  const copied=await result.file.slice(deflated.dataOffset,deflated.dataOffset+deflated.compressedSize).arrayBuffer();
+  const copied=await outputBlob.slice(deflated.dataOffset,deflated.dataOffset+deflated.compressedSize).arrayBuffer();
   assert.deepEqual(Buffer.from(copied),zlib.deflateRawSync(Buffer.from('DEFLATE payload '.repeat(100))));
   console.log('PASS: ZIP64 input parsing, DEFLATE payload preservation, full streamed ZIP64 build, ZIP64 output reparse, Sims2/ manifest validation');
 }
