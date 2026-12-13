@@ -202,12 +202,28 @@
       ['port.json', { bytes: portBytes, crc: crc32(portBytes) }],
       ['README.txt', { bytes: readmeBytes, crc: crc32(readmeBytes) }]
     ]);
+    const srcByName = new Map(source.entries.map(e => [e.name, e]));
     const append = engine.entries.filter(e => !e.isDirectory && e.name !== MARKER && e.name !== 'README.txt' && e.name !== 'index.html' && e.name !== 'port.json');
-    if (!append.some(e => e.name === 'sims2_recomp.wasm') || !append.some(e => e.name === 'sims2_recomp.js'))
+    // Reuse a source member only when it is byte-identical by ZIP metadata.
+    // A differing same-path member is a real collision and must not be silently overwritten.
+    const appendUnique = [];
+    for (const e of append) {
+      const existing = srcByName.get(e.name);
+      if (existing) {
+        if (existing.crc !== e.crc || existing.size !== e.size || existing.method !== e.method)
+          throw Error('Path collision with different file contents: "' + e.name + '" (game CRC ' + existing.crc.toString(16) + ', engine CRC ' + e.crc.toString(16) + '). The source ZIP was not modified.');
+        continue;
+      }
+      appendUnique.push(e);
+    }
+    if (!appendUnique.some(e => e.name === 'sims2_recomp.wasm') || !appendUnique.some(e => e.name === 'sims2_recomp.js') ||
+        (srcByName.has('sims2_recomp.wasm') && (() => { const a=srcByName.get('sims2_recomp.wasm'), b=engine.entries.find(x=>x.name==='sims2_recomp.wasm'); return !b || a.crc!==b.crc || a.size!==b.size; })()) ||
+        (srcByName.has('sims2_recomp.js') && (() => { const a=srcByName.get('sims2_recomp.js'), b=engine.entries.find(x=>x.name==='sims2_recomp.js'); return !b || a.crc!==b.crc || a.size!==b.size; })()))
       throw Error('Engine ZIP is missing its WebAssembly runtime files.');
+
     const output = [];
     for (const e of game) output.push({ archive: source, entry: e, name: e.outputName, replacement: null });
-    for (const e of append) output.push({ archive: engine, entry: e, name: e.name, replacement: null });
+    for (const e of appendUnique) output.push({ archive: engine, entry: e, name: e.name, replacement: null });
     const engineIndex = engineByName.get('index.html');
     if (!engineIndex) throw Error('Engine ZIP is missing index.html.');
     output.push({ archive: engine, entry: engineIndex, name: 'index.html', replacement: null });
@@ -217,8 +233,6 @@
     else output.push({ archive: null, entry: null, name: 'README.txt', replacement: replacements.get('README.txt') });
     const names = output.map(x => x.name);
     if (new Set(names).size !== names.length) throw Error('The combined package contains duplicate paths.');
-    const srcNames = new Set(source.entries.map(e => e.name));
-    for (const x of output) if (x.archive === engine && srcNames.has(x.name)) throw Error('Game ZIP already contains engine path: ' + x.name);
     for (const x of output) if (!safePath(x.name)) throw Error('Unsafe output path: ' + x.name);
     return { source, engine, output, root, gameCount: game.length };
   }
