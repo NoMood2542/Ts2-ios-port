@@ -55,13 +55,14 @@ function log(s){
   try{fetch('/__log',{method:'POST',body:line}).catch(()=>{});}catch(_){}
 }
 function fail(e){log('ERROR: '+(e&&e.stack||e));}
+let runtimeInitialized=false;
 const runtimeReady=new Promise((resolve,reject)=>{
   window.Module={
     canvas,
     print:(s)=>log(s),
     printErr:(s)=>log('! '+s),
     locateFile:(p)=>p,
-    onRuntimeInitialized:resolve,
+    onRuntimeInitialized:()=>{runtimeInitialized=true;log('WASM runtime initialized');resolve();},
     onAbort:(why)=>reject(new Error('WASM abort: '+why)),
     noExitRuntime:true
   };
@@ -74,7 +75,7 @@ function keyCode(e){
     F1:112,F2:113,F3:114,F4:115,F5:116,F6:117,F7:118,F8:119,F9:120,F10:121,F11:122,F12:123};
   return map[k]||0;
 }
-function call(name,...args){try{Module.ccall(name,null,args.map(x=>typeof x==='number'?'number':'string'),args);}catch(e){log('input bridge: '+e);}}
+function call(name,...args){if(!runtimeInitialized)return false;try{Module.ccall(name,null,args.map(x=>typeof x==='number'?'number':'string'),args);return true;}catch(e){log('input bridge: '+e);return false;}}
 function point(e){
   const r=view.getBoundingClientRect();
   return [Math.max(0,Math.min(1023,Math.round((e.clientX-r.left)*1024/r.width))),
@@ -240,6 +241,7 @@ async function start(){
   try{
     const {list,packed}=await fileIndex();
     await runtimeReady;
+    call('nagori_input_pointer',pointerX,pointerY);
     const FS=Module.FS;
     mkdir('/home');mkdir('/images');mkdir('/tmp');
     const saveSync=glue.createSaveSync({FS:Module.FS,home:'/home',send,log});
