@@ -28,6 +28,7 @@ button:disabled{opacity:.45}#status{white-space:pre-wrap;background:#0a1220;bord
   <button id="test" disabled>Test streaming download (1 MiB)</button>
   <button id="test64" disabled>Test sustained stream (64 MiB)</button>
   <button id="test256" disabled>Test large stream (256 MiB)</button>
+  <button id="test1024" disabled>Test extended stream (1 GiB)</button>
   <button id="build" disabled>Build and download Nagori package</button>
   <div id="status" role="status" aria-live="polite">Select both ZIP files to begin.</div>
 </div>
@@ -52,9 +53,9 @@ button:disabled{opacity:.45}#status{white-space:pre-wrap;background:#0a1220;bord
 <script>
 (function(){
   const game=document.getElementById('game'),engine=document.getElementById('engine');
-  const build=document.getElementById('build'),test=document.getElementById('test'),test64=document.getElementById('test64'),test256=document.getElementById('test256'),status=document.getElementById('status');
+  const build=document.getElementById('build'),test=document.getElementById('test'),test64=document.getElementById('test64'),test256=document.getElementById('test256'),test1024=document.getElementById('test1024'),status=document.getElementById('status');
   let controlled=!!navigator.serviceWorker.controller;
-  function ready(){test.disabled=!controlled;test64.disabled=!controlled;test256.disabled=!controlled;build.disabled=!(controlled&&game.files&&game.files[0]&&engine.files&&engine.files[0]);}
+  function ready(){test.disabled=!controlled;test64.disabled=!controlled;test256.disabled=!controlled;test1024.disabled=!controlled;build.disabled=!(controlled&&game.files&&game.files[0]&&engine.files&&engine.files[0]);}
   game.addEventListener('change',ready);engine.addEventListener('change',ready);
   if(!('serviceWorker' in navigator)){status.textContent='UNSUPPORTED — This browser does not support service workers.';}
   else{
@@ -69,6 +70,7 @@ button:disabled{opacity:.45}#status{white-space:pre-wrap;background:#0a1220;bord
   test.addEventListener('click',async()=>{test.disabled=true;status.textContent='Starting 1 MiB streaming transport test…';try{const n=await NagoriDownloadSink.test();status.textContent='TEST STREAM SENT — '+n+' bytes. Confirm that nagori-stream-test.bin appears in Files and is exactly 1 MiB.';}catch(e){status.textContent='STREAM TEST FAILED — '+(e.message||String(e));}finally{ready();}});
   test64.addEventListener('click',async()=>{test64.disabled=true;status.textContent='Starting 64 MiB sustained streaming test…';try{const n=await NagoriDownloadSink.test(64*1024*1024,'nagori-stream-test-64MiB.bin');status.textContent='64 MiB STREAM SENT — '+n+' bytes. Confirm nagori-stream-test-64MiB.bin appears in Files and its size is exactly 64 MiB.';}catch(e){status.textContent='64 MiB STREAM TEST FAILED — '+(e.message||String(e));}finally{ready();}});
   test256.addEventListener('click',async()=>{test256.disabled=true;status.textContent='Starting 256 MiB large streaming test…';try{const n=await NagoriDownloadSink.test(256*1024*1024,'nagori-stream-test-256MiB.bin');status.textContent='256 MiB STREAM SENT — '+n+' bytes. Confirm nagori-stream-test-256MiB.bin appears in Files and its size is exactly 256 MiB.';}catch(e){status.textContent='256 MiB STREAM TEST FAILED — '+(e.message||String(e));}finally{ready();}});
+  test1024.addEventListener('click',async()=>{test1024.disabled=true;status.textContent='Starting 1 GiB extended streaming test…';try{const n=await NagoriDownloadSink.test(1024*1024*1024,'nagori-stream-test-1GiB.bin');status.textContent='1 GiB STREAM SENT — '+n+' bytes. Confirm nagori-stream-test-1GiB.bin appears in Files and its size is exactly 1 GiB.';}catch(e){status.textContent='1 GiB STREAM TEST FAILED — '+(e.message||String(e));}finally{ready();}});
   build.addEventListener('click',async()=>{
     build.disabled=true;status.textContent='Starting direct ZIP download stream…';
     try{
