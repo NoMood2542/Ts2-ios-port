@@ -10,12 +10,12 @@
       navigator.serviceWorker.addEventListener('controllerchange',changed);
     });
   }
-  async function create(filename){
+  function create(filename){
     if(!('serviceWorker' in navigator) || !window.isSecureContext) throw Error('This browser cannot run the streaming download service worker. Open the page in Safari over HTTPS.');
     const swURL=new URL('./zip-download-sw.js',location.href);
     const scope=new URL('./',location.href).pathname;
-    await navigator.serviceWorker.register(swURL,{scope});
-    const worker=await waitForController();
+    const worker=navigator.serviceWorker.controller;
+    if(!worker) throw Error('Streaming support is installing. Reload this page once, then select the ZIP files again.');
     const token=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+'-'+Math.random().toString(16).slice(2));
     const channel=new MessageChannel();
     let seq=0,closed=false,failed=null;
