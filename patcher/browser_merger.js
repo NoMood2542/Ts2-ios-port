@@ -1,6 +1,6 @@
 /* Browser-side ZIP64 Nagori package builder.
  * Payloads are copied in bounded chunks; game members are never inflated.
- * Output is staged in OPFS, then exposed as a file-backed download.
+ * Experimental output transport uses a service-worker-backed download stream.
  */
 (function (root) {
   'use strict';
@@ -34,7 +34,47 @@
   }
   async function read(file, offset, length) {
     if (offset < 0 || length < 0 || offset + length > file.size) throw Error('ZIP read outside file bounds');
-    return new Uint8Array(await file.slice(offset, offset + length).arrayBuffer());
+    const blob = file.slice(offset, offset + length);
+    try {
+      return new Uint8Array(await blob.arrayBuffer());
+    } catch (arrayBufferError) {
+      // iOS Safari can fail Blob.arrayBuffer() on file-picker-backed Files.
+      // Use the older FileReader path as a compatibility fallback.
+      if (typeof FileReader === 'undefined') throw arrayBufferError;
+      try {
+        const buffer = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(reader.error || Error('FileReader read failed'));
+          reader.onabort = () => reject(Error('FileReader read aborted'));
+          reader.readAsArrayBuffer(blob);
+        });
+        return new Uint8Array(buffer);
+      } catch (fileReaderError) {
+        const a = arrayBufferError && arrayBufferError.message ? arrayBufferError.message : String(arrayBufferError);
+        const b = fileReaderError && fileReaderError.message ? fileReaderError.message : String(fileReaderError);
+        throw Error('Blob.arrayBuffer failed (' + a + '); FileReader fallback failed (' + b + ')');
+      }
+    }
+  }
+  async function readRangeWithRetry(file, offset, length) {
+    // Avoid WebKit's failing forward-only Blob stream path. Each payload block is
+    // an independent bounded Blob range, using arrayBuffer with FileReader fallback.
+    let lastError;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const bytes = await read(file, offset, length);
+        if (bytes.byteLength !== length) {
+          throw Error('Short range read: expected ' + length + ' bytes, received ' + bytes.byteLength);
+        }
+        return bytes;
+      } catch (error) {
+        lastError = error;
+        if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 200 * (attempt + 1)));
+      }
+    }
+    throw Error('Range read failed after 3 attempts at byte ' + offset +
+      ' (' + length + ' bytes): ' + (lastError && lastError.message ? lastError.message : String(lastError)));
   }
   function extraFields(bytes) {
     const out = []; let p = 0;
@@ -45,6 +85,81 @@
     }
     if (p !== bytes.length) throw Error('Truncated ZIP extra field');
     return out;
+  }
+  function createSequentialReader(file) {
+    if (!file || typeof file.slice !== 'function') throw Error('This browser does not support sliced file streams.');
+    // WebKit has had failures when creating a single ReadableStream over multi-gigabyte Files.
+    // Keep each stream window bounded, while preserving one forward-only logical reader.
+    const WINDOW = 256 * 1024 * 1024;
+    let windowStart = 0, windowEnd = 0, reader = null;
+    let chunk = new Uint8Array(0), at = 0, position = 0, ended = false;
+    async function openNextWindow() {
+      if (reader) {
+        try { await reader.cancel(); } catch (_) {}
+        reader = null;
+      }
+      if (windowStart >= file.size) {
+        ended = true;
+        chunk = new Uint8Array(0);
+        at = 0;
+        return false;
+      }
+      windowEnd = Math.min(file.size, windowStart + WINDOW);
+      const blob = file.slice(windowStart, windowEnd);
+      if (typeof blob.stream !== 'function') throw Error('This browser does not support Blob.stream() for sliced files.');
+      reader = blob.stream().getReader();
+      chunk = new Uint8Array(0);
+      at = 0;
+      return true;
+    }
+    async function ensureBytes() {
+      while (at >= chunk.length) {
+        if (ended) return false;
+        if (!reader && !await openNextWindow()) return false;
+        const result = await reader.read();
+        if (result.done) {
+          windowStart = windowEnd;
+          reader = null;
+          if (windowStart >= file.size) {
+            ended = true;
+            chunk = new Uint8Array(0);
+            at = 0;
+            return false;
+          }
+          await openNextWindow();
+          continue;
+        }
+        chunk = result.value instanceof Uint8Array ? result.value : new Uint8Array(result.value);
+        at = 0;
+      }
+      return true;
+    }
+    async function skipTo(target) {
+      if (!Number.isSafeInteger(target) || target < position) throw Error('Sequential ZIP reader cannot seek backwards from ' + position + ' to ' + target);
+      let remaining = target - position;
+      while (remaining > 0) {
+        if (!await ensureBytes()) throw Error('Unexpected end of sliced source stream while skipping at byte ' + position);
+        const n = Math.min(remaining, chunk.length - at);
+        at += n;
+        position += n;
+        remaining -= n;
+      }
+    }
+    async function readExact(length) {
+      if (!Number.isSafeInteger(length) || length < 0) throw Error('Invalid sequential read length');
+      const out = new Uint8Array(length);
+      let written = 0;
+      while (written < length) {
+        if (!await ensureBytes()) throw Error('Unexpected end of sliced source stream at byte ' + position + '; needed ' + (length - written) + ' more bytes');
+        const n = Math.min(length - written, chunk.length - at);
+        out.set(chunk.subarray(at, at + n), written);
+        at += n;
+        position += n;
+        written += n;
+      }
+      return out;
+    }
+    return { skipTo, readExact, get position() { return position; }, cancel: async () => { if (reader) await reader.cancel(); } };
   }
   async function parse(file) {
     if (!file || typeof file.slice !== 'function' || !Number.isFinite(file.size)) throw Error('Select a ZIP file');
@@ -183,7 +298,7 @@
     const roots = found.map((e, i) => e.name.slice(0, e.name.length - REQUIRED[i].length).replace(/\/$/, ''));
     if (!roots.every(x => x === roots[0]) || roots[0].includes('..') || roots[0].startsWith('/')) throw Error('The three required game files do not share one safe root folder.');
     const root = roots[0];
-    const game = source.entries.map(e => ({ ...e, outputName: renamedGamePath(e.name, root) }));
+    const game = source.entries.map(e => ({ ...e, outputName: renamedGamePath(e.name, root) })).sort((a, b) => a.dataOffset - b.dataOffset);
     if (root && root !== 'Sims2') {
       for (const e of game) {
         if (e.name.startsWith('Sims2/')) throw Error('Archive mixes the detected game folder with an existing Sims2/ folder.');
@@ -240,22 +355,132 @@
     return join([end64, locator, put32(0x06054b50), put16(0), put16(0), put16(0xffff), put16(0xffff),
       put32(0xffffffff), put32(0xffffffff), put16(comment.length), comment]);
   }
-  async function build(sourceFile, engineFile, onProgress) {
-    if (!navigator.storage || !navigator.storage.getDirectory) throw Error('This browser does not provide the required Origin Private File System (OPFS). Use current Safari and open this page directly in Safari.');
+  function calculateOutputLength(plan) {
+    // Mirror the exact local-record and central-record construction used by buildStream.
+    // This is metadata-only: payload bytes are not read or copied here.
+    let offset = 0, centralSize = 0;
+    for (const item of plan.output) {
+      const e = item.entry, replacement = item.replacement, nameBytes = enc.encode(item.name);
+      if (replacement) {
+        const size = replacement.bytes.length;
+        const localLength = 30 + nameBytes.length + size;
+        const synthetic = { raw: join([put32(0x02014b50), put16(0x0314), put16(20), put16(0), put16(0), put16(0), put16(0),
+          put32(replacement.crc), put32(size), put32(size), put16(nameBytes.length), put16(0), put16(0), put16(0), put16(0), put32(0), put32(0)]),
+          extra: new Uint8Array(), c32: size, s32: size, o32: 0, name: item.name };
+        offset += localLength;
+        centralSize += centralRecord(synthetic, item.name, offset - localLength, replacement).length;
+      } else {
+        const localLength = e.localHeader.length + nameBytes.length + e.localExtra.length + e.compressedSize + e.descriptor.length;
+        centralSize += centralRecord(e, item.name, offset, null).length;
+        offset += localLength;
+      }
+    }
+    const endLength = 56 + 20 + 22 + plan.source.comment.length;
+    const total = offset + centralSize + endLength;
+    if (!Number.isSafeInteger(total) || total <= 0) throw Error('Calculated output length exceeds the browser safe integer limit.');
+    return total;
+  }
+  async function testSustainedPayloadReads(sourceFile, engineFile, onProgress, targetBytes) {
+    const target = targetBytes || 256 * 1024 * 1024;
+    if (!Number.isSafeInteger(target) || target <= 0) throw Error('Invalid sustained-read test size.');
     const plan = await prepare(sourceFile, engineFile);
-    const estimate = await navigator.storage.estimate();
-    const needed = sourceFile.size + engineFile.size + 96 * 1024 * 1024;
-    if (estimate.quota && estimate.usage != null && estimate.quota - estimate.usage < needed)
-      throw Error('Browser storage estimate is too low for a safe rebuild. Need approximately ' + (needed / 1073741824).toFixed(2) + ' GiB free in browser storage; estimated available: ' + ((estimate.quota - estimate.usage) / 1073741824).toFixed(2) + ' GiB.');
-    const dir = await navigator.storage.getDirectory();
-    const fileName = 'Sims2-Legacy-Nagori.port.zip';
-    const handle = await dir.getFileHandle(fileName, { create: true });
-    const writer = await handle.createWritable({ keepExistingData: false });
+    const entries = plan.source.entries
+      .filter(e => !e.isDirectory && e.compressedSize > 0)
+      .sort((a, b) => a.dataOffset - b.dataOffset);
+    let total = 0, chunks = 0, first = null, last = null;
+    for (const e of entries) {
+      let pos = e.dataOffset, remaining = e.compressedSize;
+      while (remaining > 0 && total < target) {
+        const n = Math.min(CHUNK, remaining, target - total);
+        let bytes;
+        try {
+          bytes = await readRangeWithRetry(plan.source.file, pos, n);
+        } catch (error) {
+          throw Error('SUSTAINED SOURCE READ FAILED — member="' + e.name +
+            '"; offset=' + pos + '; requested=' + n +
+            ' bytes; completed=' + total + '/' + target +
+            '; cause=' + (error && error.message ? error.message : String(error)));
+        }
+        if (bytes.byteLength !== n) throw Error('Short sustained read at byte ' + pos + ': expected ' + n + ', received ' + bytes.byteLength);
+        if (!first) first = { name: e.name, offset: pos };
+        last = { name: e.name, offset: pos };
+        total += bytes.byteLength;
+        chunks++;
+        pos += n;
+        remaining -= n;
+        // Drop the current block before reading the next one; no archive payload is retained.
+        bytes = null;
+        if (onProgress && (total % (32 * 1024 * 1024) < CHUNK || total === target)) {
+          onProgress('Sustained source reads: ' + total.toLocaleString() + '/' + target.toLocaleString() +
+            ' bytes across ' + chunks + ' chunks; no output ZIP is being created.');
+        }
+      }
+      if (total >= target) break;
+    }
+    if (total !== target) throw Error('Source payloads ended after ' + total + ' bytes; target was ' + target + ' bytes.');
+    return { totalBytes: total, chunks, chunkSize: CHUNK, first, last, verified: 'sequential-sampled-payload-range-lengths-only' };
+  }
+  async function testPayloadReads(sourceFile, engineFile, onProgress) {
+    const plan = await prepare(sourceFile, engineFile);
+    const candidates = plan.source.entries
+      .filter(e => !e.isDirectory && e.compressedSize >= CHUNK)
+      .sort((a, b) => a.dataOffset - b.dataOffset);
+    if (candidates.length < 1) throw Error('No game payload is at least 4 MiB; cannot run the bounded payload-read test.');
+    const largest = candidates.reduce((a, b) => b.compressedSize > a.compressedSize ? b : a);
+    const selected = [];
+    const add = e => { if (e && !selected.includes(e)) selected.push(e); };
+    add(candidates[0]);
+    add(candidates[Math.floor((candidates.length - 1) / 2)]);
+    add(largest);
+    add(candidates[candidates.length - 1]);
+    const samples = [];
+    let totalBytes = 0;
+    for (const e of selected) {
+      const offsets = [e.dataOffset];
+      if (e === largest && e.compressedSize >= CHUNK * 2) {
+        offsets.push(e.dataOffset + Math.floor((e.compressedSize - CHUNK) / 2 / CHUNK) * CHUNK);
+      }
+      for (const offset of offsets) {
+        const length = Math.min(CHUNK, e.dataOffset + e.compressedSize - offset);
+        if (length !== CHUNK) continue;
+        if (onProgress) onProgress('Reading 4 MiB sample: ' + e.name + ' at byte ' + offset + '…');
+        const bytes = await readRangeWithRetry(plan.source.file, offset, length);
+        if (bytes.byteLength !== length) throw Error('Payload sample length mismatch for ' + e.name);
+        samples.push({ name: e.name, offset, bytes: bytes.byteLength });
+        totalBytes += bytes.byteLength;
+      }
+    }
+    return { entries: plan.source.entries.length, samples, totalBytes, chunkSize: CHUNK, verified: 'sampled-payload-range-lengths-only' };
+  }
+  async function buildStream(sourceFile, engineFile, onProgress) {
+    let stage = 'initialization';
+    const report = message => { if (onProgress) onProgress('STAGE=' + stage + ' — ' + message); };
+    if (!root.NagoriDownloadSink) throw Error('Streaming download helper did not load.');
+    // Complete all archive parsing and package validation before triggering a browser download.
+    // A bad input must fail without creating an empty download in Safari's download list.
+    let plan;
+    try {
+      stage = 'preflight-parse-and-validate';
+      report('Parsing source and engine ZIP metadata.');
+      plan = await prepare(sourceFile, engineFile);
+      stage = 'preflight-size-calculation';
+    } catch (error) {
+      throw Error('BUILD FAILED at ' + stage + ': ' + (error && error.message ? error.message : String(error)));
+    }
+    const expectedSize = calculateOutputLength(plan);
+    report('Preflight complete. Exact ZIP length: ' + expectedSize.toLocaleString() + ' bytes (' + (expectedSize / 1073741824).toFixed(2) + ' GiB). Starting download…');
+    // Game payloads are read as independent bounded ranges. This avoids the
+    // forward-only Blob.stream() seek failure reproduced on iOS Safari.
+    stage = 'download-sink-initialization';
+    let sink;
+    try { sink = root.NagoriDownloadSink.create('Sims2-Legacy-Nagori.port.zip', expectedSize); }
+    catch (error) { throw Error('BUILD FAILED at ' + stage + ': ' + (error && error.message ? error.message : String(error))); }
     const newOffsets = new Map(), central = [];
     let outOffset = 0, done = 0;
     try {
       for (const item of plan.output) {
         const e = item.entry, replacement = item.replacement;
+        stage = 'writing-entry:' + item.name;
         const nameBytes = enc.encode(item.name);
         let local;
         if (replacement) {
@@ -263,7 +488,7 @@
           local = join([put32(0x04034b50), put16(20), put16(0), put16(0), put16(0), put16(0),
             put32(crc), put32(size), put32(size), put16(nameBytes.length), put16(0), nameBytes]);
           newOffsets.set(item, outOffset);
-          await writer.write(local); await writer.write(replacement.bytes); outOffset += local.length + size;
+          await sink.write(local); await sink.write(replacement.bytes); outOffset += local.length + size;
           central.push(centralRecord({ raw: join([put32(0x02014b50), put16(0x0314), put16(20), put16(0), put16(0), put16(0), put16(0),
             put32(crc), put32(size), put32(size), put16(nameBytes.length), put16(0), put16(0), put16(0), put16(0), put32(0), put32(0)]),
             extra: new Uint8Array(), c32: size, s32: size, o32: 0, name: item.name }, item.name, newOffsets.get(item), replacement));
@@ -273,46 +498,47 @@
           const header = e.localHeader.slice();
           header.set(put16(nameBytes.length), 26);
           newOffsets.set(item, outOffset);
-          await writer.write(header); await writer.write(nameBytes); await writer.write(e.localExtra);
+          await sink.write(header); await sink.write(nameBytes); await sink.write(e.localExtra);
           outOffset += header.length + nameBytes.length + e.localExtra.length;
           let pos = e.dataOffset, remaining = e.compressedSize, copiedCRC = 0xffffffff;
           while (remaining > 0) {
-            const n = Math.min(CHUNK, remaining), block = await read(archive.file, pos, n);
-            await writer.write(block);
+            const n = Math.min(CHUNK, remaining);
+            let block;
+            try {
+              block = await readRangeWithRetry(archive.file, pos, n);
+            } catch (error) {
+              const sourceLabel = archive === plan.source ? 'GAME ZIP' : 'ENGINE ZIP';
+              const cause = error && error.message ? error.message : String(error);
+              throw Error('SOURCE READ FAILED — ' + sourceLabel + '; member="' + e.name +
+                '"; offset=' + pos + '; requested=' + n + ' bytes; remaining=' + remaining +
+                ' bytes; mode=' + (archive === plan.source ? 'Blob.slice range + retry' : 'Blob.slice range + retry') +
+                '; cause=' + cause);
+            }
+            await sink.write(block);
             if (archive === plan.engine) for (const byte of block) { copiedCRC ^= byte; for (let bit = 0; bit < 8; bit++) copiedCRC = (copiedCRC >>> 1) ^ ((copiedCRC & 1) ? 0xedb88320 : 0); }
             pos += n; remaining -= n; outOffset += n;
           }
           if (archive === plan.engine && ((copiedCRC ^ 0xffffffff) >>> 0) !== e.crc) throw Error('Engine file CRC mismatch while copying: ' + e.name);
-          if (e.descriptor.length) { await writer.write(e.descriptor); outOffset += e.descriptor.length; }
+          if (e.descriptor.length) { await sink.write(e.descriptor); outOffset += e.descriptor.length; }
           central.push(centralRecord(e, item.name, newOffsets.get(item), null));
         }
         done++;
         if (done % 100 === 0 || done === plan.output.length) onProgress('Copied ' + done + '/' + plan.output.length + ' ZIP entries; ' + (outOffset / 1073741824).toFixed(2) + ' GiB written.');
       }
+      stage = 'writing-central-directory';
       const cdOffset = outOffset, cdBytes = join(central);
-      await writer.write(cdBytes); outOffset += cdBytes.length;
+      await sink.write(cdBytes); outOffset += cdBytes.length;
       const end = writeZip64End(plan.output.length, cdBytes.length, cdOffset, outOffset, plan.source.comment);
-      await writer.write(end); outOffset += end.length;
-      await writer.close();
+      await sink.write(end); outOffset += end.length;
+      if (outOffset !== expectedSize) throw Error('Output length mismatch: expected ' + expectedSize + ' bytes, wrote ' + outOffset + ' bytes.');
+      stage = 'closing-download';
+      await sink.close();
     } catch (error) {
-      try { await writer.abort(); } catch (_) {}
-      try { await dir.removeEntry(fileName); } catch (_) {}
+      try { await sink.abort(); } catch (_) {}
       throw error;
     }
-    const outputFile = await handle.getFile();
-    if (outputFile.size !== outOffset) throw Error('Output size verification failed.');
-    const check = await parse(outputFile);
-    const paths = new Set(check.entries.map(e => e.name));
-    for (const p of REQUIRED.map(x => 'Sims2/' + x)) if (!paths.has(p)) throw Error('Final ZIP is missing required path: ' + p);
-    for (const p of ['index.html', 'port.json', 'sims2_recomp.wasm', 'sims2_recomp.js'])
-      if (!paths.has(p)) throw Error('Final ZIP is missing Nagori runtime file: ' + p);
-    const port = check.entries.find(e => e.name === 'port.json');
-    const portBytes = await bytesOfEntry(check, port);
-    const finalManifest = JSON.parse(dec.decode(portBytes));
-    if (finalManifest.data[0].root !== 'Sims2' || JSON.stringify(finalManifest.data[0].required) !== JSON.stringify(REQUIRED))
-      throw Error('Final manifest does not match Sims2/ package contract.');
-    return { handle, file: outputFile, size: outputFile.size, entries: check.entries.length, root: 'Sims2', gameEntries: plan.gameCount };
+    return { size: outOffset, expectedSize, entries: plan.output.length, root: 'Sims2', gameEntries: plan.gameCount, verified: 'preflight-and-write-length' };
   }
-  root.NagoriBrowserMerger = { parse, prepare, build, REQUIRED, CHUNK };
+  root.NagoriBrowserMerger = { parse, prepare, testPayloadReads, testSustainedPayloadReads, build: buildStream, buildStream, REQUIRED, CHUNK };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.NagoriBrowserMerger;
 })(typeof self !== 'undefined' ? self : globalThis);
