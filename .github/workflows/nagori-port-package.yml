@@ -106,7 +106,6 @@ jobs:
           cp nagori/include/android/native_window.h upstream/nagori/include/android/
           python3 nagori/patch_recomp_types.py --root upstream
           python3 nagori/patch_wasm_host.py --root upstream
-          python3 nagori/patch_wasm_renderer.py --root upstream
           python3 nagori/patch_wasm_compat.py --root upstream
       - name: Build optimized strict-link engine
         env:
