@@ -57,6 +57,25 @@
       }
     }
   }
+  async function readRangeWithRetry(file, offset, length) {
+    // Avoid WebKit's failing forward-only Blob stream path. Each payload block is
+    // an independent bounded Blob range, using arrayBuffer with FileReader fallback.
+    let lastError;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const bytes = await read(file, offset, length);
+        if (bytes.byteLength !== length) {
+          throw Error('Short range read: expected ' + length + ' bytes, received ' + bytes.byteLength);
+        }
+        return bytes;
+      } catch (error) {
+        lastError = error;
+        if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 200 * (attempt + 1)));
+      }
+    }
+    throw Error('Range read failed after 3 attempts at byte ' + offset +
+      ' (' + length + ' bytes): ' + (lastError && lastError.message ? lastError.message : String(lastError)));
+  }
   function extraFields(bytes) {
     const out = []; let p = 0;
     while (p + 4 <= bytes.length) {
@@ -378,12 +397,8 @@
     }
     const expectedSize = calculateOutputLength(plan);
     report('Preflight complete. Exact ZIP length: ' + expectedSize.toLocaleString() + ' bytes (' + (expectedSize / 1073741824).toFixed(2) + ' GiB). Starting download…');
-    // Read the game archive through one forward-only stream. This avoids repeated random Blob.slice reads,
-    // which have failed on iOS Safari even for tiny payload ranges from Files-selected ZIPs.
-    stage = 'source-stream-initialization';
-    let sourceReader;
-    try { sourceReader = createSequentialReader(plan.source.file); }
-    catch (error) { throw Error('BUILD FAILED at ' + stage + ': ' + (error && error.message ? error.message : String(error))); }
+    // Game payloads are read as independent bounded ranges. This avoids the
+    // forward-only Blob.stream() seek failure reproduced on iOS Safari.
     stage = 'download-sink-initialization';
     let sink;
     try { sink = root.NagoriDownloadSink.create('Sims2-Legacy-Nagori.port.zip', expectedSize); }
@@ -414,17 +429,13 @@
           await sink.write(header); await sink.write(nameBytes); await sink.write(e.localExtra);
           outOffset += header.length + nameBytes.length + e.localExtra.length;
           let pos = e.dataOffset, remaining = e.compressedSize, copiedCRC = 0xffffffff;
-          if (archive === plan.source) {
-            try { await sourceReader.skipTo(e.dataOffset); }
-            catch (error) { throw Error('SOURCE STREAM SEEK FAILED — GAME ZIP; member="' + e.name + '"; target=' + e.dataOffset + '; readerPosition=' + sourceReader.position + '; cause=' + (error && error.message ? error.message : String(error))); }
-          }
           while (remaining > 0) {
             const n = Math.min(CHUNK, remaining);
             let block;
             try {
               block = archive === plan.source
-                ? await sourceReader.readExact(n)
-                : await read(archive.file, pos, n);
+                ? await readRangeWithRetry(archive.file, pos, n)
+                : await readRangeWithRetry(archive.file, pos, n);
             } catch (error) {
               const sourceLabel = archive === plan.source ? 'GAME ZIP' : 'ENGINE ZIP';
               const cause = error && error.message ? error.message : String(error);
