@@ -433,9 +433,7 @@
             const n = Math.min(CHUNK, remaining);
             let block;
             try {
-              block = archive === plan.source
-                ? await readRangeWithRetry(archive.file, pos, n)
-                : await readRangeWithRetry(archive.file, pos, n);
+              block = await readRangeWithRetry(archive.file, pos, n);
             } catch (error) {
               const sourceLabel = archive === plan.source ? 'GAME ZIP' : 'ENGINE ZIP';
               const cause = error && error.message ? error.message : String(error);
