@@ -167,7 +167,8 @@ jobs:
           p="build/zip-overlay-test/game-deflated-descriptor.zip"
           with zipfile.ZipFile(p) as z:
               assert z.testzip() is None
-              assert all(i.compress_type==zipfile.ZIP_DEFLATED for i in z.infolist() if not i.is_dir())
+              assert all(i.compress_type==zipfile.ZIP_DEFLATED for i in z.infolist() if i.filename.startswith('Sims2/') and not i.is_dir())
+              assert all(i.flag_bits & 0x08 for i in z.infolist() if i.filename.startswith('Sims2/') and not i.is_dir())
               assert "Sims2/EP9/TSBin/Sims2EP9.exe" in z.namelist()
           print("PASS: DEFLATE data descriptors survive append, path rewrite, and repair")
           PY
