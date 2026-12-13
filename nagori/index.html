@@ -188,7 +188,7 @@ window.addEventListener('blur',releaseNativePad);
 window.addEventListener('pagehide',releaseNativePad);
 
 function hasCompleteGame(list){
-  const paths=new Set((list||[]).map(x=>String(x.path||'').replace(/^\\/+/, '')));
+  const paths=new Set((list||[]).map(x=>String(x.path||'').replace(/^\/+/, '')));
   const bootstrap=['Base/TSData/Control/control0.dat','EP9/TSBin/Sims2EP9.exe','EP9/TSBin/ijl15.dll'];
   return (list||[]).length>1000 && bootstrap.every(p=>paths.has(p));
 }
