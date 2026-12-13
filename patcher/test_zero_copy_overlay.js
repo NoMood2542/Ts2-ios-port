@@ -25,7 +25,8 @@ function gameFiles(root){
     {name:p+'Base/TSData/Control/control0.dat',data:'control'},
     {name:p+'EP9/TSBin/Sims2EP9.exe',data:'exe'},
     {name:p+'EP9/TSBin/ijl15.dll',data:'dll'},
-    {name:p+'EP1/TSData/deflated.dat',data:'DEFLATE bytes '.repeat(200),method:8}
+    {name:p+'EP1/TSData/deflated.dat',data:'DEFLATE bytes '.repeat(200),method:8},
+    {name:'nagori-audio-worklet.js',data:'old-game-copy'}
   ];
   for(let i=0;i<1001;i++)files.push({name:p+'EP1/TSData/file-'+i+'.dat',data:'game-'+i});
   return files;
@@ -38,7 +39,8 @@ function engineFiles(){
     {name:'Sims2/Base/TSData/Control/control0.dat',data:'engine-marker'},
     {name:'index.html',data:'old-index'},
     {name:'README.txt',data:'old-readme'},
-    {name:'assets/runtime.dat',data:'asset-data'}
+    {name:'assets/runtime.dat',data:'asset-data'},
+    {name:'nagori-audio-worklet.js',data:'new-engine-copy'}
   ];
 }
 async function build(source,engine,rootName){
@@ -63,8 +65,13 @@ async function main(){
     assert.equal(result.size,output.size);
     assert.equal(result.expectedSize,output.size);
     const before=await Merger.parse(source),after=await Merger.parse(output);
-    assert.equal(after.entries.length,before.entries.length+plan.append.length);
+    assert.equal(after.entries.length,before.entries.length-plan.replaced.length+plan.append.length);
+    assert.deepEqual(plan.replaced,['nagori-audio-worklet.js']);
+    assert.equal(after.entries.filter(e=>e.name==='nagori-audio-worklet.js').length,1);
+    const audio=after.entries.find(e=>e.name==='nagori-audio-worklet.js');
+    assert.equal(Buffer.from(await output.slice(audio.dataOffset,audio.dataOffset+audio.compressedSize).arrayBuffer()).toString(),'new-engine-copy');
     for(const e of before.entries){
+      if(plan.replaced.includes(e.name))continue;
       const retained=after.entries.find(x=>x.name===e.name);
       assert.ok(retained,e.name);
       assert.equal(retained.localOffset,e.localOffset,'original offset '+e.name);
@@ -92,6 +99,6 @@ async function main(){
   const extraAt=46+nameLen;
   assert.equal(new DataView(huge.buffer,huge.byteOffset,huge.byteLength).getUint16(extraAt,true),1);
   assert.equal(new DataView(huge.buffer,huge.byteOffset,huge.byteLength).getBigUint64(extraAt+4,true),5n*1024n**3n+17n);
-  console.log('PASS: raw-prefix copy, STORE/DEFLATE preservation, unchanged original offsets, rootless and rooted manifests, ZIP64 appended offsets above 5 GiB.');
+  console.log('PASS: raw-prefix copy, STORE/DEFLATE preservation, unchanged retained offsets, engine-over-game collision replacement, rootless and rooted manifests, ZIP64 appended offsets above 5 GiB.');
 }
 main().catch(e=>{console.error(e);process.exit(1);});
