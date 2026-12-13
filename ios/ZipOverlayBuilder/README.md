@@ -1,53 +1,28 @@
 # Sims 2 Nagori package builder
 
-This iOS helper repairs the existing rejected Nagori package, or builds one from the original game archive and the engine package.
+This iOS helper appends the Nagori engine package to your existing Sims 2 Legacy ZIP **without copying or rewriting the game payloads**.
 
 ## Inputs
 
-1. The complete Sims 2 Legacy ZIP already stored on the iPhone.
-2. The inner `Sims2-Legacy-Nagori.port.zip` engine package produced by this repository's GitHub Actions build. Do not select the outer GitHub artifact wrapper.
+1. Your original Sims 2 Legacy ZIP already stored on the iPhone.
+2. The inner `Sims2-Legacy-Nagori.port.zip` engine package. Do not select the outer GitHub artifact wrapper.
 
-For repair, select the already-built rejected `.port.zip` as the source and leave the engine ZIP empty. The game does not need to be downloaded or selected again.
+Start from the original game ZIP, not an earlier rejected merged ZIP.
 
-## Required package layout
+## What it does
 
-The final archive must contain:
+- Reads the ZIP/ZIP64 central directory and validates the three required Sims 2 files.
+- Supports unencrypted STORE and DEFLATE game entries.
+- Appends the small, STORE-format engine and launcher files in 4 MiB chunks.
+- Writes a new ZIP64 central directory that retains every original game entry and its original local-data offset.
+- Sets `data[0].root` to the detected source root; for a root-level game archive this is `.`.
+- Reopens the result and verifies the original entries, appended engine entries, manifest, and launcher.
+- Uses a recovery journal to truncate an interrupted append back to the original file size.
 
-```text
-Sims2/
-  Base/
-  EP1/
-  ...
-  EP9/
-index.html
-port.json
-sims2_recomp.wasm
-sims2_recomp.js
-...
-```
-
-The manifest must declare `data[0].root = "Sims2"` and the three required files relative to that directory:
-
-- `Base/TSData/Control/control0.dat`
-- `EP9/TSBin/Sims2EP9.exe`
-- `EP9/TSBin/ijl15.dll`
-
-Rootless game archives are normalized into `Sims2/`. Archives already rooted in another directory (for example `The Sims 2/`) are normalized to the same target.
-
-## How the repair works
-
-- Parses ZIP and ZIP64 central directories.
-- Streams stored file payloads in 4 MiB chunks; it does not decompress or load the full game into RAM.
-- Rewrites local and central ZIP entry names so the whole game tree is under `Sims2/`.
-- Rewrites `port.json` and the launcher.
-- Rebuilds the ZIP64 central directory and end records.
-- Reopens and verifies the rebuilt ZIP, required paths, manifest root, and launcher bytes.
-- Replaces the selected ZIP only after those checks pass. If the rebuild fails before replacement, the selected file remains intact.
+The original game payload is not decompressed, renamed, or copied. The selected source ZIP is modified in place and becomes the port package. Keep a separate backup if you need the untouched archive.
 
 ## Storage and limitations
 
-This is a bounded-memory rebuild, not a zero-storage in-place rename. It requires temporary free storage approximately equal to the size of the selected ZIP plus a small overhead, because the old file is kept until the new ZIP has passed verification. RAM use for game payload copying is limited to 4 MiB per chunk plus ZIP metadata.
+Temporary storage is limited to the appended engine files and new ZIP directory records; it does not require another 13 GB copy. RAM use for copying engine members is limited to 4 MiB plus ZIP metadata.
 
-The helper supports ZIP STORE (method 0) and unencrypted entries. It intentionally refuses DEFLATE-compressed game archives before modifying them. Keep a separate backup if the old package must be retained permanently.
-
-A successful local rebuild proves the ZIP structure and manifest match the expected layout. It does not prove Nagori import, game boot, rendering, audio, saves, controls, or gameplay on the device.
+The helper verifies ZIP structure and selected manifest fields. It does **not** prove Nagori's importer accepts this PC-folder package, that Nagori exposes the embedded files through `/disc-files/`, or that Sims 2 boots and plays. Those remain device-level gates.

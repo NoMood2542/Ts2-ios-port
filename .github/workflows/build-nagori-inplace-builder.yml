@@ -3,7 +3,7 @@ name: Build Sims 2 Nagori in-place builder
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, fix/zero-copy-nagori-overlay]
     paths:
       - ".github/workflows/build-nagori-inplace-builder.yml"
       - "ios/ZipOverlayBuilder/**"
@@ -93,18 +93,19 @@ jobs:
           p=Path("build/zip-overlay-test/game-zip64-over-4gb.zip")
           with zipfile.ZipFile(p) as z:
               assert z.testzip() is None
-              assert all(i.compress_type==zipfile.ZIP_DEFLATED for i in z.infolist() if i.filename.startswith('Sims2/') and not i.is_dir())
+              assert all(i.compress_type==zipfile.ZIP_DEFLATED for i in z.infolist() if i.filename.startswith('The Sims 2/') and not i.is_dir())
               names=set(z.namelist())
-              assert "Sims2/EP9/TSBin/Sims2EP9.exe" in names
+              assert "The Sims 2/EP9/TSBin/Sims2EP9.exe" in names
               assert "sims2_recomp.wasm" in names and "index.html" in names
+              assert z.getinfo("sims2_recomp.wasm").header_offset > 5*1024**3
               manifest=json.loads(z.read("port.json"))
-              assert manifest["data"][0]["root"]=="Sims2"
-              assert manifest["data"][0]["required"]==["Base/TSData/Control/control0.dat","EP9/TSBin/Sims2EP9.exe","EP9/TSBin/ijl15.dll"]
+              assert manifest["data"][0]["root"]=="The Sims 2"
+              assert manifest["data"][0]["required"]==["Base/TSData/Control/control0.dat"]
               assert z.read("index.html")==b"<html>embedded-game-only</html>"
-          print("PASS: ZIP64 DEFLATE package opens, CRCs pass, root is mapped, and game files remain present")
+          print("PASS: ZIP64 DEFLATE package opens and original game paths remain present")
           PY
 
-      - name: Normalize rootless game archives into the Sims2 folder
+      - name: Preserve rootless game archive paths without a second game copy
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -124,12 +125,12 @@ jobs:
           with zipfile.ZipFile(p) as z:
               assert z.testzip() is None
               m=json.loads(z.read("port.json"))
-              assert m["data"][0]["root"]=="Sims2", m["data"][0]["root"]
-              assert m["data"][0]["required"]==["Base/TSData/Control/control0.dat","EP9/TSBin/Sims2EP9.exe","EP9/TSBin/ijl15.dll"]
-              assert "Sims2/Base/TSData/Control/control0.dat" in z.namelist()
-              assert "Sims2/EP9/TSBin/Sims2EP9.exe" in z.namelist()
-              assert "Sims2/EP9/TSBin/ijl15.dll" in z.namelist()
-          print("PASS: rootless archive paths are normalized under Sims2/ and repair CRCs pass")
+              assert m["data"][0]["root"]==".", m["data"][0]["root"]
+              assert m["data"][0]["required"]==["Base/TSData/Control/control0.dat"]
+              assert "Base/TSData/Control/control0.dat" in z.namelist()
+              assert "EP9/TSBin/Sims2EP9.exe" in z.namelist()
+              assert "EP9/TSBin/ijl15.dll" in z.namelist()
+          print("PASS: rootless archive paths remain unchanged and ZIP CRCs pass")
           PY
 
       - name: Exercise DEFLATE entries with ZIP data descriptors
@@ -167,10 +168,10 @@ jobs:
           p="build/zip-overlay-test/game-deflated-descriptor.zip"
           with zipfile.ZipFile(p) as z:
               assert z.testzip() is None
-              assert all(i.compress_type==zipfile.ZIP_DEFLATED for i in z.infolist() if i.filename.startswith('Sims2/') and not i.is_dir())
-              assert all(i.flag_bits & 0x08 for i in z.infolist() if i.filename.startswith('Sims2/') and not i.is_dir())
-              assert "Sims2/EP9/TSBin/Sims2EP9.exe" in z.namelist()
-          print("PASS: DEFLATE data descriptors survive append, path rewrite, and repair")
+              assert all(i.compress_type==zipfile.ZIP_DEFLATED for i in z.infolist() if i.filename.startswith('The Sims 2/') and not i.is_dir())
+              assert all(i.flag_bits & 0x08 for i in z.infolist() if i.filename.startswith('The Sims 2/') and not i.is_dir())
+              assert "The Sims 2/EP9/TSBin/Sims2EP9.exe" in z.namelist()
+          print("PASS: DEFLATE data descriptors survive the in-place append")
           PY
 
       - name: Generate Xcode project
