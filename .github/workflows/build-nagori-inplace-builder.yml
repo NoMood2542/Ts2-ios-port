@@ -171,7 +171,7 @@ jobs:
               assert all(i.compress_type==zipfile.ZIP_DEFLATED for i in z.infolist() if i.filename.startswith('The Sims 2/') and not i.is_dir())
               assert all(i.flag_bits & 0x08 for i in z.infolist() if i.filename.startswith('The Sims 2/') and not i.is_dir())
               assert "The Sims 2/EP9/TSBin/Sims2EP9.exe" in z.namelist()
-          print("PASS: DEFLATE data descriptors survive append, path rewrite, and repair")
+          print("PASS: DEFLATE data descriptors survive the in-place append")
           PY
 
       - name: Generate Xcode project
