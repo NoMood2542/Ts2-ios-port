@@ -210,17 +210,14 @@
     for (const e of append) {
       const existing = srcByName.get(e.name);
       if (existing) {
-        if (existing.crc !== e.crc || existing.size !== e.size || existing.method !== e.method)
+        if (existing.crc !== e.crc || existing.size !== e.size)
           throw Error('Path collision with different file contents: "' + e.name + '" (game CRC ' + existing.crc.toString(16) + ', engine CRC ' + e.crc.toString(16) + '). The source ZIP was not modified.');
         continue;
       }
       appendUnique.push(e);
     }
-    if (!appendUnique.some(e => e.name === 'sims2_recomp.wasm') || !appendUnique.some(e => e.name === 'sims2_recomp.js') ||
-        (srcByName.has('sims2_recomp.wasm') && (() => { const a=srcByName.get('sims2_recomp.wasm'), b=engine.entries.find(x=>x.name==='sims2_recomp.wasm'); return !b || a.crc!==b.crc || a.size!==b.size; })()) ||
-        (srcByName.has('sims2_recomp.js') && (() => { const a=srcByName.get('sims2_recomp.js'), b=engine.entries.find(x=>x.name==='sims2_recomp.js'); return !b || a.crc!==b.crc || a.size!==b.size; })()))
+    if (!append.some(e => e.name === 'sims2_recomp.wasm') || !append.some(e => e.name === 'sims2_recomp.js'))
       throw Error('Engine ZIP is missing its WebAssembly runtime files.');
-
     const output = [];
     for (const e of game) output.push({ archive: source, entry: e, name: e.outputName, replacement: null });
     for (const e of appendUnique) output.push({ archive: engine, entry: e, name: e.name, replacement: null });
