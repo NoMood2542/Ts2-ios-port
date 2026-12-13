@@ -23,9 +23,9 @@ struct ContentView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text("Put the game files under the real Sims2/ folder in the ZIP.")
+                    Text("Attach the Nagori engine to your existing Sims 2 ZIP.")
                         .font(.title2.bold())
-                    Text("First build: select the original game ZIP and the engine package. Repair: select the already-built ZIP by itself. The builder streams entries in small chunks into a temporary ZIP, verifies the Sims2/ folder and manifest, then replaces the selected file. It does not load the 13 GB game into RAM. Temporary free storage roughly equal to the package size is required.")
+                    Text("Select the original game ZIP and the inner Nagori engine ZIP. The builder appends the engine and a new ZIP64 index directly to the selected archive. It does not copy, decompress, or rewrite the 13 GB game payload, and it does not need another 13 GB of temporary storage.")
                         .foregroundStyle(.secondary)
 
                     fileCard(
@@ -67,10 +67,10 @@ struct ContentView: View {
                     .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14))
 
                     VStack(alignment: .leading, spacing: 6) {
-                        Label("Bounded-memory streaming", systemImage: "externaldrive")
-                        Label("ZIP64-aware; rebuilds the folder tree", systemImage: "archivebox")
-                        Label("Original kept until verification", systemImage: "arrow.uturn.backward")
-                        Label("Preserves STORE and DEFLATE game files without unpacking them", systemImage: "lock.shield")
+                        Label("In-place ZIP64 overlay", systemImage: "externaldrive")
+                        Label("Preserves original game paths and offsets", systemImage: "archivebox")
+                        Label("Recovery journal rolls back interrupted appends", systemImage: "arrow.uturn.backward")
+                        Label("STORE and DEFLATE game data is not recopied", systemImage: "lock.shield")
                     }
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -192,7 +192,7 @@ struct ContentView: View {
                 switch result {
                 case .success(let root):
                     DispatchQueue.main.async {
-                        self.status = "SUCCESS\nGame folder root: \(root)\nThe rebuilt ZIP was verified and now contains the game files under Sims2/. The old file is replaced only after verification."
+                        self.status = "SUCCESS\nGame folder root: \(root)\nThe ZIP64 overlay was verified. Original game payloads remain at their original offsets."
                         self.finished = true
                         self.isBuilding = false
                     }
