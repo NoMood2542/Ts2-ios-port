@@ -43,7 +43,11 @@ async function main(){
   assert.ok(plan.output.some(x=>x.name==='Sims2/EP9/TSBin/Sims2EP9.exe'));
   assert.ok(plan.output.some(x=>x.name==='sims2_recomp.wasm'));
   assert.ok(plan.output.some(x=>x.name==='port.json'&&x.replacement));
-  assert.ok(plan.output.some(x=>x.name==='README.txt'&&x.replacement));
+  assert.equal(plan.output[0].name,'port.json','port.json must be the first ZIP entry');
+  assert.ok(plan.output.findIndex(x=>x.name==='index.html') < plan.output.findIndex(x=>x.name.startsWith('Sims2/')),'engine files must precede game data');
+  assert.ok(plan.output.every(x=>!x.entry || !x.entry.isDirectory),'canonical output must omit explicit directory entries');
+  const gameNames=plan.output.filter(x=>x.name.startsWith('Sims2/')).map(x=>x.name);
+  assert.deepEqual(gameNames,[...gameNames].sort((a,b)=>a.localeCompare(b)),'game entries must be sorted');
   assert.equal(new Set(plan.output.map(x=>x.name)).size,plan.output.length);
   let outputBlob=null;
   const fakeHandle={
@@ -74,6 +78,6 @@ async function main(){
   const copied=await result.file.slice(deflated.dataOffset,deflated.dataOffset+deflated.compressedSize).arrayBuffer();
   assert.equal(Buffer.from(copied).toString('utf8'),'DEFLATE payload '.repeat(100));
   assert.ok(rebuilt.entries.every(e=>e.method===0),'every output member must use ZIP STORE (method 0)');
-  console.log('PASS: ZIP64 input parsing, DEFLATE payload preservation, full simulated OPFS build, ZIP64 output reparse, ZIP-0 STORE-only output, Sims2/ manifest validation');
+  console.log('PASS: ZIP64 input parsing, DEFLATE payload preservation, full simulated OPFS build, ZIP64 output reparse, ZIP-0 STORE-only output, canonical PC-builder ordering, Sims2/ manifest validation');
 }
 main().catch(e=>{console.error(e);process.exit(1);});
