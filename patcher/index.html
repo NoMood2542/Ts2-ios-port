@@ -34,7 +34,7 @@ button:disabled{opacity:.45}#status{white-space:pre-wrap;background:#0a1220;bord
 </div>
 <div class="card warning">
   <strong>Experimental — streaming download</strong>
-  <p>This branch does not use OPFS and does not need a second 13 GB browser-storage staging copy. It depends on service-worker streaming downloads, which are not yet verified on iOS Safari. Keep Safari open and the iPhone awake. Do not switch apps during the transfer.</p>
+  <p>This branch does not use OPFS and does not need a second 13 GB browser-storage staging copy. It depends on service-worker streaming downloads. The byte-count declaration is now enforced, but full ZIP integrity and the 13 GB transfer remain unverified. Keep Safari open and the iPhone awake. Do not switch apps during the transfer.</p>
   <p>The original ZIP is never modified. A successful download still requires ZIP validation and import testing in Nagori.</p>
 </div>
 <div class="card">
@@ -44,7 +44,7 @@ button:disabled{opacity:.45}#status{white-space:pre-wrap;background:#0a1220;bord
     <li>Validates the three required Sims 2 game files and the Nagori engine package.</li>
     <li>Normalizes the game tree to <code>Sims2/</code> and updates <code>port.json</code>.</li>
     <li>Copies STORE and DEFLATE payloads byte-for-byte in bounded chunks.</li>
-    <li>Writes a new ZIP64 directory. Output archive reopening and integrity verification are not implemented in this experimental streaming branch yet.</li>
+    <li>Writes a new ZIP64 directory. Precomputes the exact output byte length, sends it as HTTP Content-Length, and checks the streamed byte count. Output archive reopening and full member CRC verification are not implemented yet.</li>
   </ul>
   <p class="small">A structurally verified ZIP is not proof of successful import or gameplay. That final check must still happen inside Nagori on your iPhone.</p>
 </div>
@@ -75,7 +75,7 @@ button:disabled{opacity:.45}#status{white-space:pre-wrap;background:#0a1220;bord
     build.disabled=true;status.textContent='Starting direct ZIP download stream…';
     try{
       const result=await NagoriBrowserMerger.buildStream(game.files[0],engine.files[0],message=>{status.textContent=message;});
-      status.textContent='STREAM COMPLETE — '+(result.size/1073741824).toFixed(2)+' GiB sent to the browser download.\nEntries: '+result.entries+'\nGame entries: '+result.gameEntries+'\nPackage root: Sims2/\n\nThe download itself must finish in Safari. Then verify the ZIP and test import in Nagori. This experimental stream has not yet been validated on iOS.';
+      status.textContent='STREAM COMPLETE — '+(result.size/1073741824).toFixed(2)+' GiB sent to the browser download.\nEntries: '+result.entries+'\nGame entries: '+result.gameEntries+'\nPackage root: Sims2/\n\nExpected length: '+result.expectedSize.toLocaleString()+' bytes. The service worker enforces this byte count. Then verify the ZIP and test import in Nagori; Content-Length is not a substitute for full ZIP integrity validation.';
     }catch(e){status.textContent='FAILED — '+(e&&e.message?e.message:String(e))+'\n\nThe original game ZIP was not modified. If a download started, delete its incomplete file before retrying.';}
     finally{ready();}
   });
