@@ -330,7 +330,7 @@
     const structuralOverhead = plan.output.length * 4096 + 96 * 1024 * 1024;
     const needed = payloadBytes + structuralOverhead;
     if (estimate.quota && estimate.usage != null && estimate.quota - estimate.usage < needed)
-      throw Error('Browser storage estimate is too low for ZIP-0 output. Need approximately ' + (needed / 1073741824).toFixed(2) + ' GiB free in browser storage; estimated available: ' + ((estimate.quota - estimate.usage) / 1073741824).toFixed(2) + ' GiB. STORE output is larger than a compressed source ZIP.');
+      throw Error('Browser storage estimate is too low for the rebuilt ZIP. Need approximately ' + (needed / 1073741824).toFixed(2) + ' GiB free in browser storage; estimated available: ' + ((estimate.quota - estimate.usage) / 1073741824).toFixed(2) + ' GiB. The rebuilt archive needs a second copy of the compressed game payload.');
     const dir = await navigator.storage.getDirectory();
     const fileName = 'Sims2-Legacy-Nagori.port.zip';
     const handle = await dir.getFileHandle(fileName, { create: true });
