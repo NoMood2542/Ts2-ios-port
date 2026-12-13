@@ -2,7 +2,7 @@ name: Package archive-backed Sims 2 Nagori port
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, fix/nagori-input-init-gate]
     paths:
       - .github/workflows/nagori-port-package-fast.yml
       - nagori/**
@@ -30,7 +30,7 @@ jobs:
           const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
           if(!scripts.length) throw new Error('No inline loader script found');
           for(const s of scripts) new vm.Script(s[1]);
-          if(!/let runtimeInitialized=false/.test(html)||!/onRuntimeInitialized:\(\)=>\{runtimeInitialized=true/.test(html)||!/function call\(name,\.\.\.args\)\{if\(!runtimeInitialized\)return false;/.test(html)) throw new Error('Native input must be gated until Emscripten runtime initialization');
+          if(!/let runtimeInitialized=false/.test(html)||!/onRuntimeInitialized:\(\)=>\{runtimeInitialized=true/.test(html)||!/function call\(name,\.\.\.args\)\{\s*if\(!runtimeInitialized\)return false;/.test(html)||!/const fn=Module\['_\'\+name\]/.test(html)||/Module\.ccall\(name/.test(html)) throw new Error('Native input must use guarded direct exports after Emscripten runtime initialization');
           const m=JSON.parse(fs.readFileSync('nagori/port.windows.template.json','utf8'));
           if(!Array.isArray(m.data)||m.data.length!==1) throw new Error('Nagori data must be an array of folder declarations');
           const d=m.data[0];
