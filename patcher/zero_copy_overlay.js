@@ -5,7 +5,7 @@
  */
 (function(root){
   'use strict';
-  const CHUNK=4*1024*1024;
+  const CHUNK=1024*1024; // iOS Files-backed Safari is more reliable with 1 MiB reads.
   const REQUIRED=['Base/TSData/Control/control0.dat','EP9/TSBin/Sims2EP9.exe','EP9/TSBin/ijl15.dll'];
   const MARKER='Sims2/Base/TSData/Control/control0.dat';
   const enc=new TextEncoder(),dec=new TextDecoder('utf-8',{fatal:true});
@@ -25,7 +25,7 @@
   }
   async function readRetry(file,offset,length){
     let last;
-    for(let i=0;i<3;i++){try{const b=await read(file,offset,length);if(b.length!==length)throw Error('Short read '+b.length+'/'+length);return b;}catch(e){last=e;if(i<2)await new Promise(r=>setTimeout(r,250*(i+1)));}}
+    for(let i=0;i<5;i++){try{const b=await read(file,offset,length);if(b.length!==length)throw Error('Short read '+b.length+'/'+length);return b;}catch(e){last=e;if(i<4)await new Promise(r=>setTimeout(r,300*(i+1)));}}
     throw Error('Read failed at '+offset+' for '+length+' bytes: '+(last&&last.message||last));
   }
   const crcTable=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=(c&1)?(c>>>1)^0xedb88320:c>>>1;t[n]=c>>>0;}return t;})();
