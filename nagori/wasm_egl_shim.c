@@ -40,6 +40,7 @@ EGLContext wasm_eglCreateContext(EGLDisplay display,EGLConfig config,
     attr.antialias=0;
     attr.enableExtensionsByDefault=1;
     attr.explicitSwapControl=1;
+    attr.renderViaOffscreenBackBuffer=1;
     attr.proxyContextToMainThread=EMSCRIPTEN_WEBGL_CONTEXT_PROXY_ALWAYS;
     webgl_context=emscripten_webgl_create_context("#view",&attr);
     if(webgl_context<=0) {
