@@ -54,7 +54,7 @@ jobs:
           with zipfile.ZipFile(engine,"w",compression=zipfile.ZIP_STORED) as z:
               z.writestr("index.html",b"<html>placeholder</html>")
               z.writestr("port.json",json.dumps(manifest))
-              z.writestr("The Sims 2/Base/TSData/Control/control0.dat",b"USER_GAME_ARCHIVE_REQUIRED")
+              z.writestr("Sims2/Base/TSData/Control/control0.dat",b"USER_GAME_ARCHIVE_REQUIRED")
               z.writestr("sims2_recomp.wasm",b"wasm-engine")
               z.writestr("sims2_recomp.js",b"wasm-glue")
               z.writestr("zip64_stream.js",b"zip-reader")
@@ -97,6 +97,7 @@ jobs:
               names=set(z.namelist())
               assert "The Sims 2/EP9/TSBin/Sims2EP9.exe" in names
               assert "sims2_recomp.wasm" in names and "index.html" in names
+              assert z.getinfo("sims2_recomp.wasm").header_offset > 5*1024**3
               manifest=json.loads(z.read("port.json"))
               assert manifest["data"][0]["root"]=="The Sims 2"
               assert manifest["data"][0]["required"]==["Base/TSData/Control/control0.dat"]
