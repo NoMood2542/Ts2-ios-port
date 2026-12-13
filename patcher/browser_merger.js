@@ -1,6 +1,6 @@
 /* Browser-side ZIP64 Nagori package builder.
  * Payloads are copied in bounded chunks; game members are never inflated.
- * Output is staged in OPFS, then exposed as a file-backed download.
+ * Experimental output transport uses a service-worker-backed download stream.
  */
 (function (root) {
   'use strict';
@@ -242,8 +242,10 @@
   }
   async function buildStream(sourceFile, engineFile, onProgress) {
     if (!root.NagoriDownloadSink) throw Error('Streaming download helper did not load.');
-    const sink = root.NagoriDownloadSink.create('Sims2-Legacy-Nagori.port.zip');
+    // Complete all archive parsing and package validation before triggering a browser download.
+    // A bad input must fail without creating a partial/empty download in Safari's download list.
     const plan = await prepare(sourceFile, engineFile);
+    const sink = root.NagoriDownloadSink.create('Sims2-Legacy-Nagori.port.zip');
     const newOffsets = new Map(), central = [];
     let outOffset = 0, done = 0;
     try {
