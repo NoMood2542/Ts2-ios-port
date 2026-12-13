@@ -46,26 +46,25 @@ async function main(){
   assert.ok(plan.output.some(x=>x.name==='README.txt'&&x.replacement));
   assert.equal(new Set(plan.output.map(x=>x.name)).size,plan.output.length);
   let outputBlob=null;
-  const fakeHandle={
-    async createWritable(){const chunks=[];return{
-      async write(bytes){chunks.push(Buffer.from(bytes));},
-      async close(){outputBlob=new Blob(chunks);},
-      async abort(){outputBlob=null;}
-    };},
-    async getFile(){return outputBlob;}
+  globalThis.NagoriDownloadSink={
+    create(filename,expectedLength){
+      const chunks=[];
+      return{
+        async write(bytes){chunks.push(Buffer.from(bytes));},
+        async close(){outputBlob=new Blob(chunks);assert.equal(outputBlob.size,expectedLength);},
+        async abort(){outputBlob=null;}
+      };
+    }
   };
-  Object.defineProperty(globalThis,'navigator',{configurable:true,value:{storage:{
-    async estimate(){return{quota:1e12,usage:0};},
-    async getDirectory(){return{async getFileHandle(){return fakeHandle;},async removeEntry(){outputBlob=null;}};}
-  }}});
-  const result=await Merger.build(sourceBlob,engineBlob,()=>{});
+  const result=await Merger.buildStream(sourceBlob,engineBlob,()=>{});
   assert.equal(result.root,'Sims2');
   assert.equal(result.entries,plan.output.length);
-  const rebuilt=await Merger.parse(result.file);
+  assert.equal(result.expectedSize,outputBlob.size);
+  const rebuilt=await Merger.parse(outputBlob);
   const names=new Set(rebuilt.entries.map(e=>e.name));
   for(const p of ['Sims2/Base/TSData/Control/control0.dat','Sims2/EP9/TSBin/Sims2EP9.exe','Sims2/EP9/TSBin/ijl15.dll','index.html','port.json','sims2_recomp.wasm','sims2_recomp.js'])assert.ok(names.has(p),p);
   const port=rebuilt.entries.find(e=>e.name==='port.json');
-  const manifest=JSON.parse(Buffer.from(await result.file.slice(port.dataOffset,port.dataOffset+port.compressedSize).arrayBuffer()).toString('utf8'));
+  const manifest=JSON.parse(Buffer.from(await outputBlob.slice(port.dataOffset,port.dataOffset+port.compressedSize).arrayBuffer()).toString('utf8'));
   assert.equal(manifest.data[0].root,'Sims2');
   assert.deepEqual(manifest.data[0].required,Merger.REQUIRED);
   const deflated=rebuilt.entries.find(e=>e.name==='Sims2/EP1/TSData/compressed-test.dat');
@@ -73,6 +72,6 @@ async function main(){
   const original=await sourceBlob.arrayBuffer();
   const copied=await result.file.slice(deflated.dataOffset,deflated.dataOffset+deflated.compressedSize).arrayBuffer();
   assert.deepEqual(Buffer.from(copied),zlib.deflateRawSync(Buffer.from('DEFLATE payload '.repeat(100))));
-  console.log('PASS: ZIP64 input parsing, DEFLATE payload preservation, full simulated OPFS build, ZIP64 output reparse, Sims2/ manifest validation');
+  console.log('PASS: ZIP64 input parsing, DEFLATE payload preservation, full streamed ZIP64 build, ZIP64 output reparse, Sims2/ manifest validation');
 }
 main().catch(e=>{console.error(e);process.exit(1);});
