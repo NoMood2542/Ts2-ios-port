@@ -25,7 +25,7 @@ button:disabled{opacity:.45}#status{white-space:pre-wrap;background:#0a1220;bord
   <input id="game" type="file" accept=".zip,application/zip">
   <label for="engine">2. Inner Sims2-Legacy-Nagori.port.zip engine package</label>
   <input id="engine" type="file" accept=".zip,application/zip">
-  <button id="probe" disabled>Diagnose game ZIP read access (64 KiB)</button>
+  <button id="probe" disabled>Diagnose game ZIP reads (multiple offsets)</button>
   <button id="test" disabled>Test streaming download (1 MiB)</button>
   <button id="test64" disabled>Test sustained stream (64 MiB)</button>
   <button id="test256" disabled>Test large stream (256 MiB)</button>
@@ -72,31 +72,30 @@ button:disabled{opacity:.45}#status{white-space:pre-wrap;background:#0a1220;bord
     probe.disabled=true;
     const file=game.files&&game.files[0];
     if(!file){status.textContent='DIAGNOSTIC FAILED — select the game ZIP first.';ready();return;}
-    const length=Math.min(64*1024,file.size),blob=file.slice(0,length),lines=[
-      'FILE size='+file.size+' bytes; probe range=0..'+length,
-      'File.stream available='+ (typeof file.stream==='function'),
-      'Blob.stream available='+ (typeof blob.stream==='function'),
-      'Blob.arrayBuffer available='+ (typeof blob.arrayBuffer==='function')
-    ];
-    const result=(name,error)=>lines.push(name+': '+error);
-    try{
-      try{const b=await blob.arrayBuffer();result('Blob.arrayBuffer','PASS '+b.byteLength+' bytes');}
-      catch(e){result('Blob.arrayBuffer','FAIL '+(e&&e.message?e.message:String(e)));}
+    const n=Math.min(64*1024,file.size),windowSize=256*1024*1024;
+    const offsets=[...new Set([0,Math.min(16876244,Math.max(0,file.size-n)),Math.max(0,Math.floor(file.size/2)-Math.floor(n/2)),Math.max(0,file.size-n)])];
+    const lines=['FILE size='+file.size+' bytes; each probe='+n+' bytes; stream window='+windowSize+' bytes'];
+    const err=e=>e&&e.message?e.message:String(e);
+    for(const offset of offsets){
+      const end=Math.min(file.size,offset+n),blob=file.slice(offset,end);
+      lines.push('\\nOFFSET '+offset+'..'+end);
+      try{const b=await blob.arrayBuffer();lines.push('Blob.arrayBuffer: PASS '+b.byteLength+' bytes');}
+      catch(e){lines.push('Blob.arrayBuffer: FAIL '+err(e));}
       try{
         if(typeof FileReader==='undefined') throw Error('FileReader unavailable');
         const b=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(r.error||Error('FileReader error'));r.onabort=()=>reject(Error('FileReader aborted'));r.readAsArrayBuffer(blob);});
-        result('FileReader','PASS '+b.byteLength+' bytes');
-      }catch(e){result('FileReader','FAIL '+(e&&e.message?e.message:String(e)));}
+        lines.push('FileReader: PASS '+b.byteLength+' bytes');
+      }catch(e){lines.push('FileReader: FAIL '+err(e));}
       try{
-        if(typeof blob.stream!=='function') throw Error('Blob.stream unavailable');
-        const reader=blob.stream().getReader();let total=0;
-        try{while(total<length){const x=await reader.read();if(x.done)break;total+=x.value.byteLength;}}
+        if(typeof file.slice(offset,Math.min(file.size,offset+windowSize)).stream!=='function') throw Error('Blob.stream unavailable');
+        const reader=file.slice(offset,Math.min(file.size,offset+windowSize)).stream().getReader();let total=0;
+        try{while(total<n){const x=await reader.read();if(x.done)break;total+=x.value.byteLength;}}
         finally{try{await reader.cancel();}catch(_){}}
-        result('Blob.slice().stream','PASS '+total+'/'+length+' bytes');
-      }catch(e){result('Blob.slice().stream','FAIL '+(e&&e.message?e.message:String(e)));}
-      status.textContent='SOURCE READ DIAGNOSTIC\n'+lines.join('\n')+'\n\nNo output file was created.';
-    }catch(e){status.textContent='DIAGNOSTIC FAILED — '+(e&&e.message?e.message:String(e));}
-    finally{ready();}
+        lines.push('256MiB-window Blob.stream: '+(total===n?'PASS ':'FAIL ')+total+'/'+n+' bytes');
+      }catch(e){lines.push('256MiB-window Blob.stream: FAIL '+err(e));}
+    }
+    status.textContent='MULTI-OFFSET SOURCE READ DIAGNOSTIC\n'+lines.join('\n')+'\n\nNo output file was created.';
+    ready();
   });
   test.addEventListener('click',async()=>{test.disabled=true;status.textContent='Starting 1 MiB streaming transport test…';try{const n=await NagoriDownloadSink.test();status.textContent='TEST STREAM SENT — '+n+' bytes. Confirm that nagori-stream-test.bin appears in Files and is exactly 1 MiB.';}catch(e){status.textContent='STREAM TEST FAILED — '+(e.message||String(e));}finally{ready();}});
   test64.addEventListener('click',async()=>{test64.disabled=true;status.textContent='Starting 64 MiB sustained streaming test…';try{const n=await NagoriDownloadSink.test(64*1024*1024,'nagori-stream-test-64MiB.bin');status.textContent='64 MiB STREAM SENT — '+n+' bytes. Confirm nagori-stream-test-64MiB.bin appears in Files and its size is exactly 64 MiB.';}catch(e){status.textContent='64 MiB STREAM TEST FAILED — '+(e.message||String(e));}finally{ready();}});
