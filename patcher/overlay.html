@@ -37,7 +37,7 @@ button:disabled{opacity:.4}#status{white-space:pre-wrap;background:#0a1220;borde
 <div class="card">
 <strong>What this build changes</strong>
 <ul>
-<li>Copies the original ZIP bytes before its central directory in sequential 4 MiB blocks.</li>
+<li>Copies the original ZIP bytes before its central directory in sequential 1 MiB blocks.</li>
 <li>Preserves every original local-file offset and compressed payload byte.</li>
 <li>Appends only the small STORE-format engine files and updated Nagori manifest/loader.</li>
 <li>Writes a fresh ZIP64 central directory with ZIP64 offsets for appended engine files.</li>
