@@ -86,17 +86,23 @@
     append.push({name:'index.html',bytes:indexHTML});
     append.push({name:'port.json',bytes:portBytes});
     append.push({name:'README.txt',bytes:readme});
-    const gameNames=new Set(game.entries.map(e=>e.name)),names=new Set();
-    for(const x of append){if(!safePath(x.name))throw Error('Unsafe engine path: '+x.name);if(names.has(x.name))throw Error('Duplicate engine path: '+x.name);if(gameNames.has(x.name))throw Error('Engine path collides with game ZIP: '+x.name);names.add(x.name);}
+    const gameByName=new Map(game.entries.map(e=>[e.name,e])),names=new Set(),replaced=new Set();
+    for(const x of append){
+      if(!safePath(x.name))throw Error('Unsafe engine path: '+x.name);
+      if(names.has(x.name))throw Error('Duplicate engine path: '+x.name);
+      names.add(x.name);
+      if(gameByName.has(x.name))replaced.add(x.name);
+    }
     if(!append.some(x=>x.name==='sims2_recomp.wasm')||!append.some(x=>x.name==='sims2_recomp.js'))throw Error('Engine runtime files are missing.');
+    const baseCentral=join(game.entries.filter(e=>!replaced.has(e.name)).map(e=>e.raw));
     const cdOffset=game.centralDirectoryOffset;
     if(!Number.isSafeInteger(cdOffset)||cdOffset<=0||cdOffset>gameFile.size)throw Error('Original ZIP central-directory offset is invalid.');
     let localBytes=0,centralBytes=0;
     for(const x of append){const nb=enc.encode(x.name),size=x.bytes?x.bytes.length:x.entry.size;if(size>0xffffffff)throw Error('Engine file exceeds 4 GiB: '+x.name);localBytes+=30+nb.length+size;centralBytes+=46+nb.length+12;}
-    const count=game.entries.length+append.length,endLength=56+20+22+game.comment.length;
-    const expected=cdOffset+localBytes+game.cd.length+centralBytes+endLength;
+    const count=game.entries.length-replaced.size+append.length,endLength=56+20+22+game.comment.length;
+    const expected=cdOffset+localBytes+baseCentral.length+centralBytes+endLength;
     if(!Number.isSafeInteger(expected))throw Error('Expected output exceeds browser safe integer range.');
-    return {game,engine,append,root:rootName,cdOffset,expected,count,indexHTML};
+    return {game,engine,append,root:rootName,cdOffset,expected,count,indexHTML,baseCentral,replaced:[...replaced]};
   }
   async function buildToWriter(plan,writer,onProgress){
     let out=0,central=[];
@@ -124,7 +130,7 @@
         central.push(centralEntry(item.name,crc,size,offset));
         appended++;report('Engine files appended: '+appended+'/'+plan.append.length+'.');
       }
-      const cdOffset=out,cd=join([plan.game.cd,...central]);
+      const cdOffset=out,cd=join([plan.baseCentral,...central]);
       await write(cd);
       await write(zip64End(plan.count,cd.length,cdOffset,plan.game.comment));
       if(out!==plan.expected)throw Error('Output length mismatch: '+out+' / '+plan.expected);
