@@ -271,6 +271,7 @@
     // A bad input must fail without creating a partial/empty download in Safari's download list.
     const plan = await prepare(sourceFile, engineFile);
     const expectedSize = calculateOutputLength(plan);
+    if (onProgress) onProgress('Preflight complete. Exact ZIP length: ' + expectedSize.toLocaleString() + ' bytes (' + (expectedSize / 1073741824).toFixed(2) + ' GiB). Starting download…');
     const sink = root.NagoriDownloadSink.create('Sims2-Legacy-Nagori.port.zip', expectedSize);
     const newOffsets = new Map(), central = [];
     let outOffset = 0, done = 0;
@@ -314,12 +315,12 @@
       await sink.write(cdBytes); outOffset += cdBytes.length;
       const end = writeZip64End(plan.output.length, cdBytes.length, cdOffset, outOffset, plan.source.comment);
       await sink.write(end); outOffset += end.length;
+      if (outOffset !== expectedSize) throw Error('Output length mismatch: expected ' + expectedSize + ' bytes, wrote ' + outOffset + ' bytes.');
       await sink.close();
     } catch (error) {
       try { await sink.abort(); } catch (_) {}
       throw error;
     }
-    if (outOffset !== expectedSize) throw Error('Output length mismatch: expected ' + expectedSize + ' bytes, wrote ' + outOffset + ' bytes.');
     return { size: outOffset, expectedSize, entries: plan.output.length, root: 'Sims2', gameEntries: plan.gameCount, verified: 'preflight-and-write-length' };
   }
   root.NagoriBrowserMerger = { parse, prepare, build: buildStream, buildStream, REQUIRED, CHUNK };
