@@ -67,6 +67,52 @@
     if (p !== bytes.length) throw Error('Truncated ZIP extra field');
     return out;
   }
+  function createSequentialReader(file) {
+    if (!file || typeof file.stream !== 'function') throw Error('This browser does not support sequential File streams.');
+    const reader = file.stream().getReader();
+    let chunk = new Uint8Array(0), at = 0, position = 0, ended = false;
+    async function ensureBytes() {
+      while (at >= chunk.length) {
+        if (ended) return false;
+        const result = await reader.read();
+        if (result.done) {
+          ended = true;
+          chunk = new Uint8Array(0);
+          at = 0;
+          return false;
+        }
+        chunk = result.value instanceof Uint8Array ? result.value : new Uint8Array(result.value);
+        at = 0;
+      }
+      return true;
+    }
+    async function skipTo(target) {
+      if (!Number.isSafeInteger(target) || target < position) throw Error('Sequential ZIP reader cannot seek backwards from ' + position + ' to ' + target);
+      let remaining = target - position;
+      while (remaining > 0) {
+        if (!await ensureBytes()) throw Error('Unexpected end of source stream while skipping at byte ' + position);
+        const n = Math.min(remaining, chunk.length - at);
+        at += n;
+        position += n;
+        remaining -= n;
+      }
+    }
+    async function readExact(length) {
+      if (!Number.isSafeInteger(length) || length < 0) throw Error('Invalid sequential read length');
+      const out = new Uint8Array(length);
+      let written = 0;
+      while (written < length) {
+        if (!await ensureBytes()) throw Error('Unexpected end of source stream at byte ' + position + '; needed ' + (length - written) + ' more bytes');
+        const n = Math.min(length - written, chunk.length - at);
+        out.set(chunk.subarray(at, at + n), written);
+        at += n;
+        position += n;
+        written += n;
+      }
+      return out;
+    }
+    return { skipTo, readExact, get position() { return position; }, cancel: () => reader.cancel() };
+  }
   async function parse(file) {
     if (!file || typeof file.slice !== 'function' || !Number.isFinite(file.size)) throw Error('Select a ZIP file');
     const tailStart = Math.max(0, file.size - 65557), tail = await read(file, tailStart, file.size - tailStart);
@@ -204,7 +250,7 @@
     const roots = found.map((e, i) => e.name.slice(0, e.name.length - REQUIRED[i].length).replace(/\/$/, ''));
     if (!roots.every(x => x === roots[0]) || roots[0].includes('..') || roots[0].startsWith('/')) throw Error('The three required game files do not share one safe root folder.');
     const root = roots[0];
-    const game = source.entries.map(e => ({ ...e, outputName: renamedGamePath(e.name, root) }));
+    const game = source.entries.map(e => ({ ...e, outputName: renamedGamePath(e.name, root) })).sort((a, b) => a.dataOffset - b.dataOffset);
     if (root && root !== 'Sims2') {
       for (const e of game) {
         if (e.name.startsWith('Sims2/')) throw Error('Archive mixes the detected game folder with an existing Sims2/ folder.');
@@ -293,6 +339,9 @@
     const plan = await prepare(sourceFile, engineFile);
     const expectedSize = calculateOutputLength(plan);
     if (onProgress) onProgress('Preflight complete. Exact ZIP length: ' + expectedSize.toLocaleString() + ' bytes (' + (expectedSize / 1073741824).toFixed(2) + ' GiB). Starting download…');
+    // Read the game archive through one forward-only stream. This avoids repeated random Blob.slice reads,
+    // which have failed on iOS Safari even for tiny payload ranges from Files-selected ZIPs.
+    const sourceReader = createSequentialReader(plan.source.file);
     const sink = root.NagoriDownloadSink.create('Sims2-Legacy-Nagori.port.zip', expectedSize);
     const newOffsets = new Map(), central = [];
     let outOffset = 0, done = 0;
@@ -319,17 +368,21 @@
           await sink.write(header); await sink.write(nameBytes); await sink.write(e.localExtra);
           outOffset += header.length + nameBytes.length + e.localExtra.length;
           let pos = e.dataOffset, remaining = e.compressedSize, copiedCRC = 0xffffffff;
+          if (archive === plan.source) await sourceReader.skipTo(e.dataOffset);
           while (remaining > 0) {
             const n = Math.min(CHUNK, remaining);
             let block;
             try {
-              block = await read(archive.file, pos, n);
+              block = archive === plan.source
+                ? await sourceReader.readExact(n)
+                : await read(archive.file, pos, n);
             } catch (error) {
               const sourceLabel = archive === plan.source ? 'GAME ZIP' : 'ENGINE ZIP';
               const cause = error && error.message ? error.message : String(error);
               throw Error('SOURCE READ FAILED — ' + sourceLabel + '; member="' + e.name +
                 '"; offset=' + pos + '; requested=' + n + ' bytes; remaining=' + remaining +
-                ' bytes; cause=' + cause);
+                ' bytes; mode=' + (archive === plan.source ? 'sequential File.stream()' : 'Blob.slice') +
+                '; cause=' + cause);
             }
             await sink.write(block);
             if (archive === plan.engine) for (const byte of block) { copiedCRC ^= byte; for (let bit = 0; bit < 8; bit++) copiedCRC = (copiedCRC >>> 1) ^ ((copiedCRC & 1) ? 0xedb88320 : 0); }
