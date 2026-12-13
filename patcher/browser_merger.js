@@ -380,6 +380,38 @@
     if (!Number.isSafeInteger(total) || total <= 0) throw Error('Calculated output length exceeds the browser safe integer limit.');
     return total;
   }
+  async function testPayloadReads(sourceFile, engineFile, onProgress) {
+    const plan = await prepare(sourceFile, engineFile);
+    const candidates = plan.source.entries
+      .filter(e => !e.isDirectory && e.compressedSize >= CHUNK)
+      .sort((a, b) => a.dataOffset - b.dataOffset);
+    if (candidates.length < 1) throw Error('No game payload is at least 4 MiB; cannot run the bounded payload-read test.');
+    const largest = candidates.reduce((a, b) => b.compressedSize > a.compressedSize ? b : a);
+    const selected = [];
+    const add = e => { if (e && !selected.includes(e)) selected.push(e); };
+    add(candidates[0]);
+    add(candidates[Math.floor((candidates.length - 1) / 2)]);
+    add(largest);
+    add(candidates[candidates.length - 1]);
+    const samples = [];
+    let totalBytes = 0;
+    for (const e of selected) {
+      const offsets = [e.dataOffset];
+      if (e === largest && e.compressedSize >= CHUNK * 2) {
+        offsets.push(e.dataOffset + Math.floor((e.compressedSize - CHUNK) / 2 / CHUNK) * CHUNK);
+      }
+      for (const offset of offsets) {
+        const length = Math.min(CHUNK, e.dataOffset + e.compressedSize - offset);
+        if (length !== CHUNK) continue;
+        if (onProgress) onProgress('Reading 4 MiB sample: ' + e.name + ' at byte ' + offset + '…');
+        const bytes = await readRangeWithRetry(plan.source.file, offset, length);
+        if (bytes.byteLength !== length) throw Error('Payload sample length mismatch for ' + e.name);
+        samples.push({ name: e.name, offset, bytes: bytes.byteLength });
+        totalBytes += bytes.byteLength;
+      }
+    }
+    return { entries: plan.source.entries.length, samples, totalBytes, chunkSize: CHUNK, verified: 'sampled-payload-range-lengths-only' };
+  }
   async function buildStream(sourceFile, engineFile, onProgress) {
     let stage = 'initialization';
     const report = message => { if (onProgress) onProgress('STAGE=' + stage + ' — ' + message); };
@@ -467,6 +499,6 @@
     }
     return { size: outOffset, expectedSize, entries: plan.output.length, root: 'Sims2', gameEntries: plan.gameCount, verified: 'preflight-and-write-length' };
   }
-  root.NagoriBrowserMerger = { parse, prepare, build: buildStream, buildStream, REQUIRED, CHUNK };
+  root.NagoriBrowserMerger = { parse, prepare, testPayloadReads, build: buildStream, buildStream, REQUIRED, CHUNK };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.NagoriBrowserMerger;
 })(typeof self !== 'undefined' ? self : globalThis);
