@@ -299,7 +299,17 @@
           outOffset += header.length + nameBytes.length + e.localExtra.length;
           let pos = e.dataOffset, remaining = e.compressedSize, copiedCRC = 0xffffffff;
           while (remaining > 0) {
-            const n = Math.min(CHUNK, remaining), block = await read(archive.file, pos, n);
+            const n = Math.min(CHUNK, remaining);
+            let block;
+            try {
+              block = await read(archive.file, pos, n);
+            } catch (error) {
+              const sourceLabel = archive === plan.source ? 'GAME ZIP' : 'ENGINE ZIP';
+              const cause = error && error.message ? error.message : String(error);
+              throw Error('SOURCE READ FAILED — ' + sourceLabel + '; member="' + e.name +
+                '"; offset=' + pos + '; requested=' + n + ' bytes; remaining=' + remaining +
+                ' bytes; cause=' + cause);
+            }
             await sink.write(block);
             if (archive === plan.engine) for (const byte of block) { copiedCRC ^= byte; for (let bit = 0; bit < 8; bit++) copiedCRC = (copiedCRC >>> 1) ^ ((copiedCRC & 1) ? 0xedb88320 : 0); }
             pos += n; remaining -= n; outOffset += n;
