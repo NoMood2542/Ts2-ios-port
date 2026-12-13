@@ -1,6 +1,15 @@
 name: Build Sims 2 Nagori port package
 on:
   workflow_dispatch:
+  push:
+    branches: [browser-zip64-merger]
+    paths:
+      - ".github/workflows/nagori-port-package.yml"
+      - "nagori/build_wasm_engine.py"
+      - "nagori/patch_emscripten_pthread.py"
+      - "nagori/index.html"
+      - "nagori/wasmfs_main_post.js"
+      - "nagori/port.windows.template.json"
 permissions:
   contents: read
 concurrency:
