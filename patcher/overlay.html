@@ -19,7 +19,7 @@ button:disabled{opacity:.4}#status{white-space:pre-wrap;background:#0a1220;borde
 </head>
 <body>
 <h1>Sims 2 Legacy<br>Fast ZIP64 Builder</h1>
-<p>Builds the Nagori package from the two ZIPs already stored in Files. This version copies the original ZIP's data region sequentially, then appends the engine and a new ZIP64 directory. It does not extract, decompress, or rebuild individual game files.</p>
+<p>Builds the Nagori package from the two ZIPs already stored in Files. It rewrites ZIP headers and paths into Nagori's canonical Sims2/ folder while copying every compressed game payload byte-for-byte in bounded 1 MiB ranges. Game files are never decompressed or recompressed.</p>
 <div class="card">
   <label for="game">1. Original Sims 2 Legacy ZIP</label>
   <input id="game" type="file" accept=".zip,application/zip">
@@ -37,17 +37,17 @@ button:disabled{opacity:.4}#status{white-space:pre-wrap;background:#0a1220;borde
 <div class="card">
 <strong>What this build changes</strong>
 <ul>
-<li>Copies the original ZIP bytes before its central directory in sequential 1 MiB blocks.</li>
-<li>Preserves every original local-file offset and compressed payload byte.</li>
-<li>Appends only the small STORE-format engine files and updated Nagori manifest/loader.</li>
-<li>Writes a fresh ZIP64 central directory with ZIP64 offsets for appended engine files.</li>
-<li>Checks the copied engine-file CRCs and exact final streamed byte count.</li>
+<li>Rewrites local and central ZIP entry names into the canonical Sims2/ directory.</li>
+<li>Preserves every original compressed payload byte without decompression or recompression.</li>
+<li>Appends the small engine runtime files and updates port.json to root=Sims2 with all three required game markers.</li>
+<li>Writes a fresh ZIP64 central directory with corrected offsets and canonical entry paths.</li>
+<li>Checks engine payload CRCs, canonical game paths, and exact final streamed byte count.</li>
 </ul>
 <p class="small">This is not yet proof that Nagori will import the output or boot Sims 2. Those remain separate tests.</p>
 </div>
 <script src="./browser_merger.js"></script>
 <script src="./stream_download.js"></script>
-<script src="./zero_copy_overlay.js"></script>
+
 <script>
 (function(){
   const game=document.getElementById('game'),engine=document.getElementById('engine');
@@ -69,16 +69,12 @@ button:disabled{opacity:.4}#status{white-space:pre-wrap;background:#0a1220;borde
       ready();
     }).catch(e=>{status.textContent='Service-worker setup failed: '+(e.message||String(e));});
   }
-  async function loadIndex(){
-    const r=await fetch('./nagori-index.html',{cache:'no-store'});
-    if(!r.ok)throw Error('Nagori loader resource failed to load.');
-    return new Uint8Array(await r.arrayBuffer());
-  }
   preflight.addEventListener('click',async()=>{
     preflight.disabled=true;build.disabled=true;status.textContent='Reading ZIP directories and validating game/engine metadata. No output is created…';
     try{
-      const index=await loadIndex(),plan=await NagoriZeroCopyOverlay.prepare(game.files[0],engine.files[0],index);
-      status.textContent='PREFLIGHT PASS\nGame entries: '+plan.game.entries.length+'\nEngine files to append: '+plan.append.length+'\nDetected game root: '+(plan.root||'(archive root)')+'\nOriginal data region: '+plan.cdOffset.toLocaleString()+' bytes\nExpected output: '+plan.expected.toLocaleString()+' bytes ('+(plan.expected/1073741824).toFixed(2)+' GiB)\n\nNo output ZIP was created. The original archives are unchanged.';
+      const plan=await NagoriBrowserMerger.prepare(game.files[0],engine.files[0]);
+      const expected=NagoriBrowserMerger.calculateOutputLength(plan);
+      status.textContent='PREFLIGHT PASS\nGame entries: '+plan.gameCount+'\nTotal output entries: '+plan.output.length+'\nDetected source root: '+(plan.root||'(archive root)')+'\nCanonical output root: Sims2/\nRequired game markers: '+NagoriBrowserMerger.REQUIRED.length+'\nExpected output: '+expected.toLocaleString()+' bytes ('+(expected/1073741824).toFixed(2)+' GiB)\n\nNo output ZIP was created. The original archives are unchanged.';
     }catch(e){status.textContent='PREFLIGHT FAILED — '+(e.message||String(e))+'\n\nNo output ZIP was created.';}
     finally{ready();}
   });
@@ -87,8 +83,8 @@ button:disabled{opacity:.4}#status{white-space:pre-wrap;background:#0a1220;borde
     try{if(navigator.wakeLock&&navigator.wakeLock.request)wakeLock=await navigator.wakeLock.request('screen');}catch(_){}
     status.textContent='Starting fast sequential ZIP64 build…';
     try{
-      const result=await NagoriZeroCopyOverlay.buildStream(game.files[0],engine.files[0],m=>{status.textContent=m;});
-      status.textContent='STREAM COMPLETE\nBytes sent: '+result.size.toLocaleString()+'\nZIP entries: '+result.entries+'\nGame entries preserved: '+result.gameEntries+'\nGame root: '+result.root+'\n\nThe output-length and engine CRC checks passed. This does not independently validate every game CRC or prove Nagori import/gameplay.';
+      const result=await NagoriBrowserMerger.buildStream(game.files[0],engine.files[0],m=>{status.textContent=m;});
+      status.textContent='STREAM COMPLETE\nBytes sent: '+result.size.toLocaleString()+'\nZIP entries: '+result.entries+'\nGame entries preserved: '+result.gameEntries+'\nCanonical game root: '+result.root+'\nRequired game paths: PASS\n\nZIP length and engine CRC checks passed. Import and gameplay still require the Nagori device test.';
     }catch(e){status.textContent='BUILD FAILED — '+(e.message||String(e))+'\n\nThe original ZIP was not modified. Delete any incomplete download before another attempt.';}
     finally{try{if(wakeLock)await wakeLock.release();}catch(_){}wakeLock=null;ready();}
   });
