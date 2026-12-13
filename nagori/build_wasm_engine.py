@@ -216,7 +216,7 @@ def main():
         "-sSTACK_SIZE=67108864", "-sDEFAULT_PTHREAD_STACK_SIZE=8388608",
         "-sWASM_BIGINT=1", "-sENVIRONMENT=web,worker",
         "-sGL_ENABLE_GET_PROC_ADDRESS=1", "-sGL_WORKAROUND_SAFARI_GETCONTEXT_BUG=1",
-        "-sEXPORTED_RUNTIME_METHODS=ccall,cwrap,FS,ENV,callMain,stringToUTF8,lengthBytesUTF8",
+        "-sEXPORTED_RUNTIME_METHODS=ccall,cwrap,FS,ENV,callMain,stringToUTF8,lengthBytesUTF8,PThread",
         "-sEXPORTED_FUNCTIONS=_main,_wasmfs_create_jsimpl_backend,_wasmfs_create_file,_ufront_wasmfs_register,_ufront_wasmfs_set_pending,_malloc,_free,_close",
         "--post-js", str(root / "nagori/wasmfs_main_post.js"),
         "-sINVOKE_RUN=0", "-sEXIT_RUNTIME=0",
@@ -234,6 +234,12 @@ def main():
     ))
     wasm = out / "sims2_recomp.wasm"
     js = out / "sims2_recomp.js"
+    if linked.returncode == 0 and js.is_file():
+        generated_js = js.read_text(errors="replace")
+        if not ("PThread" in generated_js and
+                ('Module["PThread"]' in generated_js or "Module.PThread" in generated_js)):
+            raise SystemExit("PTHREAD_EXPORT_GATE_FAILED: linked glue does not expose Module.PThread")
+        print("PASS: generated Emscripten glue exports Module.PThread", flush=True)
     # Keep linker diagnostics, but never include source excerpts or generated C.
     diagnostic_lines = []
     for line in (linked.stdout + "\\n" + linked.stderr).splitlines():
