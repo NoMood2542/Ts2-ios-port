@@ -73,11 +73,11 @@ async function main(){
   assert.equal(manifest.data[0].root,'Sims2');
   assert.deepEqual(manifest.data[0].required,Merger.REQUIRED);
   const deflated=rebuilt.entries.find(e=>e.name==='Sims2/EP1/TSData/compressed-test.dat');
-  assert.equal(deflated.method,0);
+  assert.equal(deflated.method,8);
   const original=await sourceBlob.arrayBuffer();
   const copied=await result.file.slice(deflated.dataOffset,deflated.dataOffset+deflated.compressedSize).arrayBuffer();
-  assert.equal(Buffer.from(copied).toString('utf8'),'DEFLATE payload '.repeat(100));
-  assert.ok(rebuilt.entries.every(e=>e.method===0),'every output member must use ZIP STORE (method 0)');
-  console.log('PASS: ZIP64 input parsing, DEFLATE payload preservation, full simulated OPFS build, ZIP64 output reparse, ZIP-0 STORE-only output, canonical PC-builder ordering, Sims2/ manifest validation');
+  assert.equal(zlib.inflateRawSync(Buffer.from(copied)).toString('utf8'),'DEFLATE payload '.repeat(100));
+  assert.ok(rebuilt.entries.every(e=>e.method===0||e.method===8),'output must preserve supported STORE/DEFLATE methods');
+  console.log('PASS: ZIP64 input parsing, DEFLATE compressed-byte preservation, full simulated OPFS build, ZIP64 output reparse, STORE/DEFLATE method preservation, canonical PC-builder ordering, Sims2/ manifest validation');
 }
 main().catch(e=>{console.error(e);process.exit(1);});
