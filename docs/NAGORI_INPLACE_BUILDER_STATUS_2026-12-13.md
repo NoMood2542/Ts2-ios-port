@@ -25,7 +25,7 @@ The helper intentionally rejects a previously merged `.port.zip` as input. Selec
 
 ## CI evidence
 
-GitHub Actions run: https://github.com/NoMood2542/Ts2-ios-port/actions/runs/49087136321
+GitHub Actions run: https://github.com/NoMood2542/Ts2-ios-port/actions/runs/49087357460
 
 - Swift ZIP64 core compile: PASS.
 - Synthetic ZIP64 archive with central directory beyond 5 GiB: PASS.
