@@ -10,7 +10,8 @@
       navigator.serviceWorker.addEventListener('controllerchange',changed);
     });
   }
-  function create(filename){
+  function create(filename,expectedLength){
+    if(!Number.isSafeInteger(expectedLength)||expectedLength<=0) throw Error('A valid exact download length is required.');
     if(!('serviceWorker' in navigator) || !window.isSecureContext) throw Error('This browser cannot run the streaming download service worker. Open the page in Safari over HTTPS.');
     const swURL=new URL('./zip-download-sw.js',location.href);
     const scope=new URL('./',location.href).pathname;
@@ -25,7 +26,7 @@
       if(m.type==='ack'){const p=pending.get(m.seq);if(p){pending.delete(m.seq);p.resolve();}}
       if(m.type==='error'){failed=Error(m.message||'Download stream failed');for(const p of pending.values())p.reject(failed);pending.clear();}
     };
-    worker.postMessage({type:'connect',token},[channel.port2]);
+    worker.postMessage({type:'connect',token,expectedLength},[channel.port2]);
     const url=new URL('./__nagori_download__/'+token,location.href);url.searchParams.set('filename',filename);
     const a=document.createElement('a');a.href=url.href;a.download=filename;a.style.display='none';
     document.body.appendChild(a);a.click();a.remove();
@@ -53,6 +54,6 @@
       }
     };
   }
-  async function test(totalBytes=1048576,filename='nagori-stream-test.bin'){if(!Number.isSafeInteger(totalBytes)||totalBytes<=0||totalBytes%(256*1024)!==0)throw Error('Test size must be a positive multiple of 256 KiB');const sink=create(filename);const chunk=new Uint8Array(256*1024);for(let i=0;i<chunk.length;i++)chunk[i]=i&255;for(let offset=0;offset<totalBytes;offset+=chunk.length)await sink.write(chunk);await sink.close();return totalBytes;}
+  async function test(totalBytes=1048576,filename='nagori-stream-test.bin'){if(!Number.isSafeInteger(totalBytes)||totalBytes<=0||totalBytes%(256*1024)!==0)throw Error('Test size must be a positive multiple of 256 KiB');const sink=create(filename,totalBytes);const chunk=new Uint8Array(256*1024);for(let i=0;i<chunk.length;i++)chunk[i]=i&255;for(let offset=0;offset<totalBytes;offset+=chunk.length)await sink.write(chunk);await sink.close();return totalBytes;}
   root.NagoriDownloadSink={create,test};
 })(window);
