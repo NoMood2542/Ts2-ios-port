@@ -1,0 +1,48 @@
+/* Experimental ZIP download stream bridge. */
+'use strict';
+const connections=new Map(),streams=new Map();
+self.addEventListener('install',e=>e.waitUntil(self.skipWaiting()));
+self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
+self.addEventListener('message',event=>{
+  const m=event.data||{};
+  if(m.type!=='connect'||!m.token||!event.ports[0])return;
+  const port=event.ports[0];connections.set(m.token,port);
+  port.onmessage=ev=>{
+    const msg=ev.data||{},s=streams.get(m.token);
+    if(!s)return;
+    if(msg.type==='chunk'){s.queue.push({seq:msg.seq,data:new Uint8Array(msg.data)});wake(s);}
+    else if(msg.type==='close'){s.closed=true;wake(s);}
+    else if(msg.type==='abort'){s.error='Download aborted by page';s.closed=true;wake(s);}
+  };
+  port.start();
+});
+function wake(s){if(s.waiter){const w=s.waiter;s.waiter=null;w();}}
+self.addEventListener('fetch',event=>{
+  const url=new URL(event.request.url),prefix=new URL(self.registration.scope).pathname+'__nagori_download__/';
+  if(!url.pathname.startsWith(prefix))return;
+  const token=url.pathname.slice(prefix.length),port=connections.get(token);
+  if(!port){event.respondWith(new Response('Download session missing. Reload the merger and retry.',{status:503}));return;}
+  const state={queue:[],waiter:null,closed:false,error:null};
+  streams.set(token,state);
+  const body=new ReadableStream({
+    async pull(controller){
+      while(!state.queue.length&&!state.closed)await new Promise(resolve=>state.waiter=resolve);
+      if(state.queue.length){
+        const item=state.queue.shift();
+        try{controller.enqueue(item.data);port.postMessage({type:'ack',seq:item.seq});}
+        catch(err){state.error=String(err);controller.error(err);}
+        return;
+      }
+      if(state.error){controller.error(Error(state.error));cleanup();return;}
+      if(state.closed){controller.close();cleanup();}
+    },
+    cancel(){state.closed=true;state.error='Download consumer cancelled';cleanup();}
+  },{highWaterMark:1});
+  const headers=new Headers({
+    'Content-Type':'application/zip',
+    'Content-Disposition':'attachment; filename="Sims2-Legacy-Nagori.port.zip"',
+    'Cache-Control':'no-store'
+  });
+  event.respondWith(new Response(body,{status:200,headers}));
+  function cleanup(){streams.delete(token);connections.delete(token);try{port.close();}catch(_){}}
+});
