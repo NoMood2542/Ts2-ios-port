@@ -35,6 +35,7 @@ button:disabled{opacity:.45}#status{white-space:pre-wrap;background:#0a1220;bord
   <button id="sustainedtest" disabled>Test sustained 256 MiB game reads — no output ZIP</button>
   <button id="sustained1g" disabled>Test sustained 1 GiB game reads — no output ZIP</button>
   <button id="sustained4g" disabled>Test sustained 4 GiB game reads — no output ZIP</button>
+  <button id="sustained8g" disabled>Test sustained 8 GiB game reads — no output ZIP</button>
   <button id="build" disabled>Build and download Nagori package</button>
   <div id="status" role="status" aria-live="polite">Select both ZIP files to begin.</div>
 </div>
@@ -59,9 +60,9 @@ button:disabled{opacity:.45}#status{white-space:pre-wrap;background:#0a1220;bord
 <script>
 (function(){
   const game=document.getElementById('game'),engine=document.getElementById('engine');
-  const build=document.getElementById('build'),preflight=document.getElementById('preflight'),payloadtest=document.getElementById('payloadtest'),sustainedtest=document.getElementById('sustainedtest'),sustained1g=document.getElementById('sustained1g'),sustained4g=document.getElementById('sustained4g'),probe=document.getElementById('probe'),test=document.getElementById('test'),test64=document.getElementById('test64'),test256=document.getElementById('test256'),test1024=document.getElementById('test1024'),status=document.getElementById('status');
+  const build=document.getElementById('build'),preflight=document.getElementById('preflight'),payloadtest=document.getElementById('payloadtest'),sustainedtest=document.getElementById('sustainedtest'),sustained1g=document.getElementById('sustained1g'),sustained4g=document.getElementById('sustained4g'),sustained8g=document.getElementById('sustained8g'),probe=document.getElementById('probe'),test=document.getElementById('test'),test64=document.getElementById('test64'),test256=document.getElementById('test256'),test1024=document.getElementById('test1024'),status=document.getElementById('status');
   let controlled=!!navigator.serviceWorker.controller;
-  function ready(){preflight.disabled=!(game.files&&game.files[0]&&engine.files&&engine.files[0]);payloadtest.disabled=!(game.files&&game.files[0]&&engine.files&&engine.files[0]);sustainedtest.disabled=!(game.files&&game.files[0]&&engine.files&&engine.files[0]);sustained1g.disabled=!(game.files&&game.files[0]&&engine.files&&engine.files[0]);sustained4g.disabled=!(game.files&&game.files[0]&&engine.files&&engine.files[0]);probe.disabled=!(game.files&&game.files[0]);test.disabled=!controlled;test64.disabled=!controlled;test256.disabled=!controlled;test1024.disabled=!controlled;build.disabled=!(controlled&&game.files&&game.files[0]&&engine.files&&engine.files[0]);}
+  function ready(){preflight.disabled=!(game.files&&game.files[0]&&engine.files&&engine.files[0]);payloadtest.disabled=!(game.files&&game.files[0]&&engine.files&&engine.files[0]);sustainedtest.disabled=!(game.files&&game.files[0]&&engine.files&&engine.files[0]);sustained1g.disabled=!(game.files&&game.files[0]&&engine.files&&engine.files[0]);sustained4g.disabled=!(game.files&&game.files[0]&&engine.files&&engine.files[0]);sustained8g.disabled=!(game.files&&game.files[0]&&engine.files&&engine.files[0]);probe.disabled=!(game.files&&game.files[0]);test.disabled=!controlled;test64.disabled=!controlled;test256.disabled=!controlled;test1024.disabled=!controlled;build.disabled=!(controlled&&game.files&&game.files[0]&&engine.files&&engine.files[0]);}
   game.addEventListener('change',ready);engine.addEventListener('change',ready);
   if(!('serviceWorker' in navigator)){status.textContent='UNSUPPORTED — This browser does not support service workers.';}
   else{
@@ -121,6 +122,15 @@ button:disabled{opacity:.45}#status{white-space:pre-wrap;background:#0a1220;bord
     try{
       const result=await NagoriBrowserMerger.testSustainedPayloadReads(game.files[0],engine.files[0],message=>{status.textContent=message;},1024*1024*1024);
       status.textContent='SUSTAINED PAYLOAD READ TEST PASS — no output ZIP created.\\nTotal bytes read: '+result.totalBytes.toLocaleString()+'\\nChunks: '+result.chunks+'\\nChunk maximum: '+result.chunkSize.toLocaleString()+' bytes\\nFirst: '+result.first.name+' at '+result.first.offset+'\\nLast: '+result.last.name+' at '+result.last.offset+'\\n\\nThis verifies 1 GiB of sequential source-payload reads and exact lengths only. It does not verify all payload CRCs, create an output ZIP, or prove a full 13 GB build.';
+    }catch(e){status.textContent='SUSTAINED PAYLOAD READ TEST FAILED — '+(e&&e.message?e.message:String(e))+'\\n\\nNo output ZIP was created; original archives were not modified.';}
+    finally{ready();}
+  });
+  sustained8g.addEventListener('click',async()=>{
+    sustained8g.disabled=true;sustained4g.disabled=true;sustained1g.disabled=true;sustainedtest.disabled=true;payloadtest.disabled=true;preflight.disabled=true;build.disabled=true;
+    status.textContent='Starting 8 GiB sustained source-read test in 4 MiB chunks. No output ZIP will be created…';
+    try{
+      const result=await NagoriBrowserMerger.testSustainedPayloadReads(game.files[0],engine.files[0],message=>{status.textContent=message;},8*1024*1024*1024);
+      status.textContent='SUSTAINED PAYLOAD READ TEST PASS — no output ZIP created.\\nTotal bytes read: '+result.totalBytes.toLocaleString()+'\\nChunks: '+result.chunks+'\\nChunk maximum: '+result.chunkSize.toLocaleString()+' bytes\\nFirst: '+result.first.name+' at '+result.first.offset+'\\nLast: '+result.last.name+' at '+result.last.offset+'\\n\\nThis verifies 8 GiB of sequential source-payload reads and exact lengths only. It does not verify all payload CRCs, create an output ZIP, or prove a full 13 GB build.';
     }catch(e){status.textContent='SUSTAINED PAYLOAD READ TEST FAILED — '+(e&&e.message?e.message:String(e))+'\\n\\nNo output ZIP was created; original archives were not modified.';}
     finally{ready();}
   });
