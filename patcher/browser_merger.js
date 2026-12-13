@@ -1,6 +1,6 @@
 /* Browser-side ZIP64 Nagori package builder.
- * Output is Nagori ZIP-0: all members are STORE (method 0).
- * DEFLATE inputs are streamed through DecompressionStream in bounded chunks.
+ * Preserves original STORE/DEFLATE payload bytes; only ZIP headers and directory are rebuilt.
+ * No game payload is inflated or recompressed during packaging.
  * Output is staged in OPFS, then exposed as a file-backed download.
  */
 (function (root) {
@@ -154,40 +154,50 @@
     const nameBytes = enc.encode(name);
     if (nameBytes.length > 65535) throw Error('Path too long: ' + name);
     const size = replacement ? replacement.bytes.length : e.size;
+    const compressedSize = replacement ? size : e.compressedSize;
     const crc = replacement ? replacement.crc : e.crc;
-    const zip64Size = size > 0xffffffff, zip64Offset = offset > 0xffffffff;
+    const method = replacement ? 0 : e.method;
+    const flags = replacement ? 0 : (e.flags & ~8);
+    const zip64Size = size > 0xffffffff, zip64Compressed = compressedSize > 0xffffffff;
+    const zip64Offset = offset > 0xffffffff;
     const extras = extraFields(originalExtra).filter(x => x.tag !== 1);
     const zip64Parts = [];
-    if (zip64Size) { zip64Parts.push(put64(size), put64(size)); }
+    if (zip64Size) zip64Parts.push(put64(size));
+    if (zip64Compressed) zip64Parts.push(put64(compressedSize));
     if (zip64Offset) zip64Parts.push(put64(offset));
     if (zip64Parts.length) extras.unshift({tag:1,data:join(zip64Parts)});
     const updatedExtra = join(extras.map(x=>join([put16(x.tag),put16(x.data.length),x.data])));
-    let flags = u16(b,8) & ~8;
-    b.set(put16(Math.max(u16(b,6), (zip64Size || zip64Offset) ? 45 : 20)),6);
+    b.set(put16(Math.max(u16(b,6), (zip64Size || zip64Compressed || zip64Offset) ? 45 : 20)),6);
     b.set(put16(flags),8);
-    b.set(put16(0),10);
+    b.set(put16(method),10);
     b.set(put32(crc),16);
-    b.set(put32(zip64Size ? 0xffffffff : size),20);
+    b.set(put32(zip64Compressed ? 0xffffffff : compressedSize),20);
     b.set(put32(zip64Size ? 0xffffffff : size),24);
     b.set(put16(nameBytes.length),28);
     b.set(put16(updatedExtra.length),30);
     b.set(put32(zip64Offset ? 0xffffffff : offset),42);
     return join([b,nameBytes,updatedExtra,comment]);
   }
-  function localStoreHeader(e,name) {
-    const nameBytes=enc.encode(name), size=e.size, zip64=size>0xffffffff;
-    if(nameBytes.length>65535) throw Error('Path too long: '+name);
-    const extra=zip64?join([put16(1),put16(16),put64(size),put64(size)]):new Uint8Array();
+  function localPayloadHeader(e,name) {
+    const nameBytes=enc.encode(name), size=e.size, compressedSize=e.compressedSize;
+    const zip64Size=size>0xffffffff, zip64Compressed=compressedSize>0xffffffff;
+    if(nameBytes.length>65535)throw Error('Path too long: '+name);
+    const extras=extraFields(e.localExtra||new Uint8Array()).filter(x=>x.tag!==1);
+    const zip64Parts=[];
+    if(zip64Size)zip64Parts.push(put64(size));
+    if(zip64Compressed)zip64Parts.push(put64(compressedSize));
+    if(zip64Parts.length)extras.unshift({tag:1,data:join(zip64Parts)});
+    const extra=join(extras.map(x=>join([put16(x.tag),put16(x.data.length),x.data])));
     const h=new Uint8Array(30);
     h.set(put32(0x04034b50),0);
-    h.set(put16(Math.max(u16(e.localHeader,4),zip64?45:20)),4);
-    h.set(put16(u16(e.localHeader,6)&~8),6);
-    h.set(put16(0),8);
+    h.set(put16(Math.max(u16(e.localHeader,4),(zip64Size||zip64Compressed)?45:20)),4);
+    h.set(put16(e.flags&~8),6);
+    h.set(put16(e.method),8);
     h.set(put16(u16(e.localHeader,10)),10);
     h.set(put16(u16(e.localHeader,12)),12);
     h.set(put32(e.crc),14);
-    h.set(put32(zip64?0xffffffff:size),18);
-    h.set(put32(zip64?0xffffffff:size),22);
+    h.set(put32(zip64Compressed?0xffffffff:compressedSize),18);
+    h.set(put32(zip64Size?0xffffffff:size),22);
     h.set(put16(nameBytes.length),26);
     h.set(put16(extra.length),28);
     return join([h,nameBytes,extra]);
@@ -218,35 +228,20 @@
       }
     };
   }
-  async function writeStorePayload(writer,archive,e,onFileProgress) {
-    let crc=0xffffffff,size=0,lastReport=0;
-    const accept=async block=>{
-      if(!block||!block.length)return;
+  async function copyCompressedPayload(writer,archive,e,onFileProgress) {
+    let pos=e.dataOffset,remaining=e.compressedSize,copied=0,lastReport=0;
+    while(remaining>0){
+      const n=Math.min(CHUNK,remaining),block=await read(archive.file,pos,n);
       await writer.write(block);
-      crc=crcUpdate(crc,block);
-      size+=block.length;
-      if(!Number.isSafeInteger(size))throw Error('Expanded member exceeds browser safe integer limit: '+e.name);
-      if(size-lastReport>=64*1024*1024){lastReport=size;if(onFileProgress)onFileProgress(size,e.size,e.name);}
-    };
-    if(e.isDirectory) return {crc:0,size:0};
-    if(e.method===0){
-      if(e.compressedSize!==e.size)throw Error('Invalid STORE member sizes: '+e.name);
-      let pos=e.dataOffset,remaining=e.compressedSize;
-      while(remaining>0){const n=Math.min(CHUNK,remaining),block=await read(archive.file,pos,n);await accept(block);pos+=n;remaining-=n;}
-    }else if(e.method===8){
-      if(typeof DecompressionStream!=='function')throw Error('This Safari version does not expose streaming DEFLATE decompression required for Nagori ZIP-0 output.');
-      let transform;
-      try{transform=new DecompressionStream('deflate-raw');}
-      catch(_){throw Error('This Safari version cannot stream raw DEFLATE. The merger cannot create Nagori ZIP-0 output on this browser.');}
-      const stream=archive.file.slice(e.dataOffset,e.dataOffset+e.compressedSize).stream().pipeThrough(transform);
-      const reader=stream.getReader();
-      try{while(true){const part=await reader.read();if(part.done)break;await accept(part.value);}}
-      finally{reader.releaseLock();}
-    }else throw Error('Cannot convert unsupported compression method '+e.method+': '+e.name);
-    const actual=(crc^0xffffffff)>>>0;
-    if(size!==e.size||actual!==e.crc)throw Error('Expanded data integrity mismatch: '+e.name+' (size '+size+'/'+e.size+', CRC '+actual.toString(16)+'/'+e.crc.toString(16)+')');
-    if(onFileProgress)onFileProgress(size,e.size,e.name);
-    return {crc:actual,size};
+      pos+=n;remaining-=n;copied+=n;
+      if(copied-lastReport>=64*1024*1024){
+        lastReport=copied;
+        if(onFileProgress)onFileProgress(copied,e.compressedSize,e.name);
+      }
+    }
+    if(copied!==e.compressedSize)throw Error('Compressed payload copy length mismatch: '+e.name);
+    if(onFileProgress)onFileProgress(copied,e.compressedSize,e.name);
+    return {compressedSize:copied,size:e.size,crc:e.crc};
   }
   function renamedGamePath(name, root) {
     if (root === 'Sims2') return name;
@@ -331,7 +326,7 @@
     if (!navigator.storage || !navigator.storage.getDirectory) throw Error('This browser does not provide the required Origin Private File System (OPFS). Use current Safari and open this page directly in Safari.');
     const plan = await prepare(sourceFile, engineFile);
     const estimate = await navigator.storage.estimate();
-    const payloadBytes = plan.output.reduce((n,x)=>n+(x.replacement?x.replacement.bytes.length:(x.entry?x.entry.size:0)),0);
+    const payloadBytes = plan.output.reduce((n,x)=>n+(x.replacement?x.replacement.bytes.length:(x.entry?x.entry.compressedSize:0)),0);
     const structuralOverhead = plan.output.length * 4096 + 96 * 1024 * 1024;
     const needed = payloadBytes + structuralOverhead;
     if (estimate.quota && estimate.usage != null && estimate.quota - estimate.usage < needed)
@@ -361,15 +356,15 @@
             extra: new Uint8Array(), c32: size, s32: size, o32: 0, name: item.name }, item.name, newOffsets.get(item), replacement));
         } else {
           const archive = item.archive;
-          const header = localStoreHeader(e,item.name);
+          const header = localPayloadHeader(e,item.name);
           newOffsets.set(item,outOffset);
           await sink.write(header);
           outOffset += header.length;
-          const meta = await writeStorePayload(sink,archive,e,(fileBytes,fileTotal,fileName)=>{
+          const meta = await copyCompressedPayload(sink,archive,e,(fileBytes,fileTotal,fileName)=>{
             const fileText=(fileBytes/1073741824).toFixed(2)+'/'+(fileTotal/1073741824).toFixed(2)+' GiB';
             onProgress('Copying '+(done+1)+'/'+plan.output.length+': '+fileName+' — '+fileText+' in this file; '+(outOffset/1073741824).toFixed(2)+' GiB written overall.');
           });
-          outOffset += meta.size;
+          outOffset += meta.compressedSize;
           central.push(centralRecord(e,item.name,newOffsets.get(item),null));
         }
         done++;
@@ -390,7 +385,7 @@
     if (outputFile.size !== outOffset) throw Error('Output size verification failed.');
     const check = await parse(outputFile);
     const paths = new Set(check.entries.map(e => e.name));
-    for (const e of check.entries) if (e.method !== 0) throw Error('Final ZIP is not Nagori ZIP-0/STORE-only: '+e.name+' uses method '+e.method);
+    for (const e of check.entries) if (e.method !== 0 && e.method !== 8) throw Error('Final ZIP uses an unsupported compression method: '+e.name+' uses method '+e.method);
     for (const p of REQUIRED.map(x => 'Sims2/' + x)) if (!paths.has(p)) throw Error('Final ZIP is missing required path: ' + p);
     for (const p of ['index.html', 'port.json', 'sims2_recomp.wasm', 'sims2_recomp.js'])
       if (!paths.has(p)) throw Error('Final ZIP is missing Nagori runtime file: ' + p);
