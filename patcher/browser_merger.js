@@ -68,18 +68,47 @@
     return out;
   }
   function createSequentialReader(file) {
-    if (!file || typeof file.stream !== 'function') throw Error('This browser does not support sequential File streams.');
-    const reader = file.stream().getReader();
+    if (!file || typeof file.slice !== 'function') throw Error('This browser does not support sliced file streams.');
+    // WebKit has had failures when creating a single ReadableStream over multi-gigabyte Files.
+    // Keep each stream window bounded, while preserving one forward-only logical reader.
+    const WINDOW = 256 * 1024 * 1024;
+    let windowStart = 0, windowEnd = 0, reader = null;
     let chunk = new Uint8Array(0), at = 0, position = 0, ended = false;
+    async function openNextWindow() {
+      if (reader) {
+        try { await reader.cancel(); } catch (_) {}
+        reader = null;
+      }
+      if (windowStart >= file.size) {
+        ended = true;
+        chunk = new Uint8Array(0);
+        at = 0;
+        return false;
+      }
+      windowEnd = Math.min(file.size, windowStart + WINDOW);
+      const blob = file.slice(windowStart, windowEnd);
+      if (typeof blob.stream !== 'function') throw Error('This browser does not support Blob.stream() for sliced files.');
+      reader = blob.stream().getReader();
+      chunk = new Uint8Array(0);
+      at = 0;
+      return true;
+    }
     async function ensureBytes() {
       while (at >= chunk.length) {
         if (ended) return false;
+        if (!reader && !await openNextWindow()) return false;
         const result = await reader.read();
         if (result.done) {
-          ended = true;
-          chunk = new Uint8Array(0);
-          at = 0;
-          return false;
+          windowStart = windowEnd;
+          reader = null;
+          if (windowStart >= file.size) {
+            ended = true;
+            chunk = new Uint8Array(0);
+            at = 0;
+            return false;
+          }
+          await openNextWindow();
+          continue;
         }
         chunk = result.value instanceof Uint8Array ? result.value : new Uint8Array(result.value);
         at = 0;
@@ -90,7 +119,7 @@
       if (!Number.isSafeInteger(target) || target < position) throw Error('Sequential ZIP reader cannot seek backwards from ' + position + ' to ' + target);
       let remaining = target - position;
       while (remaining > 0) {
-        if (!await ensureBytes()) throw Error('Unexpected end of source stream while skipping at byte ' + position);
+        if (!await ensureBytes()) throw Error('Unexpected end of sliced source stream while skipping at byte ' + position);
         const n = Math.min(remaining, chunk.length - at);
         at += n;
         position += n;
@@ -102,7 +131,7 @@
       const out = new Uint8Array(length);
       let written = 0;
       while (written < length) {
-        if (!await ensureBytes()) throw Error('Unexpected end of source stream at byte ' + position + '; needed ' + (length - written) + ' more bytes');
+        if (!await ensureBytes()) throw Error('Unexpected end of sliced source stream at byte ' + position + '; needed ' + (length - written) + ' more bytes');
         const n = Math.min(length - written, chunk.length - at);
         out.set(chunk.subarray(at, at + n), written);
         at += n;
@@ -111,7 +140,7 @@
       }
       return out;
     }
-    return { skipTo, readExact, get position() { return position; }, cancel: () => reader.cancel() };
+    return { skipTo, readExact, get position() { return position; }, cancel: async () => { if (reader) await reader.cancel(); } };
   }
   async function parse(file) {
     if (!file || typeof file.slice !== 'function' || !Number.isFinite(file.size)) throw Error('Select a ZIP file');
