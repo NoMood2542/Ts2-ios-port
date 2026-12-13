@@ -380,6 +380,46 @@
     if (!Number.isSafeInteger(total) || total <= 0) throw Error('Calculated output length exceeds the browser safe integer limit.');
     return total;
   }
+  async function testSustainedPayloadReads(sourceFile, engineFile, onProgress, targetBytes) {
+    const target = targetBytes || 256 * 1024 * 1024;
+    if (!Number.isSafeInteger(target) || target <= 0) throw Error('Invalid sustained-read test size.');
+    const plan = await prepare(sourceFile, engineFile);
+    const entries = plan.source.entries
+      .filter(e => !e.isDirectory && e.compressedSize > 0)
+      .sort((a, b) => a.dataOffset - b.dataOffset);
+    let total = 0, chunks = 0, first = null, last = null;
+    for (const e of entries) {
+      let pos = e.dataOffset, remaining = e.compressedSize;
+      while (remaining > 0 && total < target) {
+        const n = Math.min(CHUNK, remaining, target - total);
+        let bytes;
+        try {
+          bytes = await readRangeWithRetry(plan.source.file, pos, n);
+        } catch (error) {
+          throw Error('SUSTAINED SOURCE READ FAILED — member="' + e.name +
+            '"; offset=' + pos + '; requested=' + n +
+            ' bytes; completed=' + total + '/' + target +
+            '; cause=' + (error && error.message ? error.message : String(error)));
+        }
+        if (bytes.byteLength !== n) throw Error('Short sustained read at byte ' + pos + ': expected ' + n + ', received ' + bytes.byteLength);
+        if (!first) first = { name: e.name, offset: pos };
+        last = { name: e.name, offset: pos };
+        total += bytes.byteLength;
+        chunks++;
+        pos += n;
+        remaining -= n;
+        // Drop the current block before reading the next one; no archive payload is retained.
+        bytes = null;
+        if (onProgress && (total % (32 * 1024 * 1024) < CHUNK || total === target)) {
+          onProgress('Sustained source reads: ' + total.toLocaleString() + '/' + target.toLocaleString() +
+            ' bytes across ' + chunks + ' chunks; no output ZIP is being created.');
+        }
+      }
+      if (total >= target) break;
+    }
+    if (total !== target) throw Error('Source payloads ended after ' + total + ' bytes; target was ' + target + ' bytes.');
+    return { totalBytes: total, chunks, chunkSize: CHUNK, first, last, verified: 'sequential-sampled-payload-range-lengths-only' };
+  }
   async function testPayloadReads(sourceFile, engineFile, onProgress) {
     const plan = await prepare(sourceFile, engineFile);
     const candidates = plan.source.entries
@@ -499,6 +539,6 @@
     }
     return { size: outOffset, expectedSize, entries: plan.output.length, root: 'Sims2', gameEntries: plan.gameCount, verified: 'preflight-and-write-length' };
   }
-  root.NagoriBrowserMerger = { parse, prepare, testPayloadReads, build: buildStream, buildStream, REQUIRED, CHUNK };
+  root.NagoriBrowserMerger = { parse, prepare, testPayloadReads, testSustainedPayloadReads, build: buildStream, buildStream, REQUIRED, CHUNK };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.NagoriBrowserMerger;
 })(typeof self !== 'undefined' ? self : globalThis);
