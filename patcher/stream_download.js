@@ -26,7 +26,7 @@
       if(m.type==='error'){failed=Error(m.message||'Download stream failed');for(const p of pending.values())p.reject(failed);pending.clear();}
     };
     worker.postMessage({type:'connect',token},[channel.port2]);
-    const url=new URL('./__nagori_download__/'+token,location.href);
+    const url=new URL('./__nagori_download__/'+token,location.href);url.searchParams.set('filename',filename);
     const a=document.createElement('a');a.href=url.href;a.download=filename;a.style.display='none';
     document.body.appendChild(a);a.click();a.remove();
     return {
@@ -53,5 +53,6 @@
       }
     };
   }
-  root.NagoriDownloadSink={create};
+  async function test(){const sink=create('nagori-stream-test.bin');const chunk=new Uint8Array(256*1024);for(let i=0;i<chunk.length;i++)chunk[i]=i&255;for(let n=0;n<4;n++)await sink.write(chunk);await sink.close();return 1048576;}
+  root.NagoriDownloadSink={create,test};
 })(window);
