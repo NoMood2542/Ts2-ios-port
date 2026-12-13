@@ -204,21 +204,20 @@ function adoptWorker(w,boot){
   const workerBoot=boot.gate ? Object.assign({},boot,{gate:glue.createGate({dataBytes:256*1024,urlBytes:4096})}) : boot;
   w.addEventListener('message',e=>{
     const d=e.data||{};
-    if(d.ufrontChannel==='up')log('Game file worker ready ('+d.files+' files)');
+    if(d.ufrontChannel==='up'){
+      const expected=workerBoot.bind?workerBoot.bind.length:0;
+      log('Game file worker ready ('+d.files+' files; expected '+expected+')');
+      if(d.files!==expected)log('! worker filesystem binding count mismatch');
+    }
     if(d.ufrontChannel==='error')log('Worker filesystem error: '+d.message);
     if(d.ufrontGlue==='up')log('Streamed filesystem online');
   });
-  if(w.loaded){
-    w.postMessage(workerBoot);
-  }else{
-    const waitForLoad=e=>{
-      if(e.data&&e.data.cmd==='loaded'){
-        w.removeEventListener('message',waitForLoad);
-        w.postMessage(workerBoot);
-      }
-    };
-    w.addEventListener('message',waitForLoad);
-  }
+  // Post the filesystem boot immediately. Emscripten's pthread worker queues
+  // messages received before its WASM module is ready. Waiting for "loaded" is
+  // too late: startWorker posts that notification and then drains queued "run"
+  // messages synchronously, so the pthread can touch WasmFS before its backend
+  // is registered. Posting now preserves FIFO order: nagori boot precedes load/run.
+  w.postMessage(workerBoot);
 }
 async function start(){
   try{
