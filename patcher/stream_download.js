@@ -54,6 +54,6 @@
       }
     };
   }
-  async function test(totalBytes=1048576,filename='nagori-stream-test.bin'){if(!Number.isSafeInteger(totalBytes)||totalBytes<=0||totalBytes%(256*1024)!==0)throw Error('Test size must be a positive multiple of 256 KiB');const sink=create(filename,totalBytes);const chunk=new Uint8Array(256*1024);for(let i=0;i<chunk.length;i++)chunk[i]=i&255;for(let offset=0;offset<totalBytes;offset+=chunk.length)await sink.write(chunk);await sink.close();return totalBytes;}
+  async function test(totalBytes=1048576,filename='nagori-stream-test.bin',onProgress){if(!Number.isSafeInteger(totalBytes)||totalBytes<=0||totalBytes%(256*1024)!==0)throw Error('Test size must be a positive multiple of 256 KiB');const sink=create(filename,totalBytes);const chunk=new Uint8Array(256*1024);for(let i=0;i<chunk.length;i++)chunk[i]=i&255;let lastReport=0;try{for(let offset=0;offset<totalBytes;offset+=chunk.length){await sink.write(chunk);const sent=offset+chunk.length;if(onProgress&&(sent-lastReport>=16*1024*1024||sent===totalBytes)){lastReport=sent;onProgress({sent,total:totalBytes,percent:Math.floor(sent/totalBytes*100)});}}await sink.close();return totalBytes;}catch(error){try{await sink.abort();}catch(_){}throw error;}}
   root.NagoriDownloadSink={create,test};
 })(window);
