@@ -110,7 +110,7 @@ enum ZipPackageRepacker {
                     throw PortBuildError.unsupportedBase("cannot resize ZIP64 replacement entry \(entry.name)")
                 }
                 var flags = ZipArchive.u16(localHeader, 6)
-                flags &= ~UInt16(0x0008)
+                flags &= ~UInt16(0x000E)
                 header.setLE(flags, at: 6)
                 // Replacement payloads are written uncompressed, regardless of
                 // the original entry's method. Keep local and central headers aligned.
@@ -206,7 +206,7 @@ enum ZipPackageRepacker {
                 fixed.setLE(UInt16(0), at: 10)
                 fixed.setLE(UInt32(size), at: 20)
                 fixed.setLE(UInt32(size), at: 24)
-                fixed.setLE(oldFlags & ~UInt16(0x0008), at: 8)
+                fixed.setLE(oldFlags & ~UInt16(0x000E), at: 8)
             }
 
             let (updatedExtra, rawOffset) = try updateZip64Extra(
