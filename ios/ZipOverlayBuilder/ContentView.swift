@@ -150,7 +150,7 @@ struct ContentView: View {
                         readingItemAt: selectedEngineURL,
                         options: [],
                         writingItemAt: sourceURL,
-                        options: .forMerging,
+                        options: .forReplacing,
                         error: &coordinationError
                     ) { coordinatedEngine, coordinatedSource in
                         do {
@@ -169,7 +169,7 @@ struct ContentView: View {
                 } else {
                     coordinator.coordinate(
                         writingItemAt: sourceURL,
-                        options: .forMerging,
+                        options: .forReplacing,
                         error: &coordinationError
                     ) { coordinatedSource in
                         do {
