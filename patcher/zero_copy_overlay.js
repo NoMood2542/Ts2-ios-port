@@ -52,7 +52,7 @@
     if(!root.NagoriBrowserMerger)throw Error('ZIP parser did not load.');
     const [game,engine]=await Promise.all([root.NagoriBrowserMerger.parse(gameFile),root.NagoriBrowserMerger.parse(engineFile)]);
     if(game.entries.length<=1000)throw Error('Only '+game.entries.length+' game entries found; expected the full Legacy game ZIP.');
-    if(game.entries.some(e=>['port.json','sims2_recomp.wasm','sims2_recomp.js'].includes(e.name)))throw Error('Select the original game ZIP, not an earlier merged port ZIP.');
+    // Do not classify a source ZIP as a merged port merely because it contains a generically named file such as port.json. Actual path collisions are rejected below before any output is written.
     const engineByName=new Map(engine.entries.map(e=>[e.name,e]));
     for(const n of ['port.json','sims2_recomp.wasm','sims2_recomp.js',MARKER])if(!engineByName.has(n))throw Error('Wrong engine archive. Missing '+n+'. Select the inner Sims2-Legacy-Nagori.port.zip.');
     if(engine.entries.some(e=>!e.isDirectory&&(e.method!==0||(e.flags&1)||e.compressedSize!==e.size)))throw Error('Engine ZIP must contain unencrypted STORE files.');
