@@ -240,12 +240,38 @@
     return join([end64, locator, put32(0x06054b50), put16(0), put16(0), put16(0xffff), put16(0xffff),
       put32(0xffffffff), put32(0xffffffff), put16(comment.length), comment]);
   }
+  function calculateOutputLength(plan) {
+    // Mirror the exact local-record and central-record construction used by buildStream.
+    // This is metadata-only: payload bytes are not read or copied here.
+    let offset = 0, centralSize = 0;
+    for (const item of plan.output) {
+      const e = item.entry, replacement = item.replacement, nameBytes = enc.encode(item.name);
+      if (replacement) {
+        const size = replacement.bytes.length;
+        const localLength = 30 + nameBytes.length + size;
+        const synthetic = { raw: join([put32(0x02014b50), put16(0x0314), put16(20), put16(0), put16(0), put16(0), put16(0),
+          put32(replacement.crc), put32(size), put32(size), put16(nameBytes.length), put16(0), put16(0), put16(0), put16(0), put32(0), put32(0)]),
+          extra: new Uint8Array(), c32: size, s32: size, o32: 0, name: item.name };
+        offset += localLength;
+        centralSize += centralRecord(synthetic, item.name, offset - localLength, replacement).length;
+      } else {
+        const localLength = e.localHeader.length + nameBytes.length + e.localExtra.length + e.compressedSize + e.descriptor.length;
+        centralSize += centralRecord(e, item.name, offset, null).length;
+        offset += localLength;
+      }
+    }
+    const endLength = 56 + 20 + 22 + plan.source.comment.length;
+    const total = offset + centralSize + endLength;
+    if (!Number.isSafeInteger(total) || total <= 0) throw Error('Calculated output length exceeds the browser safe integer limit.');
+    return total;
+  }
   async function buildStream(sourceFile, engineFile, onProgress) {
     if (!root.NagoriDownloadSink) throw Error('Streaming download helper did not load.');
     // Complete all archive parsing and package validation before triggering a browser download.
     // A bad input must fail without creating a partial/empty download in Safari's download list.
     const plan = await prepare(sourceFile, engineFile);
-    const sink = root.NagoriDownloadSink.create('Sims2-Legacy-Nagori.port.zip');
+    const expectedSize = calculateOutputLength(plan);
+    const sink = root.NagoriDownloadSink.create('Sims2-Legacy-Nagori.port.zip', expectedSize);
     const newOffsets = new Map(), central = [];
     let outOffset = 0, done = 0;
     try {
@@ -293,7 +319,8 @@
       try { await sink.abort(); } catch (_) {}
       throw error;
     }
-    return { size: outOffset, entries: plan.output.length, root: 'Sims2', gameEntries: plan.gameCount, verified: 'preflight-and-write' };
+    if (outOffset !== expectedSize) throw Error('Output length mismatch: expected ' + expectedSize + ' bytes, wrote ' + outOffset + ' bytes.');
+    return { size: outOffset, expectedSize, entries: plan.output.length, root: 'Sims2', gameEntries: plan.gameCount, verified: 'preflight-and-write-length' };
   }
   root.NagoriBrowserMerger = { parse, prepare, build: buildStream, buildStream, REQUIRED, CHUNK };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.NagoriBrowserMerger;
