@@ -241,9 +241,9 @@
       put32(0xffffffff), put32(0xffffffff), put16(comment.length), comment]);
   }
   async function buildStream(sourceFile, engineFile, onProgress) {
-    const plan = await prepare(sourceFile, engineFile);
     if (!root.NagoriDownloadSink) throw Error('Streaming download helper did not load.');
-    const sink = await root.NagoriDownloadSink.create('Sims2-Legacy-Nagori.port.zip');
+    const sink = root.NagoriDownloadSink.create('Sims2-Legacy-Nagori.port.zip');
+    const plan = await prepare(sourceFile, engineFile);
     const newOffsets = new Map(), central = [];
     let outOffset = 0, done = 0;
     try {
