@@ -18,8 +18,11 @@ enum ZipPackageRepacker {
         guard source.entries.count > 0 else {
             throw PortBuildError.invalidZip("archive has no entries")
         }
-        guard source.entries.allSatisfy({ $0.method == 0 && $0.flags & 1 == 0 }) else {
-            throw PortBuildError.compressedSource(source.entries.filter { !$0.isDirectory && $0.method != 0 }.count)
+        let unsupportedEntries = source.entries.filter {
+            (!$0.isDirectory && $0.method != 0 && $0.method != 8) || ($0.flags & 0x2041 != 0)
+        }
+        guard unsupportedEntries.isEmpty else {
+            throw PortBuildError.unsupportedBase("\(unsupportedEntries.count) entries use encryption or unsupported compression; STORE and DEFLATE are supported")
         }
         guard Set(source.entries.map({ $0.localOffset })).count == source.entries.count else {
             throw PortBuildError.invalidZip("multiple directory entries point to the same local ZIP record")
@@ -90,8 +93,8 @@ enum ZipPackageRepacker {
             guard replacement == nil || payloadSize < zip32Limit else {
                 throw PortBuildError.unsupportedBase("replacement file is too large for the current local-header layout")
             }
-            if replacement == nil && entry.compressedSize != entry.uncompressedSize {
-                throw PortBuildError.unsupportedBase("\(entry.name) is not a ZIP STORE entry")
+            if replacement == nil && entry.method != 0 && entry.method != 8 {
+                throw PortBuildError.unsupportedBase("\(entry.name) uses unsupported ZIP compression method \(entry.method)")
             }
 
             let newLocalOffset = outputOffset
@@ -109,6 +112,9 @@ enum ZipPackageRepacker {
                 var flags = ZipArchive.u16(localHeader, 6)
                 flags &= ~UInt16(0x0008)
                 header.setLE(flags, at: 6)
+                // Replacement payloads are written uncompressed, regardless of
+                // the original entry's method. Keep local and central headers aligned.
+                header.setLE(UInt16(0), at: 8)
                 header.setLE(crc, at: 14)
                 header.setLE(UInt32(replacement.count), at: 18)
                 header.setLE(UInt32(replacement.count), at: 22)
@@ -197,6 +203,7 @@ enum ZipPackageRepacker {
                     throw PortBuildError.unsupportedBase("replacement file is too large: \(oldName)")
                 }
                 fixed.setLE(crc32(replacement), at: 16)
+                fixed.setLE(UInt16(0), at: 10)
                 fixed.setLE(UInt32(size), at: 20)
                 fixed.setLE(UInt32(size), at: 24)
                 fixed.setLE(oldFlags & ~UInt16(0x0008), at: 8)
