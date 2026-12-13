@@ -253,9 +253,11 @@ enum ZipOverlayBuilder {
         guard source.entries.allSatisfy({ isSafePath($0.name) }) else {
             throw PortBuildError.incompleteGame("the source ZIP contains an unsafe absolute or parent-relative path")
         }
-        let nonStored = source.entries.filter { !$0.isDirectory && $0.method != 0 }
-        guard nonStored.isEmpty else { throw PortBuildError.compressedSource(nonStored.count) }
-        guard source.entries.allSatisfy({ $0.flags & 1 == 0 }) else {
+        let unsupportedCompression = source.entries.filter { !$0.isDirectory && $0.method != 0 && $0.method != 8 }
+        guard unsupportedCompression.isEmpty else {
+            throw PortBuildError.unsupportedBase("\(unsupportedCompression.count) game entries use unsupported ZIP compression; only STORE and DEFLATE are supported")
+        }
+        guard source.entries.allSatisfy({ $0.flags & 0x2041 == 0 }) else {
             throw PortBuildError.incompleteGame("encrypted ZIP members are not supported")
         }
         let sourceNames = Set(source.entries.map { $0.name })
@@ -272,8 +274,8 @@ enum ZipOverlayBuilder {
         let readme = """
         THE SIMS 2: LEGACY COLLECTION — NAGORI SELF-CONTAINED PORT
 
-        This file was assembled in place from your existing STORE-format game ZIP.
-        The original game-data entries were retained; the engine and Nagori loader
+        This file was assembled in place from your existing game ZIP.
+        STORE and DEFLATE game entries are retained byte-for-byte; the engine and Nagori loader
         were appended. No second copy of the full game archive was created.
 
         The package contains the full game folder and the Sims 2 WebAssembly engine.
@@ -308,7 +310,7 @@ enum ZipOverlayBuilder {
         }
 
         progress("Verified \(source.entries.count) game entries. Root folder: \(root).")
-        progress("Source ZIP is STORE-format. Appending engine files without copying game data…")
+        progress("Appending engine files; existing STORE/DEFLATE game payloads are retained without decompression…")
         let originalSize = source.fileSize
         try writeJournal(fileName: sourceURL.lastPathComponent, originalSize: originalSize)
         let sourceHandle = try FileHandle(forUpdating: sourceURL)
@@ -433,9 +435,9 @@ enum ZipOverlayBuilder {
         guard Set(source.entries.map({ $0.name })).count == source.entries.count else {
             throw PortBuildError.incompleteGame("existing port package contains duplicate paths")
         }
-        let compressedCount = source.entries.filter { !$0.isDirectory && $0.method != 0 }.count
-        guard compressedCount == 0, source.entries.allSatisfy({ $0.flags & 1 == 0 }) else {
-            throw PortBuildError.compressedSource(compressedCount)
+        let unsupportedCompression = source.entries.filter { !$0.isDirectory && $0.method != 0 && $0.method != 8 }
+        guard unsupportedCompression.isEmpty, source.entries.allSatisfy({ $0.flags & 0x2041 == 0 }) else {
+            throw PortBuildError.unsupportedBase("existing package contains encrypted entries or compression other than STORE/DEFLATE")
         }
 
         let found = try required.map { suffix -> ZipEntry in
