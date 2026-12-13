@@ -55,6 +55,9 @@ def main():
     # Apply the exact pinned NATIVE_OVERRIDES list to ephemeral lifted C.
     patcher = port / "nagori/patch_native_overrides.py"
     run([sys.executable, str(patcher), "--root", str(root)], cwd=port)
+    # Apply the renderer-specific WebGL 2 / GLES 3.0 adaptation before compiling.
+    renderer_patcher = port / "nagori/patch_wasm_renderer.py"
+    run([sys.executable, str(renderer_patcher), "--root", str(root)], cwd=port)
 
     generated = list(build.generated_sources())
     host = [p for p in build.host_sources()
