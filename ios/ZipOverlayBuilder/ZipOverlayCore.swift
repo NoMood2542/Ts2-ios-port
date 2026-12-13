@@ -205,13 +205,12 @@ enum ZipOverlayBuilder {
     static func build(sourceURL: URL, engineURL: URL?, updatedIndexHTML: Data,
                       progress: @escaping (String) -> Void) throws -> String {
         try recoverInterruptedWrite(for: sourceURL)
-        var source = try ZipArchive.open(sourceURL)
+        let source = try ZipArchive.open(sourceURL)
         if source.entries.contains(where: { $0.name == "port.json" }) &&
            source.entries.contains(where: { $0.name == "sims2_recomp.wasm" }) &&
            source.entries.contains(where: { $0.name == "sims2_recomp.js" }) &&
            source.entries.contains(where: { $0.name == "index.html" }) {
-            progress("Detected an existing port package. Repairing its manifest in place…")
-            return try repairExistingPackage(sourceURL: sourceURL, source: source, updatedIndexHTML: updatedIndexHTML, progress: progress)
+            throw PortBuildError.unsupportedBase("Select the original Sims 2 game ZIP, not a previously merged .port.zip. This zero-copy builder does not rewrite an earlier package.")
         }
         guard let engineURL else {
             throw PortBuildError.unsupportedBase("Select the inner Sims2-Legacy-Nagori.port.zip engine package for an original game ZIP.")
