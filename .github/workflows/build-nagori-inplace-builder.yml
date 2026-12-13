@@ -42,7 +42,7 @@ jobs:
           root=Path("build/zip-overlay-test")
           game=root/"game.zip"
           engine=root/"engine.zip"
-          with zipfile.ZipFile(game,"w",compression=zipfile.ZIP_STORED) as z:
+          with zipfile.ZipFile(game,"w",compression=zipfile.ZIP_DEFLATED) as z:
               z.writestr("The Sims 2/Base/TSData/Control/control0.dat",b"control")
               z.writestr("The Sims 2/EP9/TSBin/Sims2EP9.exe",b"exe")
               z.writestr("The Sims 2/EP9/TSBin/ijl15.dll",b"dll")
@@ -93,7 +93,7 @@ jobs:
           p=Path("build/zip-overlay-test/game-zip64-over-4gb.zip")
           with zipfile.ZipFile(p) as z:
               assert z.testzip() is None
-              assert all(i.compress_type==zipfile.ZIP_STORED for i in z.infolist())
+              assert all(i.compress_type==zipfile.ZIP_DEFLATED for i in z.infolist())
               names=set(z.namelist())
               assert "Sims2/EP9/TSBin/Sims2EP9.exe" in names
               assert "sims2_recomp.wasm" in names and "index.html" in names
@@ -101,7 +101,7 @@ jobs:
               assert manifest["data"][0]["root"]=="Sims2"
               assert manifest["data"][0]["required"]==["Base/TSData/Control/control0.dat","EP9/TSBin/Sims2EP9.exe","EP9/TSBin/ijl15.dll"]
               assert z.read("index.html")==b"<html>embedded-game-only</html>"
-          print("PASS: appended package opens, CRCs pass, root is mapped, and game files remain present")
+          print("PASS: ZIP64 DEFLATE package opens, CRCs pass, root is mapped, and game files remain present")
           PY
 
       - name: Normalize rootless game archives into the Sims2 folder
@@ -132,26 +132,45 @@ jobs:
           print("PASS: rootless archive paths are normalized under Sims2/ and repair CRCs pass")
           PY
 
-      - name: Confirm compressed source archives are rejected without mutation
+      - name: Exercise DEFLATE entries with ZIP data descriptors
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import zipfile
+          import io, zipfile
           from pathlib import Path
+
+          class NonSeekable:
+              def __init__(self, raw): self.raw=raw
+              def write(self, data): return self.raw.write(data)
+              def tell(self): return self.raw.tell()
+              def flush(self): return self.raw.flush()
+              def seekable(self): return False
+              def writable(self): return True
+              def seek(self, *args): raise io.UnsupportedOperation("non-seekable fixture")
+              def close(self): self.raw.flush()
+
           root=Path("build/zip-overlay-test")
-          game=root/"game-deflated.zip"
-          with zipfile.ZipFile(game,"w",compression=zipfile.ZIP_DEFLATED) as z:
-              z.writestr("The Sims 2/Base/TSData/Control/control0.dat",b"control")
-              z.writestr("The Sims 2/EP9/TSBin/Sims2EP9.exe",b"exe")
-              z.writestr("The Sims 2/EP9/TSBin/ijl15.dll",b"dll")
-              for i in range(998): z.writestr(f"The Sims 2/dummy/{i:04}.dat",b"asset")
+          game=root/"game-deflated-descriptor.zip"
+          with game.open("wb") as raw:
+              with zipfile.ZipFile(NonSeekable(raw),"w",compression=zipfile.ZIP_DEFLATED) as z:
+                  z.writestr("The Sims 2/Base/TSData/Control/control0.dat",b"control"*100)
+                  z.writestr("The Sims 2/EP9/TSBin/Sims2EP9.exe",b"exe"*100)
+                  z.writestr("The Sims 2/EP9/TSBin/ijl15.dll",b"dll"*100)
+                  for i in range(998): z.writestr(f"The Sims 2/dummy/{i:04}.dat",bytes([i%251])*512)
+          with zipfile.ZipFile(game) as z:
+              assert all(i.compress_type==zipfile.ZIP_DEFLATED for i in z.infolist())
+              assert all(i.flag_bits & 0x08 for i in z.infolist()), "fixture did not use data descriptors"
           PY
-          BEFORE="$(shasum -a 256 build/zip-overlay-test/game-deflated.zip | cut -d' ' -f1)"
-          swiftc ios/ZipOverlayBuilder/ZipOverlayCore.swift ios/ZipOverlayBuilder/ZipPackageRepacker.swift tools/zip_overlay_smoke/reject_compressed.swift -o build/zip-overlay-test/reject
-          build/zip-overlay-test/reject build/zip-overlay-test/game-deflated.zip build/zip-overlay-test/engine.zip
-          AFTER="$(shasum -a 256 build/zip-overlay-test/game-deflated.zip | cut -d' ' -f1)"
-          test "$BEFORE" = "$AFTER"
-          echo "PASS: compressed source rejected before any file mutation"
+          build/zip-overlay-test/smoke build/zip-overlay-test/game-deflated-descriptor.zip build/zip-overlay-test/engine.zip
+          python3 - <<'PY'
+          import zipfile
+          p="build/zip-overlay-test/game-deflated-descriptor.zip"
+          with zipfile.ZipFile(p) as z:
+              assert z.testzip() is None
+              assert all(i.compress_type==zipfile.ZIP_DEFLATED for i in z.infolist() if not i.is_dir())
+              assert "Sims2/EP9/TSBin/Sims2EP9.exe" in z.namelist()
+          print("PASS: DEFLATE data descriptors survive append, path rewrite, and repair")
+          PY
 
       - name: Generate Xcode project
         run: |
