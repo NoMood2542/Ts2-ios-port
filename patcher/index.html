@@ -19,20 +19,19 @@ button:disabled{opacity:.45}#status{white-space:pre-wrap;background:#0a1220;bord
 </head>
 <body>
 <h1>Sims 2 Legacy<br>Nagori Browser Merger</h1>
-<p>Build the same self-contained PC-port ZIP from your existing game archive and the inner Nagori engine ZIP. Game payloads are copied in 4 MiB chunks; they are not extracted, decompressed, or loaded into RAM.</p>
+<p>Experimental direct-download builder. It streams ZIP output to a service-worker download instead of staging a second copy in browser storage. Game payloads are copied in 4 MiB chunks without extraction or recompression.</p>
 <div class="card">
   <label for="game">1. Original Sims 2 Legacy game ZIP</label>
   <input id="game" type="file" accept=".zip,application/zip">
   <label for="engine">2. Inner Sims2-Legacy-Nagori.port.zip engine package</label>
   <input id="engine" type="file" accept=".zip,application/zip">
-  <button id="build" disabled>Build Nagori package</button>
+  <button id="build" disabled>Build and download Nagori package</button>
   <div id="status" role="status" aria-live="polite">Select both ZIP files to begin.</div>
-  <a id="download" class="download" hidden>Save combined ZIP</a>
 </div>
 <div class="card warning">
-  <strong>Important storage requirement</strong>
-  <p>The browser cannot modify a selected Files ZIP in place. It stages a new output file in Safari's private browser storage. Allow roughly the size of the game ZIP plus the engine and overhead as additional free storage. With a 13 GB source, expect at least about 13.1 GB of temporary browser storage.</p>
-  <p>Keep Safari open and the iPhone awake while building. Do not switch apps during the copy. The original ZIP is never changed.</p>
+  <strong>Experimental — streaming download</strong>
+  <p>This branch does not use OPFS and does not need a second 13 GB browser-storage staging copy. It depends on service-worker streaming downloads, which are not yet verified on iOS Safari. Keep Safari open and the iPhone awake. Do not switch apps during the transfer.</p>
+  <p>The original ZIP is never modified. A successful download still requires ZIP validation and import testing in Nagori.</p>
 </div>
 <div class="card">
   <strong>What this build does</strong>
@@ -46,24 +45,33 @@ button:disabled{opacity:.45}#status{white-space:pre-wrap;background:#0a1220;bord
   <p class="small">A structurally verified ZIP is not proof of successful import or gameplay. That final check must still happen inside Nagori on your iPhone.</p>
 </div>
 <script src="./browser_merger.js"></script>
+<script src="./stream_download.js"></script>
 <script>
 (function(){
   const game=document.getElementById('game'),engine=document.getElementById('engine');
-  const build=document.getElementById('build'),status=document.getElementById('status'),download=document.getElementById('download');
-  let outputURL=null;
-  function ready(){build.disabled=!(game.files&&game.files[0]&&engine.files&&engine.files[0]);}
+  const build=document.getElementById('build'),status=document.getElementById('status');
+  let controlled=!!navigator.serviceWorker.controller;
+  function ready(){build.disabled=!(controlled&&game.files&&game.files[0]&&engine.files&&engine.files[0]);}
   game.addEventListener('change',ready);engine.addEventListener('change',ready);
+  if(!('serviceWorker' in navigator)){status.textContent='UNSUPPORTED — This browser does not support service workers.';}
+  else{
+    navigator.serviceWorker.addEventListener('controllerchange',()=>{controlled=true;status.textContent='Streaming support ready. Select both ZIP files.';ready();});
+    navigator.serviceWorker.register('./zip-download-sw.js',{scope:'./'}).then(()=>{
+      controlled=!!navigator.serviceWorker.controller;
+      if(controlled){status.textContent='Streaming support ready. Select both ZIP files.';}
+      else{status.textContent='Installing streaming support. If this page does not become ready, reload it once.';}
+      ready();
+    }).catch(e=>{status.textContent='UNSUPPORTED — Service worker registration failed: '+(e.message||String(e));});
+  }
   build.addEventListener('click',async()=>{
-    build.disabled=true;download.hidden=true;status.textContent='Checking browser storage and ZIP structure…';
-    if(outputURL){URL.revokeObjectURL(outputURL);outputURL=null;}
+    build.disabled=true;status.textContent='Starting direct ZIP download stream…';
     try{
-      const result=await NagoriBrowserMerger.build(game.files[0],engine.files[0],message=>{status.textContent=message;});
-      outputURL=URL.createObjectURL(result.file);
-      download.href=outputURL;download.download='Sims2-Legacy-Nagori.port.zip';download.hidden=false;
-      status.textContent='PASS — ZIP64 output reopened and validated.\nEntries: '+result.entries+'\nGame entries: '+result.gameEntries+'\nOutput: '+(result.size/1073741824).toFixed(2)+' GiB\nPackage root: Sims2/\n\nTap “Save combined ZIP” to export it to Files.';
-    }catch(e){status.textContent='FAILED — '+(e&&e.message?e.message:String(e))+'\n\nThe original game ZIP was not modified. If this is a storage error, free additional device/browser storage and retry.';}
-    finally{build.disabled=false;ready();}
+      const result=await NagoriBrowserMerger.buildStream(game.files[0],engine.files[0],message=>{status.textContent=message;});
+      status.textContent='STREAM COMPLETE — '+(result.size/1073741824).toFixed(2)+' GiB sent to the browser download.\nEntries: '+result.entries+'\nGame entries: '+result.gameEntries+'\nPackage root: Sims2/\n\nThe download itself must finish in Safari. Then verify the ZIP and test import in Nagori. This experimental stream has not yet been validated on iOS.';
+    }catch(e){status.textContent='FAILED — '+(e&&e.message?e.message:String(e))+'\n\nThe original game ZIP was not modified. If a download started, delete its incomplete file before retrying.';}
+    finally{ready();}
   });
+  ready();
 })();
 </script>
 </body>
