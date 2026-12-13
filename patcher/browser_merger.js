@@ -28,7 +28,7 @@
     let p = 0; for (const b of parts) { out.set(b, p); p += b.length; } return out;
   }
   function safePath(path) {
-    const p = String(path).replace(/\\/g, '/');
+    const p = String(path).replace(/\\/g, '/').replace(/\/$/, '');
     return !!p && !p.startsWith('/') && !/^[A-Za-z]:/.test(p) &&
       !p.split('/').some(x => x === '..' || x === '.' || x === '');
   }
@@ -146,6 +146,7 @@
   }
   function centralRecord(e, name, offset, replacement) {
     const b = e.raw.slice(0, 46), oldNameLen = u16(b, 28), oldExtraLen = u16(b, 30);
+    const originalU32 = u32(b, 24), originalC32 = u32(b, 20), originalO32 = u32(b, 42);
     const oldNameStart = 46, extra = e.raw.slice(oldNameStart + oldNameLen, oldNameStart + oldNameLen + oldExtraLen);
     const comment = e.raw.slice(oldNameStart + oldNameLen + oldExtraLen);
     const nameBytes = enc.encode(name);
@@ -156,7 +157,7 @@
       b.set(put32(replacement.crc), 16); b.set(put32(replacement.bytes.length), 20); b.set(put32(replacement.bytes.length), 24);
       b.set(put16(0), 10);
     }
-    const updatedExtra = rewriteExtra(extra, u32(b, 24), u32(b, 20), u32(b, 42), offset);
+    const updatedExtra = rewriteExtra(extra, originalU32, originalC32, originalO32, offset);
     b.set(put16(nameBytes.length), 28); b.set(put16(updatedExtra.length), 30);
     b.set(put32(offset <= 0xffffffff && u32(b, 42) !== 0xffffffff ? offset : 0xffffffff), 42);
     return join([b, nameBytes, updatedExtra, comment]);
