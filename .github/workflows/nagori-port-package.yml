@@ -170,7 +170,8 @@ jobs:
               assert all(i.compress_type==zipfile.ZIP_STORED for i in z.infolist()), 'Nagori port entries must use ZIP STORE (method 0)'
               names=set(z.namelist())
               assert set(required)<=names
-          report={'status':'PACKAGE_ZIP_PASS','files':required,\n                  'archive_backed_zip64_loader':True,'game_data_extracted':False,
+          report={'status':'PACKAGE_ZIP_PASS','files':required,
+                  'archive_backed_zip64_loader':True,'game_data_extracted':False,
                   'entries':len(required),'zip_bytes':Path('dist/Sims2-Legacy-Nagori.port.zip').stat().st_size,
                   'wasm_bytes':(root/'sims2_recomp.wasm').stat().st_size,
                   'contains_game_data':False,'contains_import_marker_only':True,'contains_original_exe_or_dll':False,
