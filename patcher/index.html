@@ -25,6 +25,7 @@ button:disabled{opacity:.45}#status{white-space:pre-wrap;background:#0a1220;bord
   <input id="game" type="file" accept=".zip,application/zip">
   <label for="engine">2. Inner Sims2-Legacy-Nagori.port.zip engine package</label>
   <input id="engine" type="file" accept=".zip,application/zip">
+  <button id="test" disabled>Test streaming download (1 MiB)</button>
   <button id="build" disabled>Build and download Nagori package</button>
   <div id="status" role="status" aria-live="polite">Select both ZIP files to begin.</div>
 </div>
@@ -49,9 +50,9 @@ button:disabled{opacity:.45}#status{white-space:pre-wrap;background:#0a1220;bord
 <script>
 (function(){
   const game=document.getElementById('game'),engine=document.getElementById('engine');
-  const build=document.getElementById('build'),status=document.getElementById('status');
+  const build=document.getElementById('build'),test=document.getElementById('test'),status=document.getElementById('status');
   let controlled=!!navigator.serviceWorker.controller;
-  function ready(){build.disabled=!(controlled&&game.files&&game.files[0]&&engine.files&&engine.files[0]);}
+  function ready(){test.disabled=!controlled;build.disabled=!(controlled&&game.files&&game.files[0]&&engine.files&&engine.files[0]);}
   game.addEventListener('change',ready);engine.addEventListener('change',ready);
   if(!('serviceWorker' in navigator)){status.textContent='UNSUPPORTED — This browser does not support service workers.';}
   else{
@@ -63,6 +64,7 @@ button:disabled{opacity:.45}#status{white-space:pre-wrap;background:#0a1220;bord
       ready();
     }).catch(e=>{status.textContent='UNSUPPORTED — Service worker registration failed: '+(e.message||String(e));});
   }
+  test.addEventListener('click',async()=>{test.disabled=true;status.textContent='Starting 1 MiB streaming transport test…';try{const n=await NagoriDownloadSink.test();status.textContent='TEST STREAM SENT — '+n+' bytes. Confirm that nagori-stream-test.bin appears in Files and is exactly 1 MiB.';}catch(e){status.textContent='STREAM TEST FAILED — '+(e.message||String(e));}finally{ready();}});
   build.addEventListener('click',async()=>{
     build.disabled=true;status.textContent='Starting direct ZIP download stream…';
     try{
