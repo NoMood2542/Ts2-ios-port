@@ -32,6 +32,7 @@ button:disabled{opacity:.45}#status{white-space:pre-wrap;background:#0a1220;bord
   <button id="test1024" disabled>Test extended stream (1 GiB)</button>
   <button id="preflight" disabled>Preflight only — no output ZIP</button>
   <button id="payloadtest" disabled>Test 4 MiB game payload reads — no output ZIP</button>
+  <button id="sustainedtest" disabled>Test sustained 256 MiB game reads — no output ZIP</button>
   <button id="build" disabled>Build and download Nagori package</button>
   <div id="status" role="status" aria-live="polite">Select both ZIP files to begin.</div>
 </div>
@@ -56,9 +57,9 @@ button:disabled{opacity:.45}#status{white-space:pre-wrap;background:#0a1220;bord
 <script>
 (function(){
   const game=document.getElementById('game'),engine=document.getElementById('engine');
-  const build=document.getElementById('build'),preflight=document.getElementById('preflight'),payloadtest=document.getElementById('payloadtest'),probe=document.getElementById('probe'),test=document.getElementById('test'),test64=document.getElementById('test64'),test256=document.getElementById('test256'),test1024=document.getElementById('test1024'),status=document.getElementById('status');
+  const build=document.getElementById('build'),preflight=document.getElementById('preflight'),payloadtest=document.getElementById('payloadtest'),sustainedtest=document.getElementById('sustainedtest'),probe=document.getElementById('probe'),test=document.getElementById('test'),test64=document.getElementById('test64'),test256=document.getElementById('test256'),test1024=document.getElementById('test1024'),status=document.getElementById('status');
   let controlled=!!navigator.serviceWorker.controller;
-  function ready(){preflight.disabled=!(game.files&&game.files[0]&&engine.files&&engine.files[0]);payloadtest.disabled=!(game.files&&game.files[0]&&engine.files&&engine.files[0]);probe.disabled=!(game.files&&game.files[0]);test.disabled=!controlled;test64.disabled=!controlled;test256.disabled=!controlled;test1024.disabled=!controlled;build.disabled=!(controlled&&game.files&&game.files[0]&&engine.files&&engine.files[0]);}
+  function ready(){preflight.disabled=!(game.files&&game.files[0]&&engine.files&&engine.files[0]);payloadtest.disabled=!(game.files&&game.files[0]&&engine.files&&engine.files[0]);sustainedtest.disabled=!(game.files&&game.files[0]&&engine.files&&engine.files[0]);probe.disabled=!(game.files&&game.files[0]);test.disabled=!controlled;test64.disabled=!controlled;test256.disabled=!controlled;test1024.disabled=!controlled;build.disabled=!(controlled&&game.files&&game.files[0]&&engine.files&&engine.files[0]);}
   game.addEventListener('change',ready);engine.addEventListener('change',ready);
   if(!('serviceWorker' in navigator)){status.textContent='UNSUPPORTED — This browser does not support service workers.';}
   else{
@@ -103,6 +104,15 @@ button:disabled{opacity:.45}#status{white-space:pre-wrap;background:#0a1220;bord
   test64.addEventListener('click',async()=>{test64.disabled=true;status.textContent='Starting 64 MiB sustained streaming test…';try{const n=await NagoriDownloadSink.test(64*1024*1024,'nagori-stream-test-64MiB.bin');status.textContent='64 MiB STREAM SENT — '+n+' bytes. Confirm nagori-stream-test-64MiB.bin appears in Files and its size is exactly 64 MiB.';}catch(e){status.textContent='64 MiB STREAM TEST FAILED — '+(e.message||String(e));}finally{ready();}});
   test256.addEventListener('click',async()=>{test256.disabled=true;status.textContent='Starting 256 MiB large streaming test…';try{const n=await NagoriDownloadSink.test(256*1024*1024,'nagori-stream-test-256MiB.bin');status.textContent='256 MiB STREAM SENT — '+n+' bytes. Confirm nagori-stream-test-256MiB.bin appears in Files and its size is exactly 256 MiB.';}catch(e){status.textContent='256 MiB STREAM TEST FAILED — '+(e.message||String(e));}finally{ready();}});
   test1024.addEventListener('click',async()=>{test1024.disabled=true;status.textContent='Starting 1 GiB extended streaming test…';try{const n=await NagoriDownloadSink.test(1024*1024*1024,'nagori-stream-test-1GiB.bin');status.textContent='1 GiB STREAM SENT — '+n+' bytes. Confirm nagori-stream-test-1GiB.bin appears in Files and its size is exactly 1 GiB.';}catch(e){status.textContent='1 GiB STREAM TEST FAILED — '+(e.message||String(e));}finally{ready();}});
+  sustainedtest.addEventListener('click',async()=>{
+    sustainedtest.disabled=true;payloadtest.disabled=true;preflight.disabled=true;build.disabled=true;
+    status.textContent='Starting 256 MiB sustained source-read test in 4 MiB chunks. No output ZIP will be created…';
+    try{
+      const result=await NagoriBrowserMerger.testSustainedPayloadReads(game.files[0],engine.files[0],message=>{status.textContent=message;},256*1024*1024);
+      status.textContent='SUSTAINED PAYLOAD READ TEST PASS — no output ZIP created.\\nTotal bytes read: '+result.totalBytes.toLocaleString()+'\\nChunks: '+result.chunks+'\\nChunk maximum: '+result.chunkSize.toLocaleString()+' bytes\\nFirst: '+result.first.name+' at '+result.first.offset+'\\nLast: '+result.last.name+' at '+result.last.offset+'\\n\\nThis verifies 256 MiB of sequential source-payload reads and exact lengths only. It does not verify all payload CRCs, create an output ZIP, or prove a full 13 GB build.';
+    }catch(e){status.textContent='SUSTAINED PAYLOAD READ TEST FAILED — '+(e&&e.message?e.message:String(e))+'\\n\\nNo output ZIP was created; original archives were not modified.';}
+    finally{ready();}
+  });
   payloadtest.addEventListener('click',async()=>{
     payloadtest.disabled=true;preflight.disabled=true;build.disabled=true;
     status.textContent='Testing representative 4 MiB game payload reads. No output ZIP will be created…';
