@@ -75,7 +75,23 @@ function keyCode(e){
     F1:112,F2:113,F3:114,F4:115,F5:116,F6:117,F7:118,F8:119,F9:120,F10:121,F11:122,F12:123};
   return map[k]||0;
 }
-function call(name,...args){if(!runtimeInitialized)return false;try{Module.ccall(name,null,args.map(x=>typeof x==='number'?'number':'string'),args);return true;}catch(e){log('input bridge: '+e);return false;}}
+// Call the exported C functions directly instead of Module.ccall(). In some
+// Emscripten builds ccall's runtime assertion can fire during the transition
+// out of onRuntimeInitialized even though this page's callback has fired.
+// Keep the explicit lifecycle gate, then require the actual exported symbol.
+const missingInputExports=new Set();
+function call(name,...args){
+  if(!runtimeInitialized)return false;
+  const fn=Module['_'+name];
+  if(typeof fn!=='function'){
+    if(!missingInputExports.has(name)){
+      missingInputExports.add(name);
+      log('Input export unavailable after WASM initialization: _'+name);
+    }
+    return false;
+  }
+  try{fn(...args);return true;}catch(e){log('input bridge: '+e);return false;}
+}
 function point(e){
   const r=view.getBoundingClientRect();
   return [Math.max(0,Math.min(1023,Math.round((e.clientX-r.left)*1024/r.width))),
