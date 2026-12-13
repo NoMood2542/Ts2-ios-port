@@ -3,7 +3,6 @@ import Foundation
 enum PortBuildError: LocalizedError {
     case invalidZip(String)
     case incompleteGame(String)
-    case compressedSource(Int)
     case unsupportedBase(String)
     case collision(String)
     case io(String)
@@ -12,8 +11,6 @@ enum PortBuildError: LocalizedError {
         switch self {
         case .invalidZip(let s): return "Invalid ZIP: \(s)"
         case .incompleteGame(let s): return "The selected game archive is incomplete: \(s)"
-        case .compressedSource(let n):
-            return "Safe in-place mode is not possible: \(n) game entries use compression. No changes were made. A full STORE-format rebuild would need additional storage."
         case .unsupportedBase(let s): return "Engine package problem: \(s)"
         case .collision(let s): return "The game archive already contains a file named \(s). No changes were made."
         case .io(let s): return "File operation failed: \(s)"
