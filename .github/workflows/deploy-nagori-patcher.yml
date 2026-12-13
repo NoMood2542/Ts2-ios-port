@@ -1,43 +1,61 @@
-name: Validate Sims 2 Nagori patcher retirement page
+name: Validate Sims 2 Nagori browser merger
 on:
   workflow_dispatch:
-  push:
+  pull_request:
     branches: [main]
+    paths:
+      - patcher/**
+      - ios/ZipOverlayBuilder/NagoriIndex.html
+      - .github/workflows/deploy-nagori-patcher.yml
+  push:
+    branches: [main, browser-zip64-merger, fix/browser-zero-copy-zip-overlay, fix/nagori-canonical-root-import]
     paths:
       - patcher/**
       - .github/workflows/deploy-nagori-patcher.yml
 permissions:
   contents: read
 concurrency:
-  group: nagori-patcher-validation
+  group: nagori-browser-merger-validation
   cancel-in-progress: true
 jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Validate retired browser patcher notice
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax check
+        run: node --check patcher/browser_merger.js
+      - name: Canonical-root ZIP64 merger syntax and regression tests
+        run: |
+          node --check patcher/browser_merger.js
+          node patcher/test_browser_merger.js
+      - name: Validate browser UI
         run: |
           set -euo pipefail
           test -s patcher/index.html
-          grep -q 'OLD BROWSER PATCHER DISABLED' patcher/index.html
-          grep -q 'native iOS helper' patcher/index.html
-          grep -q 'ZIP STORE (method 0)' patcher/index.html
-          grep -q 'build-nagori-inplace-builder.yml' patcher/index.html
+          test -s patcher/overlay.html
+          test -s patcher/nagori-index.html
+          grep -q 'Fast ZIP64 Builder' patcher/overlay.html
+          grep -q 'browser_merger.js' patcher/overlay.html
+          grep -q 'NagoriBrowserMerger.buildStream' patcher/overlay.html
+          grep -q 'Canonical output root: Sims2/' patcher/overlay.html
+          grep -q 'Build and download port ZIP' patcher/overlay.html
           python3 - <<'PY'
           from html.parser import HTMLParser
           from pathlib import Path
           class Check(HTMLParser):
               def __init__(self):
                   super().__init__()
-                  self.title=False
-                  self.links=0
+                  self.inputs=set()
+                  self.scripts=0
               def handle_starttag(self,tag,attrs):
-                  if tag=="a": self.links+=1
-              def handle_data(self,data):
-                  if "Sims 2 Nagori in-place builder" in data: self.title=True
-          p=Check()
-          p.feed(Path("patcher/index.html").read_text())
-          assert p.title and p.links >= 2
-          print("PASS: retired browser patcher page points users to native builder")
+                  a=dict(attrs)
+                  if tag=="input": self.inputs.add(a.get("id"))
+                  if tag=="script": self.scripts+=1
+          p=Check(); p.feed(Path("patcher/index.html").read_text())
+          assert {"game","engine"} <= p.inputs
+          assert p.scripts >= 2
+          print("PASS: browser merger UI exposes both ZIP inputs and local merger script")
           PY
