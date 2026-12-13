@@ -25,7 +25,7 @@ struct ContentView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     Text("Attach the Nagori engine to your existing Sims 2 ZIP.")
                         .font(.title2.bold())
-                    Text("Select the original game ZIP and the inner Nagori engine ZIP. The builder appends the engine and a new ZIP64 index directly to the selected archive. It does not copy, decompress, or rewrite the 13 GB game payload, and it does not need another 13 GB of temporary storage.")
+                    Text("Select the original game ZIP and the inner Nagori engine ZIP. The builder appends the engine and a new ZIP64 index directly to the selected archive. It does not copy, decompress, or rewrite the 13 GB game payload, and it does not need another 13 GB of temporary storage. The selected original ZIP is modified in place; keep a backup if you need the untouched archive.")
                         .foregroundStyle(.secondary)
 
                     fileCard(
@@ -47,14 +47,14 @@ struct ContentView: View {
                     } label: {
                         HStack {
                             if isBuilding { ProgressView().tint(.white) }
-                            Text(isBuilding ? "Rebuilding…" : "Build / Repair ZIP")
+                            Text(isBuilding ? "Appending engine…" : "Build Port ZIP")
                                 .fontWeight(.bold)
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 15)
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(isBuilding || sourceURL == nil)
+                    .disabled(isBuilding || sourceURL == nil || engineURL == nil)
 
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Status").font(.headline)
