@@ -37,7 +37,7 @@ struct ContentView: View {
 
                     fileCard(
                         title: "2. Nagori engine package",
-                        subtitle: "Required only for the first build. For a ZIP you already built, leave this empty and select only that ZIP above.",
+                        subtitle: "Choose the inner Sims2-Legacy-Nagori.port.zip engine package, not the outer GitHub artifact wrapper.",
                         file: engineURL,
                         action: { choosingEngine = true }
                     )
@@ -201,7 +201,7 @@ struct ContentView: View {
                 }
             } catch {
                 DispatchQueue.main.async {
-                    self.status = "BUILD STOPPED\n\(error.localizedDescription)\n\nThe selected ZIP is preserved when rebuilding fails before replacement."
+                    self.status = "BUILD STOPPED\n\(error.localizedDescription)\n\nThe append is rolled back to the original ZIP size when the operation fails."
                     self.isBuilding = false
                 }
             }
