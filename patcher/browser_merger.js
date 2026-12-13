@@ -58,19 +58,30 @@
     }
   }
   async function readRangeWithRetry(file, offset, length) {
-    // Avoid WebKit's failing forward-only Blob stream path. Each payload block is
-    // an independent bounded Blob range, using arrayBuffer with FileReader fallback.
+    // iOS Files-backed Safari can reject tiny Blob slices even when the surrounding
+    // file region is readable. Retry with a coalesced 4 MiB-aligned window and
+    // return only the requested subrange instead of repeating the same tiny read.
     let lastError;
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         const bytes = await read(file, offset, length);
-        if (bytes.byteLength !== length) {
-          throw Error('Short range read: expected ' + length + ' bytes, received ' + bytes.byteLength);
-        }
+        if (bytes.byteLength !== length) throw Error('Short range read: expected ' + length + ' bytes, received ' + bytes.byteLength);
         return bytes;
       } catch (error) {
         lastError = error;
-        if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 200 * (attempt + 1)));
+        if (attempt < 2) {
+          try {
+            const windowStart = Math.floor(offset / CHUNK) * CHUNK;
+            const windowEnd = Math.min(file.size, Math.max(offset + length, windowStart + CHUNK));
+            const window = await read(file, windowStart, windowEnd - windowStart);
+            const from = offset - windowStart, to = from + length;
+            if (to > window.byteLength) throw Error('Coalesced range returned fewer bytes than requested.');
+            return window.subarray(from, to);
+          } catch (windowError) {
+            lastError = windowError;
+          }
+          await new Promise(resolve => setTimeout(resolve, 250 * (attempt + 1)));
+        }
       }
     }
     throw Error('Range read failed after 3 attempts at byte ' + offset +
