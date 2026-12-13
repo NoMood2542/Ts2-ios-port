@@ -439,7 +439,7 @@
               const cause = error && error.message ? error.message : String(error);
               throw Error('SOURCE READ FAILED — ' + sourceLabel + '; member="' + e.name +
                 '"; offset=' + pos + '; requested=' + n + ' bytes; remaining=' + remaining +
-                ' bytes; mode=' + (archive === plan.source ? 'sequential File.stream()' : 'Blob.slice') +
+                ' bytes; mode=' + (archive === plan.source ? 'Blob.slice range + retry' : 'Blob.slice range + retry') +
                 '; cause=' + cause);
             }
             await sink.write(block);
