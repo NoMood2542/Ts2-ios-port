@@ -34,7 +34,28 @@
   }
   async function read(file, offset, length) {
     if (offset < 0 || length < 0 || offset + length > file.size) throw Error('ZIP read outside file bounds');
-    return new Uint8Array(await file.slice(offset, offset + length).arrayBuffer());
+    const blob = file.slice(offset, offset + length);
+    try {
+      return new Uint8Array(await blob.arrayBuffer());
+    } catch (arrayBufferError) {
+      // iOS Safari can fail Blob.arrayBuffer() on file-picker-backed Files.
+      // Use the older FileReader path as a compatibility fallback.
+      if (typeof FileReader === 'undefined') throw arrayBufferError;
+      try {
+        const buffer = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(reader.error || Error('FileReader read failed'));
+          reader.onabort = () => reject(Error('FileReader read aborted'));
+          reader.readAsArrayBuffer(blob);
+        });
+        return new Uint8Array(buffer);
+      } catch (fileReaderError) {
+        const a = arrayBufferError && arrayBufferError.message ? arrayBufferError.message : String(arrayBufferError);
+        const b = fileReaderError && fileReaderError.message ? fileReaderError.message : String(fileReaderError);
+        throw Error('Blob.arrayBuffer failed (' + a + '); FileReader fallback failed (' + b + ')');
+      }
+    }
   }
   function extraFields(bytes) {
     const out = []; let p = 0;
