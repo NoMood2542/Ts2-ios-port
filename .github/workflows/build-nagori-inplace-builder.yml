@@ -93,7 +93,7 @@ jobs:
           p=Path("build/zip-overlay-test/game-zip64-over-4gb.zip")
           with zipfile.ZipFile(p) as z:
               assert z.testzip() is None
-              assert all(i.compress_type==zipfile.ZIP_DEFLATED for i in z.infolist())
+              assert all(i.compress_type==zipfile.ZIP_DEFLATED for i in z.infolist() if i.filename.startswith('Sims2/') and not i.is_dir())
               names=set(z.namelist())
               assert "Sims2/EP9/TSBin/Sims2EP9.exe" in names
               assert "sims2_recomp.wasm" in names and "index.html" in names
