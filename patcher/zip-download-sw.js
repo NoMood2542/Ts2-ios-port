@@ -7,6 +7,7 @@ self.addEventListener('message',event=>{
   const m=event.data||{};
   if(m.type!=='connect'||!m.token||!event.ports[0])return;
   const port=event.ports[0];connections.set(m.token,port);
+  if(!streams.has(m.token))streams.set(m.token,{queue:[],waiter:null,closed:false,error:null});
   port.onmessage=ev=>{
     const msg=ev.data||{},s=streams.get(m.token);
     if(!s)return;
@@ -22,7 +23,7 @@ self.addEventListener('fetch',event=>{
   if(!url.pathname.startsWith(prefix))return;
   const token=url.pathname.slice(prefix.length),port=connections.get(token);
   if(!port){event.respondWith(new Response('Download session missing. Reload the merger and retry.',{status:503}));return;}
-  const state={queue:[],waiter:null,closed:false,error:null};
+  const state=streams.get(token)||{queue:[],waiter:null,closed:false,error:null};
   streams.set(token,state);
   const body=new ReadableStream({
     async pull(controller){
