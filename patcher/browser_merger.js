@@ -272,7 +272,7 @@
     const game = source.entries
       .filter(e => !e.isDirectory)
       .map(e => ({ ...e, outputName: renamedGamePath(e.name, root) }))
-      .filter(e => /^(Base|EP[1-9]|SP[1-7])\//.test(e.outputName))
+      .filter(e => /^Sims2\/(Base|EP[1-9]|SP[1-7])\//.test(e.outputName))
       .sort((a,b)=>a.outputName.localeCompare(b.outputName));
     if (root && root !== 'Sims2') {
       for (const e of source.entries) {
