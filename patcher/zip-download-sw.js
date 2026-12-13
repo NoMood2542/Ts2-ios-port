@@ -41,7 +41,7 @@ self.addEventListener('fetch',event=>{
   },{highWaterMark:1});
   const headers=new Headers({
     'Content-Type':'application/zip',
-    'Content-Disposition':'attachment; filename="Sims2-Legacy-Nagori.port.zip"',
+    'Content-Disposition':'attachment; filename="'+(url.searchParams.get('filename')||'download.zip').replace(/[^A-Za-z0-9._-]/g,'_')+'"',
     'Cache-Control':'no-store'
   });
   event.respondWith(new Response(body,{status:200,headers}));
