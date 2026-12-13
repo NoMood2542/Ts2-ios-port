@@ -400,24 +400,91 @@ enum ZipOverlayBuilder {
             end.le(UInt32(0xffffffff)); end.le(UInt32(0xffffffff)); end.le(UInt16(0))
             try sourceHandle.write(contentsOf: end)
             try sourceHandle.synchronize()
+            progress("Engine appended. Reopening and validating the ZIP64 package without copying the game payload…")
+            let completed = try ZipArchive.open(sourceURL)
+            let completedRoot = try verifyAppendedPackage(
+                original: source,
+                completed: completed,
+                expectedRoot: root,
+                updatedIndexHTML: updatedIndexHTML,
+                appendedNames: appendEntries.map { $0.0 }
+            )
             try markJournalCommitted(fileName: sourceURL.lastPathComponent, originalSize: originalSize)
             clearJournal()
-            progress("Initial package assembly complete; normalizing the game directory to Sims2/…")
-            try? sourceHandle.close()
-            try? engineHandle.close()
-            source = try ZipArchive.open(sourceURL)
-            return try repairExistingPackage(
-                sourceURL: sourceURL,
-                source: source,
-                updatedIndexHTML: updatedIndexHTML,
-                progress: progress
-            )
+            progress("PASS: ZIP64 package reopened; original game payloads remain at their original offsets.")
+            return completedRoot
         } catch {
             try? sourceHandle.truncate(atOffset: originalSize)
             try? sourceHandle.synchronize()
             clearJournal()
             throw error
         }
+    }
+
+    private static func verifyAppendedPackage(
+        original: ZipArchive,
+        completed: ZipArchive,
+        expectedRoot: String,
+        updatedIndexHTML: Data,
+        appendedNames: [String]
+    ) throws -> String {
+        guard completed.entries.count == original.entries.count + appendedNames.count else {
+            throw PortBuildError.invalidZip("completed ZIP entry count does not match original plus appended engine entries")
+        }
+        guard Set(completed.entries.map { $0.name }).count == completed.entries.count else {
+            throw PortBuildError.invalidZip("completed ZIP contains duplicate paths")
+        }
+        let completedByName = Dictionary(uniqueKeysWithValues: completed.entries.map { ($0.name, $0) })
+
+        // The game archive is never recopied: every original member must retain
+        // its exact local-header offset, compression method, sizes and CRC.
+        for entry in original.entries {
+            guard let retained = completedByName[entry.name],
+                  retained.localOffset == entry.localOffset,
+                  retained.method == entry.method,
+                  retained.compressedSize == entry.compressedSize,
+                  retained.uncompressedSize == entry.uncompressedSize,
+                  retained.crc32 == entry.crc32 else {
+                throw PortBuildError.invalidZip("original game entry changed during overlay: \(entry.name)")
+            }
+        }
+
+        for name in appendedNames {
+            guard completedByName[name] != nil else {
+                throw PortBuildError.invalidZip("appended engine entry is missing: \(name)")
+            }
+        }
+
+        let prefix = expectedRoot.isEmpty ? "" : expectedRoot + "/"
+        for suffix in required {
+            guard completedByName[prefix + suffix] != nil else {
+                throw PortBuildError.incompleteGame("completed package is missing game file \(prefix + suffix)")
+            }
+        }
+
+        guard let portEntry = completedByName["port.json"],
+              portEntry.method == 0,
+              portEntry.flags & 0x0009 == 0,
+              portEntry.compressedSize == portEntry.uncompressedSize,
+              let manifest = try JSONSerialization.jsonObject(with: completed.data(for: portEntry)) as? [String: Any],
+              let data = manifest["data"] as? [[String: Any]],
+              data.count == 1,
+              data[0]["kind"] as? String == "pc-folder",
+              data[0]["root"] as? String == (expectedRoot.isEmpty ? "." : expectedRoot),
+              data[0]["required"] as? [String] == ["Base/TSData/Control/control0.dat"] else {
+            throw PortBuildError.unsupportedBase("completed port.json does not match the detected game-folder root")
+        }
+
+        guard let indexEntry = completedByName["index.html"],
+              try completed.data(for: indexEntry) == updatedIndexHTML else {
+            throw PortBuildError.invalidZip("completed package does not contain the updated Nagori launcher")
+        }
+        guard completedByName["sims2_recomp.wasm"] != nil,
+              completedByName["sims2_recomp.js"] != nil else {
+            throw PortBuildError.unsupportedBase("completed package is missing the Sims 2 WebAssembly engine")
+        }
+
+        return expectedRoot.isEmpty ? "." : expectedRoot
     }
 
     private static func repairExistingPackage(
