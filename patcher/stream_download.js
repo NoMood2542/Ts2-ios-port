@@ -53,6 +53,6 @@
       }
     };
   }
-  async function test(){const sink=create('nagori-stream-test.bin');const chunk=new Uint8Array(256*1024);for(let i=0;i<chunk.length;i++)chunk[i]=i&255;for(let n=0;n<4;n++)await sink.write(chunk);await sink.close();return 1048576;}
+  async function test(totalBytes=1048576,filename='nagori-stream-test.bin'){if(!Number.isSafeInteger(totalBytes)||totalBytes<=0||totalBytes%(256*1024)!==0)throw Error('Test size must be a positive multiple of 256 KiB');const sink=create(filename);const chunk=new Uint8Array(256*1024);for(let i=0;i<chunk.length;i++)chunk[i]=i&255;for(let offset=0;offset<totalBytes;offset+=chunk.length)await sink.write(chunk);await sink.close();return totalBytes;}
   root.NagoriDownloadSink={create,test};
 })(window);
