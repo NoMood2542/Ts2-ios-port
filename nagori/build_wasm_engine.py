@@ -210,7 +210,7 @@ def main():
         "emcc", *map(str, objects), f"-O{opt_level}", "-pthread", "-msimd128",
         "-sUSE_ZLIB=1", "-sFULL_ES3=1", "-sWASMFS", "-sFORCE_FILESYSTEM",
         "-sMIN_WEBGL_VERSION=2", "-sMAX_WEBGL_VERSION=2",
-        "-sPROXY_TO_PTHREAD=1", "-sOFFSCREENCANVAS_SUPPORT=1",
+        "-sPROXY_TO_PTHREAD=1", "-sOFFSCREENCANVAS_SUPPORT=1", "-sOFFSCREEN_FRAMEBUFFER=1",
         "-sPTHREAD_POOL_SIZE=8", "-sALLOW_MEMORY_GROWTH=1",
         "-sINITIAL_MEMORY=268435456", "-sMAXIMUM_MEMORY=2147483648",
         "-sSTACK_SIZE=67108864", "-sDEFAULT_PTHREAD_STACK_SIZE=8388608",
