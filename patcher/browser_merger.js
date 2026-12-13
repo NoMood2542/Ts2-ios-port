@@ -362,21 +362,38 @@
     return total;
   }
   async function buildStream(sourceFile, engineFile, onProgress) {
+    let stage = 'initialization';
+    const report = message => { if (onProgress) onProgress('STAGE=' + stage + ' — ' + message); };
     if (!root.NagoriDownloadSink) throw Error('Streaming download helper did not load.');
     // Complete all archive parsing and package validation before triggering a browser download.
-    // A bad input must fail without creating a partial/empty download in Safari's download list.
-    const plan = await prepare(sourceFile, engineFile);
+    // A bad input must fail without creating an empty download in Safari's download list.
+    let plan;
+    try {
+      stage = 'preflight-parse-and-validate';
+      report('Parsing source and engine ZIP metadata.');
+      plan = await prepare(sourceFile, engineFile);
+      stage = 'preflight-size-calculation';
+    } catch (error) {
+      throw Error('BUILD FAILED at ' + stage + ': ' + (error && error.message ? error.message : String(error)));
+    }
     const expectedSize = calculateOutputLength(plan);
-    if (onProgress) onProgress('Preflight complete. Exact ZIP length: ' + expectedSize.toLocaleString() + ' bytes (' + (expectedSize / 1073741824).toFixed(2) + ' GiB). Starting download…');
+    report('Preflight complete. Exact ZIP length: ' + expectedSize.toLocaleString() + ' bytes (' + (expectedSize / 1073741824).toFixed(2) + ' GiB). Starting download…');
     // Read the game archive through one forward-only stream. This avoids repeated random Blob.slice reads,
     // which have failed on iOS Safari even for tiny payload ranges from Files-selected ZIPs.
-    const sourceReader = createSequentialReader(plan.source.file);
-    const sink = root.NagoriDownloadSink.create('Sims2-Legacy-Nagori.port.zip', expectedSize);
+    stage = 'source-stream-initialization';
+    let sourceReader;
+    try { sourceReader = createSequentialReader(plan.source.file); }
+    catch (error) { throw Error('BUILD FAILED at ' + stage + ': ' + (error && error.message ? error.message : String(error))); }
+    stage = 'download-sink-initialization';
+    let sink;
+    try { sink = root.NagoriDownloadSink.create('Sims2-Legacy-Nagori.port.zip', expectedSize); }
+    catch (error) { throw Error('BUILD FAILED at ' + stage + ': ' + (error && error.message ? error.message : String(error))); }
     const newOffsets = new Map(), central = [];
     let outOffset = 0, done = 0;
     try {
       for (const item of plan.output) {
         const e = item.entry, replacement = item.replacement;
+        stage = 'writing-entry:' + item.name;
         const nameBytes = enc.encode(item.name);
         let local;
         if (replacement) {
@@ -397,7 +414,10 @@
           await sink.write(header); await sink.write(nameBytes); await sink.write(e.localExtra);
           outOffset += header.length + nameBytes.length + e.localExtra.length;
           let pos = e.dataOffset, remaining = e.compressedSize, copiedCRC = 0xffffffff;
-          if (archive === plan.source) await sourceReader.skipTo(e.dataOffset);
+          if (archive === plan.source) {
+            try { await sourceReader.skipTo(e.dataOffset); }
+            catch (error) { throw Error('SOURCE STREAM SEEK FAILED — GAME ZIP; member="' + e.name + '"; target=' + e.dataOffset + '; readerPosition=' + sourceReader.position + '; cause=' + (error && error.message ? error.message : String(error))); }
+          }
           while (remaining > 0) {
             const n = Math.min(CHUNK, remaining);
             let block;
