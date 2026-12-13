@@ -202,7 +202,7 @@
       ['port.json', { bytes: portBytes, crc: crc32(portBytes) }],
       ['README.txt', { bytes: readmeBytes, crc: crc32(readmeBytes) }]
     ]);
-    const srcByName = new Map(source.entries.map(e => [e.name, e]));
+    const srcByName = new Map(game.map(e => [e.outputName, e]));
     const append = engine.entries.filter(e => !e.isDirectory && e.name !== MARKER && e.name !== 'README.txt' && e.name !== 'index.html' && e.name !== 'port.json');
     // Reuse a source member only when it is byte-identical by ZIP metadata.
     // A differing same-path member is a real collision and must not be silently overwritten.
