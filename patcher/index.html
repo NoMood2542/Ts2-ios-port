@@ -31,7 +31,7 @@ button:disabled{opacity:.45}#status{white-space:pre-wrap;background:#0a1220;bord
 </div>
 <div class="card warning">
   <strong>Important storage requirement</strong>
-  <p>The browser cannot modify a selected Files ZIP in place. It stages a new output file in Safari's private browser storage. Allow enough space for the expanded, uncompressed game payload plus the engine and overhead. A 13 GB compressed source may produce a substantially larger output. The merger estimates the required OPFS space before writing.</p>
+  <p>The browser cannot modify a selected Files ZIP in place. It stages a new output file in Safari's private browser storage. Allow enough space for the expanded, uncompressed game payload plus the engine and overhead. A 13 GB compressed source may produce a substantially larger output. The merger estimates the required OPFS space before writing and reports the current file while processing large entries.</p>
   <p>Keep Safari open and the iPhone awake while building. Do not switch apps during the copy. The original ZIP is never changed.</p>
 </div>
 <div class="card">
@@ -39,7 +39,7 @@ button:disabled{opacity:.45}#status{white-space:pre-wrap;background:#0a1220;bord
   <ul>
     <li>Reads ZIP and ZIP64 central directories.</li>
     <li>Validates the three required Sims 2 game files and the Nagori engine package.</li>
-    <li>Normalizes the game tree to <code>Sims2/</code> and updates <code>port.json</code>.</li>
+    <li>Writes <code>port.json</code> first, then sorted engine files, then sorted game files under <code>Sims2/</code>; omits explicit directory entries to match the desktop builder.</li>
     <li>Copies STORE payloads and streams DEFLATE payloads into STORE output in bounded chunks (Nagori ZIP-0).</li>
     <li>Writes a new ZIP64 directory and reopens the output to check required paths and manifest.</li>
   </ul>
