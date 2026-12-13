@@ -26,50 +26,107 @@ UA = "NagoriRemoteZipExtractor/1.0"
 
 class RangeReader:
     def __init__(self, url: str):
+        self.source_url = url
         self.url = url
         self.requests = 0
         self.bytes_read = 0
-        req = urllib.request.Request(url, headers={"User-Agent": UA}, method="HEAD")
+        req = urllib.request.Request(
+            url,
+            headers={"User-Agent": UA, "Accept-Encoding": "identity"},
+            method="HEAD",
+        )
         with urllib.request.urlopen(req, timeout=45) as response:
             self.size = int(response.headers["Content-Length"])
             self.etag = response.headers.get("ETag")
+            self.last_modified = response.headers.get("Last-Modified")
             self.accept_ranges = response.headers.get("Accept-Ranges", "")
+            # Send Range requests to the resolved object URL, not through a
+            # redirecting download page/CDN entry point. Some redirect handlers
+            # strip or fail to forward Range headers.
+            self.url = response.geturl()
         if self.size <= 0 or self.accept_ranges.lower() != "bytes":
-            raise RuntimeError("Origin does not advertise byte ranges")
+            raise RuntimeError(
+                "Resolved origin does not advertise byte ranges "
+                f"(size={self.size}, accept_ranges={self.accept_ranges!r}, "
+                f"url={self.url!r})"
+            )
+
+    def _refresh_url(self) -> None:
+        """Refresh a possibly expiring CDN redirect without changing the file."""
+        req = urllib.request.Request(
+            self.source_url,
+            headers={"User-Agent": UA, "Accept-Encoding": "identity"},
+            method="HEAD",
+        )
+        with urllib.request.urlopen(req, timeout=45) as response:
+            refreshed_size = int(response.headers["Content-Length"])
+            refreshed_etag = response.headers.get("ETag")
+            if refreshed_size != self.size:
+                raise RuntimeError(
+                    f"Remote archive size changed: {self.size} -> {refreshed_size}"
+                )
+            if self.etag and refreshed_etag and self.etag != refreshed_etag:
+                raise RuntimeError("Remote archive ETag changed during extraction")
+            self.url = response.geturl()
 
     def read(self, start: int, end: int) -> bytes:
         if start < 0 or end < start or end >= self.size:
             raise ValueError(f"Invalid range {start}-{end} for {self.size}-byte object")
         expected = f"bytes {start}-{end}/{self.size}"
         last_error = None
-        for attempt in range(3):
-            url = self.url
+        length = end - start + 1
+
+        # Avoid mutating the CDN URL with cache-busting query parameters: some
+        # download hosts use signed redirect URLs where extra query parameters
+        # invalidate the signature. Instead, retry with cache directives and
+        # a validator while keeping the exact resolved object URL.
+        for attempt in range(4):
             headers = {
                 "Range": f"bytes={start}-{end}",
                 "User-Agent": UA,
+                "Accept": "*/*",
                 "Accept-Encoding": "identity",
-                "Cache-Control": "no-cache",
-                "Pragma": "no-cache",
+                "Connection": "close",
             }
-            # Retry through a cache-busting URL when the CDN serves a stale
-            # full-object 200 response instead of the requested byte range.
-            if attempt:
-                separator = "&" if "?" in url else "?"
-                url = f"{url}{separator}nagori_range_retry={attempt}"
-            req = urllib.request.Request(url, headers=headers)
-            with urllib.request.urlopen(req, timeout=90) as response:
-                got = response.headers.get("Content-Range", "")
-                if response.status == 206 and got == expected:
-                    data = response.read(end - start + 1)
-                    break
-                last_error = f"HTTP {response.status}, Content-Range={got!r}, expected={expected!r}"
-        else:
-            raise RuntimeError(f"Range not honored after retries: {last_error}")
-        if len(data) != end - start + 1:
-            raise RuntimeError(f"Short range: got {len(data)}, expected {end-start+1}")
-        self.requests += 1
-        self.bytes_read += len(data)
-        return data
+            if attempt == 1:
+                headers["Cache-Control"] = "no-cache, no-store, max-age=0"
+                headers["Pragma"] = "no-cache"
+            elif attempt == 2:
+                if self.etag and not self.etag.startswith("W/"):
+                    headers["If-Range"] = self.etag
+                elif self.last_modified:
+                    headers["If-Range"] = self.last_modified
+                headers["Cache-Control"] = "no-cache"
+            elif attempt == 3:
+                self._refresh_url()
+                headers["Cache-Control"] = "no-cache"
+                if self.etag and not self.etag.startswith("W/"):
+                    headers["If-Range"] = self.etag
+                elif self.last_modified:
+                    headers["If-Range"] = self.last_modified
+
+            req = urllib.request.Request(self.url, headers=headers)
+            try:
+                with urllib.request.urlopen(req, timeout=90) as response:
+                    got = response.headers.get("Content-Range", "")
+                    if response.status == 206 and got == expected:
+                        data = response.read(length)
+                        if len(data) != length:
+                            raise RuntimeError(
+                                f"Short range: got {len(data)}, expected {length}"
+                            )
+                        self.requests += 1
+                        self.bytes_read += len(data)
+                        return data
+                    last_error = (
+                        f"HTTP {response.status}, Content-Range={got!r}, "
+                        f"Content-Length={response.headers.get('Content-Length')!r}, "
+                        f"final_url={response.geturl()!r}, expected={expected!r}"
+                    )
+            except Exception as exc:
+                last_error = f"{type(exc).__name__}: {exc}"
+
+        raise RuntimeError(f"Range not honored after retries: {last_error}")
 
 def zip_directory(reader: RangeReader):
     tail_size = min(reader.size, 65557)
