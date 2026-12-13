@@ -241,7 +241,9 @@ async function start(){
     for(const dir of plan.dirs)mkdir(dir);
     const created=glue.createFiles({Module,mainFs,backend,files:plan.files,log});
     if(created.failed)throw new Error('WasmFS could not create '+created.failed+' game files');
-    log('Mounted '+created.created+' files ('+(plan.bytes/1073741824).toFixed(2)+' GiB logical)');
+    const bound=mainFs.count();
+    log('Mounted '+created.created+' files; '+bound+' main-thread bindings ('+(plan.bytes/1073741824).toFixed(2)+' GiB logical)');
+    if(bound!==created.created)throw new Error('WasmFS binding mismatch: created '+created.created+', bound '+bound);
     FS.chdir('/Sims2');
     const boot={
       ufrontChannel:'nagori',base:'/disc-files/',backend,
