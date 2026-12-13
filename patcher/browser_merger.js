@@ -444,11 +444,13 @@
         done++;
         if (done % 100 === 0 || done === plan.output.length) onProgress('Copied ' + done + '/' + plan.output.length + ' ZIP entries; ' + (outOffset / 1073741824).toFixed(2) + ' GiB written.');
       }
+      stage = 'writing-central-directory';
       const cdOffset = outOffset, cdBytes = join(central);
       await sink.write(cdBytes); outOffset += cdBytes.length;
       const end = writeZip64End(plan.output.length, cdBytes.length, cdOffset, outOffset, plan.source.comment);
       await sink.write(end); outOffset += end.length;
       if (outOffset !== expectedSize) throw Error('Output length mismatch: expected ' + expectedSize + ' bytes, wrote ' + outOffset + ' bytes.');
+      stage = 'closing-download';
       await sink.close();
     } catch (error) {
       try { await sink.abort(); } catch (_) {}
