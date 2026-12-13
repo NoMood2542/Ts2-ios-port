@@ -223,7 +223,7 @@
       e.descriptor = new Uint8Array();
       if (e.flags & 8) e.descriptor = await readDescriptor(file, e);
     }
-    return { file, entries, cd, comment: tail.slice(ep + 22) };
+    return { file, entries, cd, comment: tail.slice(ep + 22), centralDirectoryOffset: cdOffset };
   }
   async function readDescriptor(file, e) {
     const at = e.dataOffset + e.compressedSize, first = await read(file, at, 4);
