@@ -1,6 +1,11 @@
 name: Validate Sims 2 Nagori browser merger
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - patcher/**
+      - .github/workflows/deploy-nagori-patcher.yml
   push:
     branches: [main, browser-zip64-merger]
     paths:
