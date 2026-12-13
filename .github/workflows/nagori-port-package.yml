@@ -36,6 +36,7 @@ jobs:
           const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
           if(!scripts.length) throw new Error('No inline loader script');
           for(const s of scripts) new vm.Script(s[1]);
+          if(!/let runtimeInitialized=false/.test(html)||!/onRuntimeInitialized:\(\)=>\{runtimeInitialized=true/.test(html)||!/function call\(name,\.\.\.args\)\{if\(!runtimeInitialized\)return false;/.test(html)) throw new Error('Native input must be gated until Emscripten runtime initialization');
           JSON.parse(fs.readFileSync('nagori/port.windows.template.json','utf8'));
           console.log('PASS: page JavaScript and import manifest parse');
           JS
