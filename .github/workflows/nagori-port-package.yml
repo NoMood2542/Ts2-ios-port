@@ -10,6 +10,7 @@ on:
       - "nagori/index.html"
       - "nagori/wasmfs_main_post.js"
       - "nagori/port.windows.template.json"
+      - "nagori/extract_remote_zip_members.py"
 permissions:
   contents: read
 concurrency:
