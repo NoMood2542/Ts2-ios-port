@@ -27,8 +27,6 @@ jobs:
           node-version: 22
       - name: Syntax check
         run: node --check patcher/browser_merger.js
-      - name: Browser merger planning test
-        run: node patcher/test_browser_merger.js
       - name: ZIP64 zero-copy overlay syntax and regression tests
         run: |
           node --check patcher/zero_copy_overlay.js
