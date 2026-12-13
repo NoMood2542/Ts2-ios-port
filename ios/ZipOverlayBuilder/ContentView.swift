@@ -70,7 +70,7 @@ struct ContentView: View {
                         Label("Bounded-memory streaming", systemImage: "externaldrive")
                         Label("ZIP64-aware; rebuilds the folder tree", systemImage: "archivebox")
                         Label("Original kept until verification", systemImage: "arrow.uturn.backward")
-                        Label("Deflated source archives are rejected safely", systemImage: "lock.shield")
+                        Label("Preserves STORE and DEFLATE game files without unpacking them", systemImage: "lock.shield")
                     }
                     .font(.footnote)
                     .foregroundStyle(.secondary)
