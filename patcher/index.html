@@ -4,38 +4,173 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#111827">
-<title>Sims 2 Nagori In-place Builder</title>
+<title>Sims 2 Legacy — Nagori Browser Merger</title>
 <style>
 :root{color-scheme:dark;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#0b1020;color:#f3f4f6}
-*{box-sizing:border-box}body{margin:0;padding:28px 18px 48px;max-width:760px;margin-inline:auto}
-h1{font-size:clamp(28px,6vw,40px);margin:12px 0}p{color:#c3ccda;line-height:1.55}
-.card{background:#151d2e;border:1px solid #34445f;border-radius:18px;padding:20px;margin:16px 0}
-a{color:#9dc4ff;word-break:break-word}.status{display:inline-block;padding:5px 10px;border:1px solid #b98542;border-radius:99px;color:#ffd59b;font-size:12px}
-li{margin:9px 0;color:#c3ccda}
+*{box-sizing:border-box}body{margin:0 auto;padding:24px 16px 48px;max-width:760px}
+h1{font-size:clamp(27px,6vw,38px);line-height:1.12;margin:12px 0}p,li{color:#c5cede;line-height:1.55}
+.card{background:#151d2e;border:1px solid #34445f;border-radius:18px;padding:18px;margin:16px 0}
+label{display:block;font-weight:650;margin:15px 0 8px}
+input[type=file]{display:block;width:100%;padding:12px;background:#0d1525;border:1px solid #40516e;border-radius:12px;color:#dce5f5}
+button,a.download{display:block;width:100%;border:0;border-radius:12px;padding:15px 18px;margin-top:16px;background:#3979d6;color:white;font-size:16px;font-weight:700;text-align:center;text-decoration:none}
+button:disabled{opacity:.45}#status{white-space:pre-wrap;background:#0a1220;border-radius:12px;padding:14px;min-height:64px;color:#c9d8ec;font-size:13px;line-height:1.5}
+.small{font-size:13px;color:#9eabc0}.warning{border-color:#765a32}.warning strong{color:#ffd28c}
 </style>
 </head>
 <body>
-<span class="status">OLD BROWSER PATCHER DISABLED</span>
-<h1>Sims 2 Nagori in-place builder</h1>
+<h1>Sims 2 Legacy<br>Nagori Browser Merger</h1>
+<p>Experimental direct-download builder. It streams ZIP output to a service-worker download instead of staging a second copy in browser storage. Game payloads are copied in 4 MiB chunks without extraction or recompression.</p>
 <div class="card">
-<p><strong>Do not use the old browser patcher.</strong> It only added three bootstrap files and then depended on an in-game HTML ZIP picker that does not work in your Nagori session. Its output was not a complete game package.</p>
-<p>The replacement is a native iOS helper. It appends the engine and a corrected manifest to the existing game ZIP in place, so it does not create a second 13 GB copy.</p>
+  <label for="game">1. Original Sims 2 Legacy game ZIP</label>
+  <input id="game" type="file" accept=".zip,application/zip">
+  <label for="engine">2. Inner Sims2-Legacy-Nagori.port.zip engine package</label>
+  <input id="engine" type="file" accept=".zip,application/zip">
+  <button id="probe" disabled>Diagnose game ZIP reads (multiple offsets)</button>
+  <button id="test" disabled>Test streaming download (1 MiB)</button>
+  <button id="test64" disabled>Test sustained stream (64 MiB)</button>
+  <button id="test256" disabled>Test large stream (256 MiB)</button>
+  <button id="test1024" disabled>Test extended stream (1 GiB)</button>
+  <button id="preflight" disabled>Preflight only — no output ZIP</button>
+  <button id="payloadtest" disabled>Test 4 MiB game payload reads — no output ZIP</button>
+  <button id="sustainedtest" disabled>Test sustained 256 MiB game reads — no output ZIP</button>
+  <button id="sustained1g" disabled>Test sustained 1 GiB game reads — no output ZIP</button>
+  <button id="sustained4g" disabled>Test sustained 4 GiB game reads — no output ZIP</button>
+  <button id="sustained8g" disabled>Test sustained 8 GiB game reads — no output ZIP</button>
+  <button id="build" disabled>Build and download Nagori package</button>
+  <div id="status" role="status" aria-live="polite">Select both ZIP files to begin.</div>
+</div>
+<div class="card warning">
+  <strong>Experimental — streaming download</strong>
+  <p>This branch does not use OPFS and does not need a second 13 GB browser-storage staging copy. It depends on service-worker streaming downloads. The byte-count declaration is now enforced, but full ZIP integrity and the 13 GB transfer remain unverified. Keep Safari open and the iPhone awake. Do not switch apps during the transfer.</p>
+  <p>The original ZIP is never modified. A successful download still requires ZIP validation and import testing in Nagori.</p>
 </div>
 <div class="card">
-<h2>Current build</h2>
-<ol>
-<li>Download the unsigned iOS helper from the <a href="https://github.com/NoMood2542/Ts2-ios-port/actions/workflows/build-nagori-inplace-builder.yml">GitHub Actions builder workflow</a>.</li>
-<li>Install the IPA through your existing sideloading workflow.</li>
-<li>Select the original Sims 2 ZIP and the inner <code>Sims2-Legacy-Nagori.port.zip</code> engine package.</li>
-<li>The helper checks the archive first. It only proceeds if every game entry is ZIP STORE (method 0).</li>
-</ol>
-<p>If the original ZIP uses DEFLATE compression, the helper stops before writing. It will not risk damaging the only game archive.</p>
+  <strong>What this build does</strong>
+  <ul>
+    <li>Reads ZIP and ZIP64 central directories.</li>
+    <li>Validates the three required Sims 2 game files and the Nagori engine package.</li>
+    <li>Normalizes the game tree to <code>Sims2/</code> and updates <code>port.json</code>.</li>
+    <li>Copies STORE and DEFLATE payloads byte-for-byte in bounded chunks.</li>
+    <li>Writes a new ZIP64 directory. Precomputes the exact output byte length, sends it as HTTP Content-Length, and checks the streamed byte count. Output archive reopening and full member CRC verification are not implemented yet.</li>
+  </ul>
+  <p class="small">A structurally verified ZIP is not proof of successful import or gameplay. That final check must still happen inside Nagori on your iPhone.</p>
 </div>
-<div class="card">
-<h2>Important</h2>
-<p>The helper modifies the selected game ZIP in place. The original game entries are retained, but the resulting file becomes the Nagori port package. Keep a backup if you need the untouched ZIP.</p>
-<p>ZIP64 format tests above 4 GiB pass in CI. Actual processing of your 13 GB archive and import/launch on iPhone are not yet verified.</p>
-<p><a href="https://github.com/NoMood2542/Ts2-ios-port/blob/main/ios/ZipOverlayBuilder/README.md">Read the builder instructions and limitations</a></p>
-</div>
+<script src="./browser_merger.js"></script>
+<script src="./stream_download.js"></script>
+<script>
+(function(){
+  const game=document.getElementById('game'),engine=document.getElementById('engine');
+  const build=document.getElementById('build'),preflight=document.getElementById('preflight'),payloadtest=document.getElementById('payloadtest'),sustainedtest=document.getElementById('sustainedtest'),sustained1g=document.getElementById('sustained1g'),sustained4g=document.getElementById('sustained4g'),sustained8g=document.getElementById('sustained8g'),probe=document.getElementById('probe'),test=document.getElementById('test'),test64=document.getElementById('test64'),test256=document.getElementById('test256'),test1024=document.getElementById('test1024'),status=document.getElementById('status');
+  let controlled=!!navigator.serviceWorker.controller;
+  function ready(){preflight.disabled=!(game.files&&game.files[0]&&engine.files&&engine.files[0]);payloadtest.disabled=!(game.files&&game.files[0]&&engine.files&&engine.files[0]);sustainedtest.disabled=!(game.files&&game.files[0]&&engine.files&&engine.files[0]);sustained1g.disabled=!(game.files&&game.files[0]&&engine.files&&engine.files[0]);sustained4g.disabled=!(game.files&&game.files[0]&&engine.files&&engine.files[0]);sustained8g.disabled=!(game.files&&game.files[0]&&engine.files&&engine.files[0]);probe.disabled=!(game.files&&game.files[0]);test.disabled=!controlled;test64.disabled=!controlled;test256.disabled=!controlled;test1024.disabled=!controlled;build.disabled=!(controlled&&game.files&&game.files[0]&&engine.files&&engine.files[0]);}
+  game.addEventListener('change',ready);engine.addEventListener('change',ready);
+  if(!('serviceWorker' in navigator)){status.textContent='UNSUPPORTED — This browser does not support service workers.';}
+  else{
+    navigator.serviceWorker.addEventListener('controllerchange',()=>{controlled=true;status.textContent='Streaming support ready. Select both ZIP files.';ready();});
+    navigator.serviceWorker.register('./zip-download-sw.js',{scope:'./'}).then(()=>{
+      controlled=!!navigator.serviceWorker.controller;
+      if(controlled){status.textContent='Streaming support ready. Select both ZIP files.';}
+      else{status.textContent='Installing streaming support. If this page does not become ready, reload it once.';}
+      ready();
+    }).catch(e=>{status.textContent='UNSUPPORTED — Service worker registration failed: '+(e.message||String(e));});
+  }
+  probe.addEventListener('click',async()=>{
+    probe.disabled=true;
+    const file=game.files&&game.files[0];
+    if(!file){status.textContent='DIAGNOSTIC FAILED — select the game ZIP first.';ready();return;}
+    const n=Math.min(64*1024,file.size),windowSize=256*1024*1024;
+    const offsets=[...new Set([0,Math.min(16876244,Math.max(0,file.size-n)),Math.max(0,Math.floor(file.size/2)-Math.floor(n/2)),Math.max(0,file.size-n)])];
+    const lines=['FILE size='+file.size+' bytes; each probe='+n+' bytes; stream window='+windowSize+' bytes'];
+    const err=e=>e&&e.message?e.message:String(e);
+    for(const offset of offsets){
+      const end=Math.min(file.size,offset+n),blob=file.slice(offset,end);
+      lines.push('\\nOFFSET '+offset+'..'+end);
+      try{const b=await blob.arrayBuffer();lines.push('Blob.arrayBuffer: PASS '+b.byteLength+' bytes');}
+      catch(e){lines.push('Blob.arrayBuffer: FAIL '+err(e));}
+      try{
+        if(typeof FileReader==='undefined') throw Error('FileReader unavailable');
+        const b=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(r.error||Error('FileReader error'));r.onabort=()=>reject(Error('FileReader aborted'));r.readAsArrayBuffer(blob);});
+        lines.push('FileReader: PASS '+b.byteLength+' bytes');
+      }catch(e){lines.push('FileReader: FAIL '+err(e));}
+      try{
+        if(typeof file.slice(offset,Math.min(file.size,offset+windowSize)).stream!=='function') throw Error('Blob.stream unavailable');
+        const reader=file.slice(offset,Math.min(file.size,offset+windowSize)).stream().getReader();let total=0;
+        try{while(total<n){const x=await reader.read();if(x.done)break;total+=x.value.byteLength;}}
+        finally{try{await reader.cancel();}catch(_){}}
+        lines.push('256MiB-window Blob.stream: '+(total===n?'PASS ':'FAIL ')+total+'/'+n+' bytes');
+      }catch(e){lines.push('256MiB-window Blob.stream: FAIL '+err(e));}
+    }
+    status.textContent='MULTI-OFFSET SOURCE READ DIAGNOSTIC\n'+lines.join('\n')+'\n\nNo output file was created.';
+    ready();
+  });
+  test.addEventListener('click',async()=>{test.disabled=true;status.textContent='Starting 1 MiB streaming transport test…';try{const n=await NagoriDownloadSink.test();status.textContent='TEST STREAM SENT — '+n+' bytes. Confirm that nagori-stream-test.bin appears in Files and is exactly 1 MiB.';}catch(e){status.textContent='STREAM TEST FAILED — '+(e.message||String(e));}finally{ready();}});
+  test64.addEventListener('click',async()=>{test64.disabled=true;status.textContent='Starting 64 MiB sustained streaming test…';try{const n=await NagoriDownloadSink.test(64*1024*1024,'nagori-stream-test-64MiB.bin');status.textContent='64 MiB STREAM SENT — '+n+' bytes. Confirm nagori-stream-test-64MiB.bin appears in Files and its size is exactly 64 MiB.';}catch(e){status.textContent='64 MiB STREAM TEST FAILED — '+(e.message||String(e));}finally{ready();}});
+  test256.addEventListener('click',async()=>{test256.disabled=true;status.textContent='Starting 256 MiB large streaming test…';try{const n=await NagoriDownloadSink.test(256*1024*1024,'nagori-stream-test-256MiB.bin');status.textContent='256 MiB STREAM SENT — '+n+' bytes. Confirm nagori-stream-test-256MiB.bin appears in Files and its size is exactly 256 MiB.';}catch(e){status.textContent='256 MiB STREAM TEST FAILED — '+(e.message||String(e));}finally{ready();}});
+  test1024.addEventListener('click',async()=>{test1024.disabled=true;status.textContent='Starting 1 GiB extended streaming test…';try{const n=await NagoriDownloadSink.test(1024*1024*1024,'nagori-stream-test-1GiB.bin',p=>{status.textContent='1 GiB streaming test in progress: '+(p.sent/1048576).toFixed(0)+' / 1024 MiB ('+p.percent+'%). Waiting for service-worker acknowledgement of each 256 KiB block.';});status.textContent='1 GiB STREAM SENT — '+n+' bytes. Confirm nagori-stream-test-1GiB.bin appears in Files and its size is exactly 1 GiB.';}catch(e){status.textContent='1 GiB STREAM TEST FAILED — '+(e.message||String(e));}finally{ready();}});
+  sustainedtest.addEventListener('click',async()=>{
+    sustainedtest.disabled=true;payloadtest.disabled=true;preflight.disabled=true;build.disabled=true;
+    status.textContent='Starting 256 MiB sustained source-read test in 4 MiB chunks. No output ZIP will be created…';
+    try{
+      const result=await NagoriBrowserMerger.testSustainedPayloadReads(game.files[0],engine.files[0],message=>{status.textContent=message;},256*1024*1024);
+      status.textContent='SUSTAINED PAYLOAD READ TEST PASS — no output ZIP created.\\nTotal bytes read: '+result.totalBytes.toLocaleString()+'\\nChunks: '+result.chunks+'\\nChunk maximum: '+result.chunkSize.toLocaleString()+' bytes\\nFirst: '+result.first.name+' at '+result.first.offset+'\\nLast: '+result.last.name+' at '+result.last.offset+'\\n\\nThis verifies 256 MiB of sequential source-payload reads and exact lengths only. It does not verify all payload CRCs, create an output ZIP, or prove a full 13 GB build.';
+    }catch(e){status.textContent='SUSTAINED PAYLOAD READ TEST FAILED — '+(e&&e.message?e.message:String(e))+'\\n\\nNo output ZIP was created; original archives were not modified.';}
+    finally{ready();}
+  });
+  sustained1g.addEventListener('click',async()=>{
+    sustained1g.disabled=true;sustainedtest.disabled=true;payloadtest.disabled=true;preflight.disabled=true;build.disabled=true;
+    status.textContent='Starting 1 GiB sustained source-read test in 4 MiB chunks. No output ZIP will be created…';
+    try{
+      const result=await NagoriBrowserMerger.testSustainedPayloadReads(game.files[0],engine.files[0],message=>{status.textContent=message;},1024*1024*1024);
+      status.textContent='SUSTAINED PAYLOAD READ TEST PASS — no output ZIP created.\\nTotal bytes read: '+result.totalBytes.toLocaleString()+'\\nChunks: '+result.chunks+'\\nChunk maximum: '+result.chunkSize.toLocaleString()+' bytes\\nFirst: '+result.first.name+' at '+result.first.offset+'\\nLast: '+result.last.name+' at '+result.last.offset+'\\n\\nThis verifies 1 GiB of sequential source-payload reads and exact lengths only. It does not verify all payload CRCs, create an output ZIP, or prove a full 13 GB build.';
+    }catch(e){status.textContent='SUSTAINED PAYLOAD READ TEST FAILED — '+(e&&e.message?e.message:String(e))+'\\n\\nNo output ZIP was created; original archives were not modified.';}
+    finally{ready();}
+  });
+  sustained8g.addEventListener('click',async()=>{
+    sustained8g.disabled=true;sustained4g.disabled=true;sustained1g.disabled=true;sustainedtest.disabled=true;payloadtest.disabled=true;preflight.disabled=true;build.disabled=true;
+    status.textContent='Starting 8 GiB sustained source-read test in 4 MiB chunks. No output ZIP will be created…';
+    try{
+      const result=await NagoriBrowserMerger.testSustainedPayloadReads(game.files[0],engine.files[0],message=>{status.textContent=message;},8*1024*1024*1024);
+      status.textContent='SUSTAINED PAYLOAD READ TEST PASS — no output ZIP created.\\nTotal bytes read: '+result.totalBytes.toLocaleString()+'\\nChunks: '+result.chunks+'\\nChunk maximum: '+result.chunkSize.toLocaleString()+' bytes\\nFirst: '+result.first.name+' at '+result.first.offset+'\\nLast: '+result.last.name+' at '+result.last.offset+'\\n\\nThis verifies 8 GiB of sequential source-payload reads and exact lengths only. It does not verify all payload CRCs, create an output ZIP, or prove a full 13 GB build.';
+    }catch(e){status.textContent='SUSTAINED PAYLOAD READ TEST FAILED — '+(e&&e.message?e.message:String(e))+'\\n\\nNo output ZIP was created; original archives were not modified.';}
+    finally{ready();}
+  });
+  sustained4g.addEventListener('click',async()=>{
+    sustained4g.disabled=true;sustained1g.disabled=true;sustainedtest.disabled=true;payloadtest.disabled=true;preflight.disabled=true;build.disabled=true;
+    status.textContent='Starting 4 GiB sustained source-read test in 4 MiB chunks. No output ZIP will be created…';
+    try{
+      const result=await NagoriBrowserMerger.testSustainedPayloadReads(game.files[0],engine.files[0],message=>{status.textContent=message;},4*1024*1024*1024);
+      status.textContent='SUSTAINED PAYLOAD READ TEST PASS — no output ZIP created.\\nTotal bytes read: '+result.totalBytes.toLocaleString()+'\\nChunks: '+result.chunks+'\\nChunk maximum: '+result.chunkSize.toLocaleString()+' bytes\\nFirst: '+result.first.name+' at '+result.first.offset+'\\nLast: '+result.last.name+' at '+result.last.offset+'\\n\\nThis verifies 4 GiB of sequential source-payload reads and exact lengths only. It does not verify all payload CRCs, create an output ZIP, or prove a full 13 GB build.';
+    }catch(e){status.textContent='SUSTAINED PAYLOAD READ TEST FAILED — '+(e&&e.message?e.message:String(e))+'\\n\\nNo output ZIP was created; original archives were not modified.';}
+    finally{ready();}
+  });
+  payloadtest.addEventListener('click',async()=>{
+    payloadtest.disabled=true;preflight.disabled=true;build.disabled=true;
+    status.textContent='Testing representative 4 MiB game payload reads. No output ZIP will be created…';
+    try{
+      const result=await NagoriBrowserMerger.testPayloadReads(game.files[0],engine.files[0],message=>{status.textContent=message;});
+      const lines=result.samples.map((s,i)=>(i+1)+'. '+s.name+' — offset '+s.offset+' — '+s.bytes+' bytes');
+      status.textContent='PAYLOAD READ TEST PASS — no output ZIP created.\\nSamples: '+result.samples.length+'\\nTotal bytes read: '+result.totalBytes.toLocaleString()+'\\nChunk size: '+result.chunkSize.toLocaleString()+' bytes\\n\\n'+lines.join('\\n')+'\\n\\nThis verifies sampled 4 MiB source reads and exact lengths only. It does not read every game payload, verify CRCs, or create an output ZIP.';
+    }catch(e){status.textContent='PAYLOAD READ TEST FAILED — '+(e&&e.message?e.message:String(e))+'\\n\\nNo output ZIP was created; original archives were not modified.';}
+    finally{ready();}
+  });
+  preflight.addEventListener('click',async()=>{
+    preflight.disabled=true;build.disabled=true;status.textContent='Preflight only: reading ZIP directories and local headers. No output file will be created…';
+    try{
+      const plan=await NagoriBrowserMerger.prepare(game.files[0],engine.files[0]);
+      status.textContent='PREFLIGHT PASS — no output ZIP created.\\nGame ZIP entries: '+plan.source.entries.length+'\\nEngine ZIP entries: '+plan.engine.entries.length+'\\nGame entries selected: '+plan.gameCount+'\\nDetected source root: '+(plan.root||'(archive root)')+'\\nCombined output entries: '+plan.output.length+'\\n\\nThis validates ZIP metadata, local headers, required paths, engine metadata, and collisions. It does not copy game payloads or verify their CRCs.';
+    }catch(e){status.textContent='PREFLIGHT FAILED — '+(e&&e.message?e.message:String(e))+'\\n\\nNo output ZIP was created; the original archives were not modified.';}
+    finally{ready();}
+  });
+  build.addEventListener('click',async()=>{
+    build.disabled=true;status.textContent='Starting direct ZIP download stream…';
+    try{
+      const result=await NagoriBrowserMerger.buildStream(game.files[0],engine.files[0],message=>{status.textContent=message;});
+      status.textContent='STREAM COMPLETE — '+(result.size/1073741824).toFixed(2)+' GiB sent to the browser download.\nEntries: '+result.entries+'\nGame entries: '+result.gameEntries+'\nPackage root: Sims2/\n\nExpected length: '+result.expectedSize.toLocaleString()+' bytes. The service worker enforces this byte count. Then verify the ZIP and test import in Nagori; Content-Length is not a substitute for full ZIP integrity validation.';
+    }catch(e){status.textContent='FAILED — '+(e&&e.message?e.message:String(e))+'\n\nThe original game ZIP was not modified. If a download started, delete its incomplete file before retrying.';}
+    finally{ready();}
+  });
+  ready();
+})();
+</script>
 </body>
 </html>

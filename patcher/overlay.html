@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1020">
+<title>Sims 2 Nagori — Fast ZIP64 Builder</title>
+<style>
+:root{color-scheme:dark;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#0b1020;color:#f3f4f6}
+*{box-sizing:border-box}body{margin:0 auto;padding:22px 16px 48px;max-width:760px}
+h1{font-size:clamp(27px,6vw,38px);line-height:1.12;margin:12px 0}
+p,li{color:#c5cede;line-height:1.55}.card{background:#151d2e;border:1px solid #34445f;border-radius:18px;padding:18px;margin:16px 0}
+label{display:block;font-weight:650;margin:15px 0 8px}
+input[type=file]{display:block;width:100%;padding:12px;background:#0d1525;border:1px solid #40516e;border-radius:12px;color:#dce5f5}
+button{display:block;width:100%;border:0;border-radius:12px;padding:15px 18px;margin-top:16px;background:#3979d6;color:white;font-size:16px;font-weight:700}
+button:disabled{opacity:.4}#status{white-space:pre-wrap;background:#0a1220;border-radius:12px;padding:14px;min-height:70px;color:#c9d8ec;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.small{font-size:13px;color:#9eabc0}.warn{border-color:#765a32}.warn strong{color:#ffd28c}
+</style>
+</head>
+<body>
+<h1>Sims 2 Legacy<br>Fast ZIP64 Builder</h1>
+<p>Builds the Nagori package from the two ZIPs already stored in Files. This version copies the original ZIP's data region sequentially, then appends the engine and a new ZIP64 directory. It does not extract, decompress, or rebuild individual game files.</p>
+<div class="card">
+  <label for="game">1. Original Sims 2 Legacy ZIP</label>
+  <input id="game" type="file" accept=".zip,application/zip">
+  <label for="engine">2. Inner Sims2-Legacy-Nagori.port.zip engine ZIP</label>
+  <input id="engine" type="file" accept=".zip,application/zip">
+  <button id="preflight" disabled>Check both ZIPs (no output)</button>
+  <button id="build" disabled>Build and download port ZIP</button>
+  <div id="status" role="status" aria-live="polite">Select the original game ZIP and the inner engine ZIP.</div>
+</div>
+<div class="card warn">
+<strong>Important storage requirement</strong>
+<p>Safari cannot modify a file selected from iPhone Files in place. This browser build therefore creates a new download and leaves the original ZIP unchanged. The finished file will be about the same size as your 13.24 GB original, plus the engine. Keep at least 14 GB free before starting.</p>
+<p>Keep Safari open, keep the screen awake, and do not switch apps during the build. The previous 1 GiB download test passed, but a complete 13 GB transfer has not yet been verified on this iPhone.</p>
+</div>
+<div class="card">
+<strong>What this build changes</strong>
+<ul>
+<li>Copies the original ZIP bytes before its central directory in sequential 1 MiB blocks.</li>
+<li>Preserves every original local-file offset and compressed payload byte.</li>
+<li>Appends only the small STORE-format engine files and updated Nagori manifest/loader.</li>
+<li>Writes a fresh ZIP64 central directory with ZIP64 offsets for appended engine files.</li>
+<li>Checks the copied engine-file CRCs and exact final streamed byte count.</li>
+</ul>
+<p class="small">This is not yet proof that Nagori will import the output or boot Sims 2. Those remain separate tests.</p>
+</div>
+<script src="./browser_merger.js"></script>
+<script src="./stream_download.js"></script>
+<script src="./zero_copy_overlay.js"></script>
+<script>
+(function(){
+  const game=document.getElementById('game'),engine=document.getElementById('engine');
+  const preflight=document.getElementById('preflight'),build=document.getElementById('build'),status=document.getElementById('status');
+  let controlled=!!navigator.serviceWorker&&!!navigator.serviceWorker.controller;
+  let wakeLock=null;
+  function ready(){
+    const files=!!(game.files&&game.files[0]&&engine.files&&engine.files[0]);
+    preflight.disabled=!files;
+    build.disabled=!(files&&controlled);
+  }
+  game.addEventListener('change',ready);engine.addEventListener('change',ready);
+  if(!('serviceWorker' in navigator)){status.textContent='UNSUPPORTED: this browser has no service-worker support.';}
+  else{
+    navigator.serviceWorker.addEventListener('controllerchange',()=>{controlled=true;status.textContent='Streaming transport ready. Select both ZIPs.';ready();});
+    navigator.serviceWorker.register('./zip-download-sw.js',{scope:'./'}).then(()=>{
+      controlled=!!navigator.serviceWorker.controller;
+      status.textContent=controlled?'Streaming transport ready. Select both ZIPs.':'Installing download transport. Reload this page once if it does not become ready.';
+      ready();
+    }).catch(e=>{status.textContent='Service-worker setup failed: '+(e.message||String(e));});
+  }
+  async function loadIndex(){
+    const r=await fetch('./nagori-index.html',{cache:'no-store'});
+    if(!r.ok)throw Error('Nagori loader resource failed to load.');
+    return new Uint8Array(await r.arrayBuffer());
+  }
+  preflight.addEventListener('click',async()=>{
+    preflight.disabled=true;build.disabled=true;status.textContent='Reading ZIP directories and validating game/engine metadata. No output is created…';
+    try{
+      const index=await loadIndex(),plan=await NagoriZeroCopyOverlay.prepare(game.files[0],engine.files[0],index);
+      status.textContent='PREFLIGHT PASS\nGame entries: '+plan.game.entries.length+'\nEngine files to append: '+plan.append.length+'\nDetected game root: '+(plan.root||'(archive root)')+'\nOriginal data region: '+plan.cdOffset.toLocaleString()+' bytes\nExpected output: '+plan.expected.toLocaleString()+' bytes ('+(plan.expected/1073741824).toFixed(2)+' GiB)\n\nNo output ZIP was created. The original archives are unchanged.';
+    }catch(e){status.textContent='PREFLIGHT FAILED — '+(e.message||String(e))+'\n\nNo output ZIP was created.';}
+    finally{ready();}
+  });
+  build.addEventListener('click',async()=>{
+    build.disabled=true;preflight.disabled=true;
+    try{if(navigator.wakeLock&&navigator.wakeLock.request)wakeLock=await navigator.wakeLock.request('screen');}catch(_){}
+    status.textContent='Starting fast sequential ZIP64 build…';
+    try{
+      const result=await NagoriZeroCopyOverlay.buildStream(game.files[0],engine.files[0],m=>{status.textContent=m;});
+      status.textContent='STREAM COMPLETE\nBytes sent: '+result.size.toLocaleString()+'\nZIP entries: '+result.entries+'\nGame entries preserved: '+result.gameEntries+'\nGame root: '+result.root+'\n\nThe output-length and engine CRC checks passed. This does not independently validate every game CRC or prove Nagori import/gameplay.';
+    }catch(e){status.textContent='BUILD FAILED — '+(e.message||String(e))+'\n\nThe original ZIP was not modified. Delete any incomplete download before another attempt.';}
+    finally{try{if(wakeLock)await wakeLock.release();}catch(_){}wakeLock=null;ready();}
+  });
+  ready();
+})();
+</script>
+</body>
+</html>
