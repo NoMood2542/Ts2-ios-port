@@ -240,17 +240,10 @@
     return join([end64, locator, put32(0x06054b50), put16(0), put16(0), put16(0xffff), put16(0xffff),
       put32(0xffffffff), put32(0xffffffff), put16(comment.length), comment]);
   }
-  async function build(sourceFile, engineFile, onProgress) {
-    if (!navigator.storage || !navigator.storage.getDirectory) throw Error('This browser does not provide the required Origin Private File System (OPFS). Use current Safari and open this page directly in Safari.');
+  async function buildStream(sourceFile, engineFile, onProgress) {
     const plan = await prepare(sourceFile, engineFile);
-    const estimate = await navigator.storage.estimate();
-    const needed = sourceFile.size + engineFile.size + 96 * 1024 * 1024;
-    if (estimate.quota && estimate.usage != null && estimate.quota - estimate.usage < needed)
-      throw Error('Browser storage estimate is too low for a safe rebuild. Need approximately ' + (needed / 1073741824).toFixed(2) + ' GiB free in browser storage; estimated available: ' + ((estimate.quota - estimate.usage) / 1073741824).toFixed(2) + ' GiB.');
-    const dir = await navigator.storage.getDirectory();
-    const fileName = 'Sims2-Legacy-Nagori.port.zip';
-    const handle = await dir.getFileHandle(fileName, { create: true });
-    const writer = await handle.createWritable({ keepExistingData: false });
+    if (!root.NagoriDownloadSink) throw Error('Streaming download helper did not load.');
+    const sink = await root.NagoriDownloadSink.create('Sims2-Legacy-Nagori.port.zip');
     const newOffsets = new Map(), central = [];
     let outOffset = 0, done = 0;
     try {
@@ -263,7 +256,7 @@
           local = join([put32(0x04034b50), put16(20), put16(0), put16(0), put16(0), put16(0),
             put32(crc), put32(size), put32(size), put16(nameBytes.length), put16(0), nameBytes]);
           newOffsets.set(item, outOffset);
-          await writer.write(local); await writer.write(replacement.bytes); outOffset += local.length + size;
+          await sink.write(local); await sink.write(replacement.bytes); outOffset += local.length + size;
           central.push(centralRecord({ raw: join([put32(0x02014b50), put16(0x0314), put16(20), put16(0), put16(0), put16(0), put16(0),
             put32(crc), put32(size), put32(size), put16(nameBytes.length), put16(0), put16(0), put16(0), put16(0), put32(0), put32(0)]),
             extra: new Uint8Array(), c32: size, s32: size, o32: 0, name: item.name }, item.name, newOffsets.get(item), replacement));
@@ -273,46 +266,33 @@
           const header = e.localHeader.slice();
           header.set(put16(nameBytes.length), 26);
           newOffsets.set(item, outOffset);
-          await writer.write(header); await writer.write(nameBytes); await writer.write(e.localExtra);
+          await sink.write(header); await sink.write(nameBytes); await sink.write(e.localExtra);
           outOffset += header.length + nameBytes.length + e.localExtra.length;
           let pos = e.dataOffset, remaining = e.compressedSize, copiedCRC = 0xffffffff;
           while (remaining > 0) {
             const n = Math.min(CHUNK, remaining), block = await read(archive.file, pos, n);
-            await writer.write(block);
+            await sink.write(block);
             if (archive === plan.engine) for (const byte of block) { copiedCRC ^= byte; for (let bit = 0; bit < 8; bit++) copiedCRC = (copiedCRC >>> 1) ^ ((copiedCRC & 1) ? 0xedb88320 : 0); }
             pos += n; remaining -= n; outOffset += n;
           }
           if (archive === plan.engine && ((copiedCRC ^ 0xffffffff) >>> 0) !== e.crc) throw Error('Engine file CRC mismatch while copying: ' + e.name);
-          if (e.descriptor.length) { await writer.write(e.descriptor); outOffset += e.descriptor.length; }
+          if (e.descriptor.length) { await sink.write(e.descriptor); outOffset += e.descriptor.length; }
           central.push(centralRecord(e, item.name, newOffsets.get(item), null));
         }
         done++;
         if (done % 100 === 0 || done === plan.output.length) onProgress('Copied ' + done + '/' + plan.output.length + ' ZIP entries; ' + (outOffset / 1073741824).toFixed(2) + ' GiB written.');
       }
       const cdOffset = outOffset, cdBytes = join(central);
-      await writer.write(cdBytes); outOffset += cdBytes.length;
+      await sink.write(cdBytes); outOffset += cdBytes.length;
       const end = writeZip64End(plan.output.length, cdBytes.length, cdOffset, outOffset, plan.source.comment);
-      await writer.write(end); outOffset += end.length;
-      await writer.close();
+      await sink.write(end); outOffset += end.length;
+      await sink.close();
     } catch (error) {
-      try { await writer.abort(); } catch (_) {}
-      try { await dir.removeEntry(fileName); } catch (_) {}
+      try { await sink.abort(); } catch (_) {}
       throw error;
     }
-    const outputFile = await handle.getFile();
-    if (outputFile.size !== outOffset) throw Error('Output size verification failed.');
-    const check = await parse(outputFile);
-    const paths = new Set(check.entries.map(e => e.name));
-    for (const p of REQUIRED.map(x => 'Sims2/' + x)) if (!paths.has(p)) throw Error('Final ZIP is missing required path: ' + p);
-    for (const p of ['index.html', 'port.json', 'sims2_recomp.wasm', 'sims2_recomp.js'])
-      if (!paths.has(p)) throw Error('Final ZIP is missing Nagori runtime file: ' + p);
-    const port = check.entries.find(e => e.name === 'port.json');
-    const portBytes = await bytesOfEntry(check, port);
-    const finalManifest = JSON.parse(dec.decode(portBytes));
-    if (finalManifest.data[0].root !== 'Sims2' || JSON.stringify(finalManifest.data[0].required) !== JSON.stringify(REQUIRED))
-      throw Error('Final manifest does not match Sims2/ package contract.');
-    return { handle, file: outputFile, size: outputFile.size, entries: check.entries.length, root: 'Sims2', gameEntries: plan.gameCount };
+    return { size: outOffset, entries: plan.output.length, root: 'Sims2', gameEntries: plan.gameCount, verified: 'preflight-and-write' };
   }
-  root.NagoriBrowserMerger = { parse, prepare, build, REQUIRED, CHUNK };
+  root.NagoriBrowserMerger = { parse, prepare, build: buildStream, buildStream, REQUIRED, CHUNK };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.NagoriBrowserMerger;
 })(typeof self !== 'undefined' ? self : globalThis);
