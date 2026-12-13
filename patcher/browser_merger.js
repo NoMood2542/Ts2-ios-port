@@ -4,7 +4,7 @@
  */
 (function (root) {
   'use strict';
-  const CHUNK = 4 * 1024 * 1024;
+  const CHUNK = 1 * 1024 * 1024; // 1 MiB independent Blob ranges for iOS Files-backed Safari.
   const REQUIRED = [
     'Base/TSData/Control/control0.dat',
     'EP9/TSBin/Sims2EP9.exe',
@@ -539,6 +539,6 @@
     }
     return { size: outOffset, expectedSize, entries: plan.output.length, root: 'Sims2', gameEntries: plan.gameCount, verified: 'preflight-and-write-length' };
   }
-  root.NagoriBrowserMerger = { parse, prepare, testPayloadReads, testSustainedPayloadReads, build: buildStream, buildStream, REQUIRED, CHUNK };
+  root.NagoriBrowserMerger = { parse, prepare, calculateOutputLength, testPayloadReads, testSustainedPayloadReads, build: buildStream, buildStream, REQUIRED, CHUNK };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.NagoriBrowserMerger;
 })(typeof self !== 'undefined' ? self : globalThis);
