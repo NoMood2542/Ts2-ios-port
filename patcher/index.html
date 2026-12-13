@@ -19,7 +19,7 @@ button:disabled{opacity:.45}#status{white-space:pre-wrap;background:#0a1220;bord
 </head>
 <body>
 <h1>Sims 2 Legacy<br>Nagori Browser Merger</h1>
-<p>Build the same self-contained PC-port ZIP from your existing game archive and the inner Nagori engine ZIP. Game payloads are processed in 4 MiB chunks. STORE entries are copied; DEFLATE entries are streamed through decompression and written as STORE. No full game file is loaded into RAM.</p>
+<p>Build the same self-contained PC-port ZIP from your existing game archive and the inner Nagori engine ZIP. Game payloads are copied in 4 MiB chunks while preserving their original STORE or DEFLATE compression. No game file is inflated or recompressed during packaging.</p>
 <div class="card">
   <label for="game">1. Original Sims 2 Legacy game ZIP</label>
   <input id="game" type="file" accept=".zip,application/zip">
@@ -31,7 +31,7 @@ button:disabled{opacity:.45}#status{white-space:pre-wrap;background:#0a1220;bord
 </div>
 <div class="card warning">
   <strong>Important storage requirement</strong>
-  <p>The browser cannot modify a selected Files ZIP in place. It stages a new output file in Safari's private browser storage. Allow enough space for the expanded, uncompressed game payload plus the engine and overhead. A 13 GB compressed source may produce a substantially larger output. The merger estimates the required OPFS space before writing and reports the current file while processing large entries.</p>
+  <p>The browser cannot modify a selected Files ZIP in place. It stages a new output file in Safari's private browser storage. Allow space for a second copy of the compressed game payload plus the engine and overhead. The output should be close to the original ZIP size rather than the expanded game size. The merger estimates the required OPFS space before writing and reports the current file while processing large entries.</p>
   <p>Keep Safari open and the iPhone awake while building. Do not switch apps during the copy. The original ZIP is never changed.</p>
 </div>
 <div class="card">
@@ -40,10 +40,10 @@ button:disabled{opacity:.45}#status{white-space:pre-wrap;background:#0a1220;bord
     <li>Reads ZIP and ZIP64 central directories.</li>
     <li>Validates the three required Sims 2 game files and the Nagori engine package.</li>
     <li>Writes <code>port.json</code> first, then sorted engine files, then sorted game files under <code>Sims2/</code>; omits explicit directory entries to match the desktop builder.</li>
-    <li>Copies STORE payloads and streams DEFLATE payloads into STORE output in bounded chunks (Nagori ZIP-0).</li>
+    <li>Copies original STORE/DEFLATE payload bytes in bounded chunks and rebuilds ZIP64 headers without inflating or recompressing game files.</li>
     <li>Writes a new ZIP64 directory and reopens the output to check required paths and manifest.</li>
   </ul>
-  <p class="small">Output is ZIP STORE-only (method 0), matching the compression mode used by our accepted Nagori diagnostic probe. A structurally verified ZIP is not proof of successful import or gameplay. That final check must still happen inside Nagori on your iPhone.</p>
+  <p class="small">Output preserves original STORE/DEFLATE methods. Nagori's ZIP64 streaming reader supports both methods. A structurally verified ZIP is not proof that Nagori's importer accepts this mixed-compression package or that gameplay works. That final check must still happen inside Nagori on your iPhone.</p>
 </div>
 <script src="./browser_merger.js"></script>
 <script>
