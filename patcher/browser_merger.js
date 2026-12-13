@@ -1,5 +1,6 @@
 /* Browser-side ZIP64 Nagori package builder.
- * Payloads are copied in bounded chunks; game members are never inflated.
+ * Output is Nagori ZIP-0: all members are STORE (method 0).
+ * DEFLATE inputs are streamed through DecompressionStream in bounded chunks.
  * Output is staged in OPFS, then exposed as a file-backed download.
  */
 (function (root) {
@@ -145,22 +146,83 @@
     return join(fields.map(f => join([put16(f.tag), put16(f.data.length), f.data])));
   }
   function centralRecord(e, name, offset, replacement) {
-    const b = e.raw.slice(0, 46), oldNameLen = u16(b, 28), oldExtraLen = u16(b, 30);
-    const originalU32 = u32(b, 24), originalC32 = u32(b, 20), originalO32 = u32(b, 42);
-    const oldNameStart = 46, extra = e.raw.slice(oldNameStart + oldNameLen, oldNameStart + oldNameLen + oldExtraLen);
-    const comment = e.raw.slice(oldNameStart + oldNameLen + oldExtraLen);
+    const b = e.raw.slice(0, 46);
+    const oldNameLen = u16(b, 28), oldExtraLen = u16(b, 30);
+    const extraStart = 46 + oldNameLen;
+    const originalExtra = e.raw.slice(extraStart, extraStart + oldExtraLen);
+    const comment = e.raw.slice(extraStart + oldExtraLen);
     const nameBytes = enc.encode(name);
     if (nameBytes.length > 65535) throw Error('Path too long: ' + name);
-    let flags = u16(b, 8);
-    if (replacement) {
-      b.set(put16(0), 10); flags &= ~0x000e; b.set(put16(flags), 8);
-      b.set(put32(replacement.crc), 16); b.set(put32(replacement.bytes.length), 20); b.set(put32(replacement.bytes.length), 24);
-      b.set(put16(0), 10);
-    }
-    const updatedExtra = rewriteExtra(extra, originalU32, originalC32, originalO32, offset);
-    b.set(put16(nameBytes.length), 28); b.set(put16(updatedExtra.length), 30);
-    b.set(put32(offset <= 0xffffffff && u32(b, 42) !== 0xffffffff ? offset : 0xffffffff), 42);
-    return join([b, nameBytes, updatedExtra, comment]);
+    const size = replacement ? replacement.bytes.length : e.size;
+    const crc = replacement ? replacement.crc : e.crc;
+    const zip64Size = size > 0xffffffff, zip64Offset = offset > 0xffffffff;
+    const extras = extraFields(originalExtra).filter(x => x.tag !== 1);
+    const zip64Parts = [];
+    if (zip64Size) { zip64Parts.push(put64(size), put64(size)); }
+    if (zip64Offset) zip64Parts.push(put64(offset));
+    if (zip64Parts.length) extras.unshift({tag:1,data:join(zip64Parts)});
+    const updatedExtra = join(extras.map(x=>join([put16(x.tag),put16(x.data.length),x.data])));
+    let flags = u16(b,8) & ~8;
+    b.set(put16(Math.max(u16(b,6), (zip64Size || zip64Offset) ? 45 : 20)),6);
+    b.set(put16(flags),8);
+    b.set(put16(0),10);
+    b.set(put32(crc),16);
+    b.set(put32(zip64Size ? 0xffffffff : size),20);
+    b.set(put32(zip64Size ? 0xffffffff : size),24);
+    b.set(put16(nameBytes.length),28);
+    b.set(put16(updatedExtra.length),30);
+    b.set(put32(zip64Offset ? 0xffffffff : offset),42);
+    return join([b,nameBytes,updatedExtra,comment]);
+  }
+  function localStoreHeader(e,name) {
+    const nameBytes=enc.encode(name), size=e.size, zip64=size>0xffffffff;
+    if(nameBytes.length>65535) throw Error('Path too long: '+name);
+    const extra=zip64?join([put16(1),put16(16),put64(size),put64(size)]):new Uint8Array();
+    const h=new Uint8Array(30);
+    h.set(put32(0x04034b50),0);
+    h.set(put16(Math.max(u16(e.localHeader,4),zip64?45:20)),4);
+    h.set(put16(u16(e.localHeader,6)&~8),6);
+    h.set(put16(0),8);
+    h.set(put16(u16(e.localHeader,10)),10);
+    h.set(put16(u16(e.localHeader,12)),12);
+    h.set(put32(e.crc),14);
+    h.set(put32(zip64?0xffffffff:size),18);
+    h.set(put32(zip64?0xffffffff:size),22);
+    h.set(put16(nameBytes.length),26);
+    h.set(put16(extra.length),28);
+    return join([h,nameBytes,extra]);
+  }
+  function crcUpdate(crc,bytes) {
+    for(const byte of bytes){crc^=byte;for(let bit=0;bit<8;bit++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}
+    return crc>>>0;
+  }
+  async function writeStorePayload(writer,archive,e) {
+    let crc=0xffffffff,size=0;
+    const accept=async block=>{
+      if(!block||!block.length)return;
+      await writer.write(block);
+      crc=crcUpdate(crc,block);
+      size+=block.length;
+      if(!Number.isSafeInteger(size))throw Error('Expanded member exceeds browser safe integer limit: '+e.name);
+    };
+    if(e.isDirectory) return {crc:0,size:0};
+    if(e.method===0){
+      if(e.compressedSize!==e.size)throw Error('Invalid STORE member sizes: '+e.name);
+      let pos=e.dataOffset,remaining=e.compressedSize;
+      while(remaining>0){const n=Math.min(CHUNK,remaining),block=await read(archive.file,pos,n);await accept(block);pos+=n;remaining-=n;}
+    }else if(e.method===8){
+      if(typeof DecompressionStream!=='function')throw Error('This Safari version does not expose streaming DEFLATE decompression required for Nagori ZIP-0 output.');
+      let transform;
+      try{transform=new DecompressionStream('deflate-raw');}
+      catch(_){throw Error('This Safari version cannot stream raw DEFLATE. The merger cannot create Nagori ZIP-0 output on this browser.');}
+      const stream=archive.file.slice(e.dataOffset,e.dataOffset+e.compressedSize).stream().pipeThrough(transform);
+      const reader=stream.getReader();
+      try{while(true){const part=await reader.read();if(part.done)break;await accept(part.value);}}
+      finally{reader.releaseLock();}
+    }else throw Error('Cannot convert unsupported compression method '+e.method+': '+e.name);
+    const actual=(crc^0xffffffff)>>>0;
+    if(size!==e.size||actual!==e.crc)throw Error('Expanded data integrity mismatch: '+e.name+' (size '+size+'/'+e.size+', CRC '+actual.toString(16)+'/'+e.crc.toString(16)+')');
+    return {crc:actual,size};
   }
   function renamedGamePath(name, root) {
     if (root === 'Sims2') return name;
@@ -244,9 +306,11 @@
     if (!navigator.storage || !navigator.storage.getDirectory) throw Error('This browser does not provide the required Origin Private File System (OPFS). Use current Safari and open this page directly in Safari.');
     const plan = await prepare(sourceFile, engineFile);
     const estimate = await navigator.storage.estimate();
-    const needed = sourceFile.size + engineFile.size + 96 * 1024 * 1024;
+    const payloadBytes = plan.output.reduce((n,x)=>n+(x.replacement?x.replacement.bytes.length:(x.entry?x.entry.size:0)),0);
+    const structuralOverhead = plan.output.length * 4096 + 96 * 1024 * 1024;
+    const needed = payloadBytes + structuralOverhead;
     if (estimate.quota && estimate.usage != null && estimate.quota - estimate.usage < needed)
-      throw Error('Browser storage estimate is too low for a safe rebuild. Need approximately ' + (needed / 1073741824).toFixed(2) + ' GiB free in browser storage; estimated available: ' + ((estimate.quota - estimate.usage) / 1073741824).toFixed(2) + ' GiB.');
+      throw Error('Browser storage estimate is too low for ZIP-0 output. Need approximately ' + (needed / 1073741824).toFixed(2) + ' GiB free in browser storage; estimated available: ' + ((estimate.quota - estimate.usage) / 1073741824).toFixed(2) + ' GiB. STORE output is larger than a compressed source ZIP.');
     const dir = await navigator.storage.getDirectory();
     const fileName = 'Sims2-Legacy-Nagori.port.zip';
     const handle = await dir.getFileHandle(fileName, { create: true });
@@ -260,8 +324,10 @@
         let local;
         if (replacement) {
           const crc = replacement.crc, size = replacement.bytes.length;
-          local = join([put32(0x04034b50), put16(20), put16(0), put16(0), put16(0), put16(0),
-            put32(crc), put32(size), put32(size), put16(nameBytes.length), put16(0), nameBytes]);
+          const zip64 = size > 0xffffffff;
+          const extra = zip64 ? join([put16(1),put16(16),put64(size),put64(size)]) : new Uint8Array();
+          local = join([put32(0x04034b50), put16(zip64?45:20), put16(0), put16(0), put16(0), put16(0),
+            put32(crc), put32(zip64?0xffffffff:size), put32(zip64?0xffffffff:size), put16(nameBytes.length), put16(extra.length), nameBytes, extra]);
           newOffsets.set(item, outOffset);
           await writer.write(local); await writer.write(replacement.bytes); outOffset += local.length + size;
           central.push(centralRecord({ raw: join([put32(0x02014b50), put16(0x0314), put16(20), put16(0), put16(0), put16(0), put16(0),
@@ -269,22 +335,13 @@
             extra: new Uint8Array(), c32: size, s32: size, o32: 0, name: item.name }, item.name, newOffsets.get(item), replacement));
         } else {
           const archive = item.archive;
-          const oldName = e.name;
-          const header = e.localHeader.slice();
-          header.set(put16(nameBytes.length), 26);
-          newOffsets.set(item, outOffset);
-          await writer.write(header); await writer.write(nameBytes); await writer.write(e.localExtra);
-          outOffset += header.length + nameBytes.length + e.localExtra.length;
-          let pos = e.dataOffset, remaining = e.compressedSize, copiedCRC = 0xffffffff;
-          while (remaining > 0) {
-            const n = Math.min(CHUNK, remaining), block = await read(archive.file, pos, n);
-            await writer.write(block);
-            if (archive === plan.engine) for (const byte of block) { copiedCRC ^= byte; for (let bit = 0; bit < 8; bit++) copiedCRC = (copiedCRC >>> 1) ^ ((copiedCRC & 1) ? 0xedb88320 : 0); }
-            pos += n; remaining -= n; outOffset += n;
-          }
-          if (archive === plan.engine && ((copiedCRC ^ 0xffffffff) >>> 0) !== e.crc) throw Error('Engine file CRC mismatch while copying: ' + e.name);
-          if (e.descriptor.length) { await writer.write(e.descriptor); outOffset += e.descriptor.length; }
-          central.push(centralRecord(e, item.name, newOffsets.get(item), null));
+          const header = localStoreHeader(e,item.name);
+          newOffsets.set(item,outOffset);
+          await writer.write(header);
+          outOffset += header.length;
+          const meta = await writeStorePayload(writer,archive,e);
+          outOffset += meta.size;
+          central.push(centralRecord(e,item.name,newOffsets.get(item),null));
         }
         done++;
         if (done % 100 === 0 || done === plan.output.length) onProgress('Copied ' + done + '/' + plan.output.length + ' ZIP entries; ' + (outOffset / 1073741824).toFixed(2) + ' GiB written.');
@@ -303,6 +360,7 @@
     if (outputFile.size !== outOffset) throw Error('Output size verification failed.');
     const check = await parse(outputFile);
     const paths = new Set(check.entries.map(e => e.name));
+    for (const e of check.entries) if (e.method !== 0) throw Error('Final ZIP is not Nagori ZIP-0/STORE-only: '+e.name+' uses method '+e.method);
     for (const p of REQUIRED.map(x => 'Sims2/' + x)) if (!paths.has(p)) throw Error('Final ZIP is missing required path: ' + p);
     for (const p of ['index.html', 'port.json', 'sims2_recomp.wasm', 'sims2_recomp.js'])
       if (!paths.has(p)) throw Error('Final ZIP is missing Nagori runtime file: ' + p);
