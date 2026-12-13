@@ -192,18 +192,41 @@
     h.set(put16(extra.length),28);
     return join([h,nameBytes,extra]);
   }
+  const CRC_TABLE = (() => {
+    const table=new Uint32Array(256);
+    for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=(c&1)?(0xedb88320^(c>>>1)):(c>>>1);table[n]=c>>>0;}
+    return table;
+  })();
   function crcUpdate(crc,bytes) {
-    for(const byte of bytes){crc^=byte;for(let bit=0;bit<8;bit++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}
+    for(let i=0;i<bytes.length;i++)crc=CRC_TABLE[(crc^bytes[i])&255]^(crc>>>8);
     return crc>>>0;
   }
-  async function writeStorePayload(writer,archive,e) {
-    let crc=0xffffffff,size=0;
+  function bufferedWriter(writer) {
+    let parts=[],pending=0;
+    return {
+      async write(bytes){
+        if(!bytes||!bytes.length)return;
+        if(pending===0&&bytes.length>=CHUNK){await writer.write(bytes);return;}
+        if(pending+bytes.length>CHUNK)await this.flush();
+        parts.push(bytes.slice());pending+=bytes.length;
+        if(pending>=CHUNK)await this.flush();
+      },
+      async flush(){
+        if(!pending)return;
+        const block=join(parts);parts=[];pending=0;
+        await writer.write(block);
+      }
+    };
+  }
+  async function writeStorePayload(writer,archive,e,onFileProgress) {
+    let crc=0xffffffff,size=0,lastReport=0;
     const accept=async block=>{
       if(!block||!block.length)return;
       await writer.write(block);
       crc=crcUpdate(crc,block);
       size+=block.length;
       if(!Number.isSafeInteger(size))throw Error('Expanded member exceeds browser safe integer limit: '+e.name);
+      if(size-lastReport>=64*1024*1024){lastReport=size;if(onFileProgress)onFileProgress(size,e.size,e.name);}
     };
     if(e.isDirectory) return {crc:0,size:0};
     if(e.method===0){
@@ -222,6 +245,7 @@
     }else throw Error('Cannot convert unsupported compression method '+e.method+': '+e.name);
     const actual=(crc^0xffffffff)>>>0;
     if(size!==e.size||actual!==e.crc)throw Error('Expanded data integrity mismatch: '+e.name+' (size '+size+'/'+e.size+', CRC '+actual.toString(16)+'/'+e.crc.toString(16)+')');
+    if(onFileProgress)onFileProgress(size,e.size,e.name);
     return {crc:actual,size};
   }
   function renamedGamePath(name, root) {
@@ -316,6 +340,7 @@
     const handle = await dir.getFileHandle(fileName, { create: true });
     const writer = await handle.createWritable({ keepExistingData: false });
     const newOffsets = new Map(), central = [];
+    const sink = bufferedWriter(writer);
     let outOffset = 0, done = 0;
     try {
       for (const item of plan.output) {
@@ -329,7 +354,7 @@
           local = join([put32(0x04034b50), put16(zip64?45:20), put16(0), put16(0), put16(0), put16(0),
             put32(crc), put32(zip64?0xffffffff:size), put32(zip64?0xffffffff:size), put16(nameBytes.length), put16(extra.length), nameBytes, extra]);
           newOffsets.set(item, outOffset);
-          await writer.write(local); await writer.write(replacement.bytes); outOffset += local.length + size;
+          await sink.write(local); await sink.write(replacement.bytes); outOffset += local.length + size;
           central.push(centralRecord({ raw: join([put32(0x02014b50), put16(0x0314), put16(20), put16(0), put16(0), put16(0), put16(0),
             put32(crc), put32(size), put32(size), put16(nameBytes.length), put16(0), put16(0), put16(0), put16(0), put32(0), put32(0)]),
             extra: new Uint8Array(), c32: size, s32: size, o32: 0, name: item.name }, item.name, newOffsets.get(item), replacement));
@@ -337,19 +362,23 @@
           const archive = item.archive;
           const header = localStoreHeader(e,item.name);
           newOffsets.set(item,outOffset);
-          await writer.write(header);
+          await sink.write(header);
           outOffset += header.length;
-          const meta = await writeStorePayload(writer,archive,e);
+          const meta = await writeStorePayload(sink,archive,e,(fileBytes,fileTotal,fileName)=>{
+            const fileText=(fileBytes/1073741824).toFixed(2)+'/'+(fileTotal/1073741824).toFixed(2)+' GiB';
+            onProgress('Copying '+(done+1)+'/'+plan.output.length+': '+fileName+' — '+fileText+' in this file; '+(outOffset/1073741824).toFixed(2)+' GiB written overall.');
+          });
           outOffset += meta.size;
           central.push(centralRecord(e,item.name,newOffsets.get(item),null));
         }
         done++;
-        if (done % 100 === 0 || done === plan.output.length) onProgress('Copied ' + done + '/' + plan.output.length + ' ZIP entries; ' + (outOffset / 1073741824).toFixed(2) + ' GiB written.');
+        if (done % 25 === 0 || done === plan.output.length) onProgress('Copied ' + done + '/' + plan.output.length + ' ZIP entries; ' + (outOffset / 1073741824).toFixed(2) + ' GiB written. Current: '+item.name);
       }
       const cdOffset = outOffset, cdBytes = join(central);
-      await writer.write(cdBytes); outOffset += cdBytes.length;
+      await sink.write(cdBytes); outOffset += cdBytes.length;
       const end = writeZip64End(plan.output.length, cdBytes.length, cdOffset, outOffset, plan.source.comment);
-      await writer.write(end); outOffset += end.length;
+      await sink.write(end); outOffset += end.length;
+      await sink.flush();
       await writer.close();
     } catch (error) {
       try { await writer.abort(); } catch (_) {}
