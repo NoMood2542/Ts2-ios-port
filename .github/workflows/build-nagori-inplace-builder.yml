@@ -48,7 +48,7 @@ jobs:
             for(const script of scripts) new vm.Script(script[1]);
             if(!/w\.postMessage\(workerBoot\)/.test(html) || /waitForLoad|cmd==='loaded'/.test(html))
               throw new Error(path+': pthread filesystem boot ordering regression');
-            if(!/const bound=mainFs\.count\(\)/.test(html) || !/if\\(bound!==created\.created\\)/.test(html))
+            if(!/const bound=mainFs\.count\(\)/.test(html) || !/if\(bound!==created\.created\)/.test(html))
               throw new Error(path+': WasmFS binding integrity gate missing');
           }
           console.log('PASS: canonical and bundled launchers are identical, parse, and retain the WasmFS boot/binding gates');
@@ -158,7 +158,7 @@ jobs:
               assert m["data"][0]["root"]==".", m["data"][0]["root"]
               assert m["data"][0]["required"]==["Base/TSData/Control/control0.dat"]
               assert "Base/TSData/Control/control0.dat" in z.namelist()
-              assert "The Sims 2/EP9/TSBin/Sims2EP9.exe" in z.namelist()
+              assert "EP9/TSBin/Sims2EP9.exe" in z.namelist()
               assert "EP9/TSBin/ijl15.dll" in z.namelist()
           print("PASS: rootless game paths remain at ZIP root and root='.' manifest validates")
           PY
@@ -199,8 +199,8 @@ jobs:
           with zipfile.ZipFile(p) as z:
               assert z.testzip() is None
               assert all(i.compress_type==zipfile.ZIP_DEFLATED for i in z.infolist() if i.filename.startswith('The Sims 2/') and not i.is_dir())
-              assert all(i.flag_bits & 0x08 for i in z.infolist() if i.filename.startswith('Sims2/') and not i.is_dir())
-              assert "EP9/TSBin/Sims2EP9.exe" in z.namelist()
+              assert all(i.flag_bits & 0x08 for i in z.infolist() if i.filename.startswith('The Sims 2/') and not i.is_dir())
+              assert "The Sims 2/EP9/TSBin/Sims2EP9.exe" in z.namelist()
           print("PASS: DEFLATE data descriptors survive append without rewriting game paths")
           PY
 
