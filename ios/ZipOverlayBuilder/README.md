@@ -1,53 +1,50 @@
-# Sims 2 Nagori package builder
+# Sims 2 Nagori in-place package builder
 
-This iOS helper repairs the existing rejected Nagori package, or builds one from the original game archive and the engine package.
+This iOS helper appends the Nagori engine and its launcher to the user's existing Sims 2 Legacy ZIP. The game data remains in the same archive; the helper does not extract or recompress game files.
 
 ## Inputs
 
 1. The complete Sims 2 Legacy ZIP already stored on the iPhone.
-2. The inner `Sims2-Legacy-Nagori.port.zip` engine package produced by this repository's GitHub Actions build. Do not select the outer GitHub artifact wrapper.
+2. The inner `Sims2-Legacy-Nagori.port.zip` engine package from this repository's GitHub Actions artifact. Do not select the outer GitHub artifact-download ZIP.
 
-For repair, select the already-built rejected `.port.zip` as the source and leave the engine ZIP empty. The game does not need to be downloaded or selected again.
+For repair, select the already-built single-file `.port.zip` as the source and leave the engine ZIP empty. The game archive does not need to be selected or downloaded again.
 
-## Required package layout
+## What the builder does
 
-The final archive must contain:
+- Reads the ZIP / ZIP64 end records and central directory. The central directory is limited to 128 MiB.
+- Validates that the game archive contains more than 1,000 entries and exactly one copy of each bootstrap file:
+  - `Base/TSData/Control/control0.dat`
+  - `EP9/TSBin/Sims2EP9.exe`
+  - `EP9/TSBin/ijl15.dll`
+- Requires a common, safe game-data root for those files. The root is detected from the original paths; it may be `The Sims 2`, another folder name, or `.` for files already at ZIP root.
+- Supports unencrypted STORE and DEFLATE game entries, including DEFLATE entries using data descriptors.
+- Appends the engine's STORE-format files, a current `index.html`, a corrected `port.json`, and a README to the selected archive.
+- Writes a new ZIP64 central directory and end records. Existing game local-file payloads and paths stay where they were; they are not decompressed, recompressed, renamed, extracted, or copied.
+- Reopens the updated archive and verifies the ZIP structure, CRCs, game bootstrap paths, manifest root, runtime files, and exact launcher bytes.
+- Uses a small recovery journal and truncates the appended tail if an in-process build error occurs.
 
-```text
-Sims2/
-  Base/
-  EP1/
-  ...
-  EP9/
-index.html
-port.json
-sims2_recomp.wasm
-sims2_recomp.js
-...
-```
+The final manifest records the detected game root. The builder validates the executable and DLL as well as the control file; Nagori's PC-folder manifest uses the control file as its required marker.
 
-The manifest must declare `data[0].root = "Sims2"` and the three required files relative to that directory:
+## Important: source archive is modified in place
 
-- `Base/TSData/Control/control0.dat`
-- `EP9/TSBin/Sims2EP9.exe`
-- `EP9/TSBin/ijl15.dll`
+The selected game ZIP becomes the final Nagori package. This is an append-only update to that file, not a separate-output rebuild. The game-data payload bytes are preserved, but the original ZIP metadata is superseded by a new central directory at the end.
 
-Rootless game archives are normalized into `Sims2/`. Archives already rooted in another directory (for example `The Sims 2/`) are normalized to the same target.
+Keep a separate backup before building when an untouched copy of the original ZIP is important. Do not rename, move, or delete the selected file while the build is running.
 
-## How the repair works
+The archive grows by approximately the size of the engine payload and the new ZIP metadata. It does **not** need an additional 13 GB staging copy. Memory use is bounded for engine payload copying (4 MiB chunks) plus the ZIP central-directory metadata.
 
-- Parses ZIP and ZIP64 central directories.
-- Streams stored file payloads in 4 MiB chunks; it does not decompress or load the full game into RAM.
-- Rewrites local and central ZIP entry names so the whole game tree is under `Sims2/`.
-- Rewrites `port.json` and the launcher.
-- Rebuilds the ZIP64 central directory and end records.
-- Reopens and verifies the rebuilt ZIP, required paths, manifest root, and launcher bytes.
-- Replaces the selected ZIP only after those checks pass. If the rebuild fails before replacement, the selected file remains intact.
+## Loader/runtime status
 
-## Storage and limitations
+The bundled `NagoriIndex.html` must be byte-for-byte identical to the canonical `nagori/index.html`. CI checks this equality and verifies the early pthread filesystem boot order and WasmFS file-binding integrity checks. This prevents the older launcher from reintroducing the worker startup race.
 
-This is a bounded-memory rebuild, not a zero-storage in-place rename. It requires temporary free storage approximately equal to the size of the selected ZIP plus a small overhead, because the old file is kept until the new ZIP has passed verification. RAM use for game payload copying is limited to 4 MiB per chunk plus ZIP metadata.
+At launch, the loader expects Nagori's PC-port host to expose the imported game files through `/disc-files/index.txt` or an embedded `nagori-files.json` manifest. It does not offer an HTML file picker for browsing to an external ZIP. The in-game HTML picker path failed on the user's Nagori session and is not used.
 
-The helper supports ZIP STORE (method 0) and unencrypted entries. It intentionally refuses DEFLATE-compressed game archives before modifying them. Keep a separate backup if the old package must be retained permanently.
+## Limits and verification boundary
 
-A successful local rebuild proves the ZIP structure and manifest match the expected layout. It does not prove Nagori import, game boot, rendering, audio, saves, controls, or gameplay on the device.
+- The engine package must contain ZIP STORE entries. The game archive may contain STORE or DEFLATE entries.
+- Encrypted, multi-disk, unsafe-path, duplicate-path, or unsupported compression archives are rejected.
+- The selected archive must contain the three validated bootstrap files and more than 1,000 entries.
+- A successful local build proves ZIP structure, CRCs, manifest paths, and launcher synchronization. It does **not** prove that Nagori accepts the resulting package, that the host exposes the expected PC-folder mount, or that the game boots.
+- Nagori import, game launch, graphics, audio, saves, controls, and iPhone performance remain device-test gates.
+
+Do not describe this output as playable until the actual Nagori import and game launch succeed.
