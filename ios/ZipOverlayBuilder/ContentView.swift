@@ -28,6 +28,10 @@ struct ContentView: View {
                     Text("First build: select the original game ZIP and the inner engine package. Repair: select the already-built ZIP by itself. The builder appends the engine files and a new ZIP64 directory to the selected archive. Existing game payloads and paths stay in place: no extraction, decompression, recompression, or second 13 GB copy. The selected ZIP itself is modified in place.")
                         .foregroundStyle(.secondary)
 
+                    Text("Important: the selected ZIP becomes the final port package. This app does not keep a separate 13 GB original copy. Make a backup first only if you need an untouched original archive.")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.orange)
+
                     fileCard(
                         title: "1. Original Sims 2 ZIP",
                         subtitle: "Choose the complete Legacy Collection ZIP. Its existing game files remain in their original paths.",
