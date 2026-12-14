@@ -23,9 +23,9 @@ struct ContentView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text("Put the game files under the real Sims2/ folder in the ZIP.")
+                    Text("Build one Nagori package without copying the 13 GB game archive.")
                         .font(.title2.bold())
-                    Text("First build: select the original game ZIP and the engine package. Repair: select the already-built ZIP by itself. The builder streams entries in small chunks into a temporary ZIP, verifies the Sims2/ folder and manifest, then replaces the selected file. It does not load the 13 GB game into RAM. Temporary free storage roughly equal to the package size is required.")
+                    Text("First build: select the original game ZIP and the engine package. Repair: select the already-built ZIP by itself. The builder appends the engine and a new ZIP64 directory to the selected archive. Existing game payloads stay in place: no extraction, recompression, or second 13 GB copy. Only the engine package and updated ZIP directory need extra storage.")
                         .foregroundStyle(.secondary)
 
                     fileCard(
@@ -67,8 +67,8 @@ struct ContentView: View {
                     .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14))
 
                     VStack(alignment: .leading, spacing: 6) {
-                        Label("Bounded-memory streaming", systemImage: "externaldrive")
-                        Label("ZIP64-aware; rebuilds the folder tree", systemImage: "archivebox")
+                        Label("Append-only; no second game copy", systemImage: "externaldrive")
+                        Label("ZIP64-aware; preserves the original folder root", systemImage: "archivebox")
                         Label("Original kept until verification", systemImage: "arrow.uturn.backward")
                         Label("Preserves STORE and DEFLATE game files without unpacking them", systemImage: "lock.shield")
                     }
@@ -76,7 +76,7 @@ struct ContentView: View {
                     .foregroundStyle(.secondary)
 
                     if finished {
-                        Text("Next: import this updated ZIP into Nagori. If needed, rename it to Sims2-Legacy-Nagori.port.zip in Files first.")
+                        Text("Next: import this single-file package through Nagori's PC-port flow. Keep the original folder structure and report any import error exactly.")
                             .font(.callout.weight(.semibold))
                             .padding()
                             .background(Color.green.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
