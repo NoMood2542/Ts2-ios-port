@@ -192,7 +192,7 @@ struct ContentView: View {
                 switch result {
                 case .success(let root):
                     DispatchQueue.main.async {
-                        self.status = "SUCCESS\nGame folder root: \(root)\nThe rebuilt ZIP was verified and now contains the game files under Sims2/. The old file is replaced only after verification."
+                        self.status = "ZIP VERIFIED\nNagori data root: \(root)\nGame payloads and paths were preserved. The selected ZIP was modified in place; keep a separate backup if you need the untouched original."
                         self.finished = true
                         self.isBuilding = false
                     }
@@ -201,7 +201,7 @@ struct ContentView: View {
                 }
             } catch {
                 DispatchQueue.main.async {
-                    self.status = "BUILD STOPPED\n\(error.localizedDescription)\n\nThe selected ZIP is preserved when rebuilding fails before replacement."
+                    self.status = "BUILD STOPPED\n\(error.localizedDescription)\n\nThe builder attempts to roll back appended bytes on failure. Keep the selected file in place until the build has finished."
                     self.isBuilding = false
                 }
             }
