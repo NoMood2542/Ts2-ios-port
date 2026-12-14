@@ -402,16 +402,11 @@ enum ZipOverlayBuilder {
             try sourceHandle.synchronize()
             try markJournalCommitted(fileName: sourceURL.lastPathComponent, originalSize: originalSize)
             clearJournal()
-            progress("Initial package assembly complete; normalizing the game directory to Sims2/…")
+            progress("Initial package assembly complete; validating the appended single-file package…")
             try? sourceHandle.close()
             try? engineHandle.close()
             source = try ZipArchive.open(sourceURL)
-            return try repairExistingPackage(
-                sourceURL: sourceURL,
-                source: source,
-                updatedIndexHTML: updatedIndexHTML,
-                progress: progress
-            )
+            return try validatePackage(source: source, expectedRoot: root, expectedIndexHTML: updatedIndexHTML)
         } catch {
             try? sourceHandle.truncate(atOffset: originalSize)
             try? sourceHandle.synchronize()
@@ -437,13 +432,21 @@ enum ZipOverlayBuilder {
             throw PortBuildError.unsupportedBase("existing package contains encrypted entries or compression other than STORE/DEFLATE")
         }
 
+        let engineAnchors = Set(["index.html", "port.json", "sims2_recomp.wasm", "sims2_recomp.js"])
+        guard let engineStart = source.entries
+            .filter({ engineAnchors.contains($0.name) })
+            .map({ $0.localOffset })
+            .min() else {
+            throw PortBuildError.unsupportedBase("could not identify the appended Nagori runtime")
+        }
+        let gameEntries = source.entries.filter { $0.localOffset < engineStart }
         let found = try required.map { suffix -> ZipEntry in
-            let matches = source.entries.filter {
+            let matches = gameEntries.filter {
                 $0.name.caseInsensitiveCompare(suffix) == .orderedSame ||
                 $0.name.lowercased().hasSuffix("/" + suffix.lowercased())
             }
             guard matches.count == 1, let entry = matches.first else {
-                throw PortBuildError.incompleteGame("expected exactly one " + suffix + "; found " + String(matches.count))
+                throw PortBuildError.incompleteGame("expected exactly one game file " + suffix + "; found " + String(matches.count))
             }
             return entry
         }
@@ -457,86 +460,213 @@ enum ZipOverlayBuilder {
             throw PortBuildError.incompleteGame("the game-data files do not share one safe root")
         }
 
-        let engineAnchors = Set(["index.html", "port.json", "sims2_recomp.wasm", "sims2_recomp.js"])
-        guard let engineStart = source.entries
-            .filter({ engineAnchors.contains($0.name) })
-            .map({ $0.localOffset })
-            .min() else {
-            throw PortBuildError.unsupportedBase("could not identify where the appended Nagori runtime begins")
-        }
-        let gameEntries = source.entries.filter { $0.localOffset < engineStart }
-        guard found.allSatisfy({ $0.localOffset < engineStart }) else {
-            throw PortBuildError.incompleteGame("one or more required Sims 2 files are not inside the game-data portion of the ZIP")
-        }
-
-        var renamedPaths: [UInt64: String] = [:]
-        if detectedRoot != "Sims2" {
-            if detectedRoot.isEmpty {
-                for entry in gameEntries {
-                    guard !entry.name.hasPrefix("Sims2/") else {
-                        throw PortBuildError.incompleteGame("the archive mixes root-level files with an existing Sims2/ folder")
-                    }
-                    renamedPaths[entry.localOffset] = "Sims2/" + entry.name
-                }
-            } else {
-                let oldPrefix = detectedRoot + "/"
-                for entry in gameEntries {
-                    if entry.name.hasPrefix(oldPrefix) {
-                        let relative = String(entry.name.dropFirst(oldPrefix.count))
-                        renamedPaths[entry.localOffset] = "Sims2/" + relative
-                    } else if entry.name.hasPrefix("Sims2/") {
-                        throw PortBuildError.incompleteGame("the archive mixes the detected game root with an existing Sims2/ folder")
-                    }
-                    // Files outside the detected game folder (for example __MACOSX metadata)
-                    // remain outside the PC-folder root and are not mounted by Nagori.
-                }
-            }
-        }
-
         guard let portEntry = source.entries.first(where: { $0.name == "port.json" }),
               portEntry.method == 0, portEntry.flags & 0x0009 == 0,
               portEntry.uncompressedSize == portEntry.compressedSize else {
             throw PortBuildError.unsupportedBase("existing package has no editable STORE-format port.json")
         }
-        let originalManifestData = try source.data(for: portEntry)
-        guard var manifest = try JSONSerialization.jsonObject(with: originalManifestData) as? [String: Any],
-              var data = manifest["data"] as? [[String: Any]], data.count == 1,
+        var manifest = try JSONSerialization.jsonObject(with: source.data(for: portEntry)) as? [String: Any]
+        guard var manifestObject = manifest,
+              var data = manifestObject["data"] as? [[String: Any]], data.count == 1,
               data[0]["kind"] as? String == "pc-folder" else {
             throw PortBuildError.unsupportedBase("port.json does not match the expected PC-folder manifest")
         }
-        data[0]["root"] = "Sims2"
-        data[0]["required"] = required
-        manifest["data"] = data
-        let manifestData = try JSONSerialization.data(withJSONObject: manifest, options: [.sortedKeys])
+        let rootValue = detectedRoot.isEmpty ? "." : detectedRoot
+        data[0]["root"] = rootValue
+        data[0]["required"] = ["Base/TSData/Control/control0.dat"]
+        manifestObject["data"] = data
+        manifest = manifestObject
+        let manifestData = try JSONSerialization.data(withJSONObject: manifestObject, options: [.prettyPrinted, .sortedKeys])
 
         let readme = """
-        THE SIMS 2: LEGACY COLLECTION — NAGORI PORT PACKAGE
+        THE SIMS 2: LEGACY COLLECTION — NAGORI SINGLE-FILE PORT
 
-        This package contains the complete game-data tree beneath Sims2/.
-        port.json declares data.root as Sims2 and lists the three required
-        Legacy Collection bootstrap files relative to that folder.
+        This package contains the user's complete game data and the Nagori WebAssembly engine.
+        The original game entries remain in their existing ZIP paths and their compressed
+        payload bytes are not extracted, recompressed, renamed, or copied.
 
-        The launcher expects Nagori to expose the PC-folder data through
-        /disc-files/. Successful ZIP construction does not by itself prove
-        import or gameplay on a device.
+        port.json points data.root at the original game folder: \(rootValue)
+        The engine reads the game files through Nagori's /disc-files/ host interface.
+
+        Keep this as one ZIP file and import it through Nagori's PC-port flow.
+        ZIP construction and manifest checks do not prove that the host importer or game
+        launch succeeds; those still require an on-device test.
         """
-        var replacements = [
-            "port.json": manifestData,
-            "index.html": updatedIndexHTML
+        let readmeData = Data(readme.utf8)
+        let replacements: [(String, Data)] = [
+            ("index.html", updatedIndexHTML),
+            ("port.json", manifestData),
+            ("README.txt", readmeData)
         ]
-        if source.entries.contains(where: { $0.name == "README.txt" }) {
-            replacements["README.txt"] = Data(readme.utf8)
+
+        // Most existing packages already contain the current loader/manifest. Make
+        // repair idempotent: only append replacement records if something changed.
+        var needsUpdate = true
+        if let currentIndex = source.entries.first(where: { $0.name == "index.html" }),
+           currentIndex.method == 0,
+           try source.data(for: currentIndex) == updatedIndexHTML,
+           try source.data(for: portEntry) == manifestData,
+           let currentReadme = source.entries.first(where: { $0.name == "README.txt" }),
+           currentReadme.method == 0,
+           try source.data(for: currentReadme) == readmeData {
+            needsUpdate = false
         }
-        progress("Verified the game tree. Rebuilding entries beneath Sims2/ with a bounded-memory stream…")
-        try ZipPackageRepacker.rebuild(
-            sourceURL: sourceURL,
-            source: source,
-            renamedPaths: renamedPaths,
-            replacements: replacements,
-            requiredPaths: required.map { "Sims2/" + $0 },
-            progress: progress
-        )
-        return "Sims2"
+
+        if needsUpdate {
+            progress("Game data root verified: \(rootValue). Updating only the small launcher/manifest records…")
+            try appendReplacementEntries(sourceURL: sourceURL, source: source, replacements: replacements)
+        } else {
+            progress("Existing package already has the current loader and manifest; no rewrite needed.")
+        }
+
+        let rebuilt = try ZipArchive.open(sourceURL)
+        return try validatePackage(source: rebuilt, expectedRoot: detectedRoot, expectedIndexHTML: updatedIndexHTML)
+    }
+
+    private static func validatePackage(
+        source: ZipArchive,
+        expectedRoot: String,
+        expectedIndexHTML: Data
+    ) throws -> String {
+        guard source.entries.count > 1000 else {
+            throw PortBuildError.incompleteGame("the final package contains too few entries")
+        }
+        let rootValue = expectedRoot.isEmpty ? "." : expectedRoot
+        let names = Set(source.entries.map { $0.name })
+        let expectedGamePaths = required.map { suffix in
+            rootValue == "." ? suffix : rootValue + "/" + suffix
+        }
+        for path in expectedGamePaths where !names.contains(path) {
+            throw PortBuildError.incompleteGame("final package is missing " + path)
+        }
+        for path in ["index.html", "port.json", "sims2_recomp.js", "sims2_recomp.wasm", "shrek2-glue.js", "nopfs-page.js", "ufront-audio.js"] {
+            guard names.contains(path) else {
+                throw PortBuildError.unsupportedBase("final package is missing runtime file " + path)
+            }
+        }
+
+        guard let portEntry = source.entries.first(where: { $0.name == "port.json" }),
+              portEntry.method == 0,
+              let manifest = try JSONSerialization.jsonObject(with: source.data(for: portEntry)) as? [String: Any],
+              let data = manifest["data"] as? [[String: Any]],
+              data.first?["kind"] as? String == "pc-folder",
+              data.first?["root"] as? String == rootValue,
+              data.first?["required"] as? [String] == ["Base/TSData/Control/control0.dat"] else {
+            throw PortBuildError.unsupportedBase("final port.json does not describe the verified game-data root")
+        }
+        guard let indexEntry = source.entries.first(where: { $0.name == "index.html" }),
+              indexEntry.method == 0,
+              try source.data(for: indexEntry) == expectedIndexHTML else {
+            throw PortBuildError.invalidZip("final index.html does not match the current Nagori loader")
+        }
+        return rootValue
+    }
+
+    /// Append-only repair: old local records and game payloads are never copied.
+    /// A new central directory points at the original game files and the replacement
+    /// launcher/manifest records. The old central directory remains unreferenced data.
+    private static func appendReplacementEntries(
+        sourceURL: URL,
+        source: ZipArchive,
+        replacements: [(String, Data)]
+    ) throws {
+        let names = replacements.map { $0.0 }
+        guard Set(names).count == names.count, replacements.allSatisfy({ isSafePath($0.0) }) else {
+            throw PortBuildError.invalidZip("replacement file names are duplicated or unsafe")
+        }
+        let originalSize = source.fileSize
+        try writeJournal(fileName: sourceURL.lastPathComponent, originalSize: originalSize)
+        let handle = try FileHandle(forUpdating: sourceURL)
+        defer { try? handle.close() }
+
+        do {
+            try handle.seekToEnd()
+            var currentOffset = originalSize
+            var newCentral = Data()
+            for (name, bytes) in replacements {
+                let nameData = Data(name.utf8)
+                guard nameData.count <= Int(UInt16.max), UInt64(bytes.count) <= UInt64(UInt32.max) else {
+                    throw PortBuildError.invalidZip("replacement entry is too large: " + name)
+                }
+                let crc = crc32(bytes)
+                let size = UInt32(bytes.count)
+                let localOffset = currentOffset
+                var local = Data()
+                local.le(UInt32(0x04034b50)); local.le(UInt16(20)); local.le(UInt16(0))
+                local.le(UInt16(0)); local.le(UInt16(0)); local.le(UInt16(0))
+                local.le(crc); local.le(size); local.le(size)
+                local.le(UInt16(nameData.count)); local.le(UInt16(0))
+                try handle.write(contentsOf: local)
+                try handle.write(contentsOf: nameData)
+                try handle.write(contentsOf: bytes)
+                currentOffset += UInt64(local.count + nameData.count + bytes.count)
+                newCentral.append(makeCentralEntry(name: nameData, crc: crc, size: UInt64(size), localOffset: localOffset))
+            }
+
+            let filteredCentral = try centralDirectory(source.centralDirectory, excluding: Set(names))
+            let combinedCentral = filteredCentral + newCentral
+            let cdOffset = currentOffset
+            try handle.write(contentsOf: combinedCentral)
+            currentOffset += UInt64(combinedCentral.count)
+            let zip64EOCDOffset = currentOffset
+
+            var end64 = Data()
+            end64.le(UInt32(0x06064b50)); end64.le(UInt64(44))
+            end64.le(UInt16(45)); end64.le(UInt16(45))
+            end64.le(UInt32(0)); end64.le(UInt32(0))
+            let totalCount = UInt64(source.entries.count - source.entries.filter { Set(names).contains($0.name) }.count + replacements.count)
+            end64.le(totalCount); end64.le(totalCount)
+            end64.le(UInt64(combinedCentral.count)); end64.le(cdOffset)
+            try handle.write(contentsOf: end64)
+
+            var locator = Data()
+            locator.le(UInt32(0x07064b50)); locator.le(UInt32(0))
+            locator.le(zip64EOCDOffset); locator.le(UInt32(1))
+            try handle.write(contentsOf: locator)
+
+            var end = Data()
+            end.le(UInt32(0x06054b50)); end.le(UInt16(0)); end.le(UInt16(0))
+            end.le(UInt16(0xffff)); end.le(UInt16(0xffff))
+            end.le(UInt32(0xffffffff)); end.le(UInt32(0xffffffff)); end.le(UInt16(0))
+            try handle.write(contentsOf: end)
+            try handle.synchronize()
+            try markJournalCommitted(fileName: sourceURL.lastPathComponent, originalSize: originalSize)
+            clearJournal()
+        } catch {
+            try? handle.truncate(atOffset: originalSize)
+            try? handle.synchronize()
+            clearJournal()
+            throw error
+        }
+    }
+
+    private static func centralDirectory(_ bytes: Data, excluding names: Set<String>) throws -> Data {
+        var result = Data()
+        var position = 0
+        while position + 46 <= bytes.count {
+            guard ZipArchive.u32(bytes, position) == 0x02014b50 else {
+                throw PortBuildError.invalidZip("invalid central-directory signature while repairing package")
+            }
+            let nameLength = Int(ZipArchive.u16(bytes, position + 28))
+            let extraLength = Int(ZipArchive.u16(bytes, position + 30))
+            let commentLength = Int(ZipArchive.u16(bytes, position + 32))
+            let nameStart = position + 46
+            let nameEnd = nameStart + nameLength
+            let end = nameEnd + extraLength + commentLength
+            guard nameLength > 0, end <= bytes.count else {
+                throw PortBuildError.invalidZip("truncated central-directory record while repairing package")
+            }
+            let nameBytes = bytes.subdata(in: nameStart..<nameEnd)
+            let name = String(data: nameBytes, encoding: .utf8) ?? String(data: nameBytes, encoding: .ascii) ?? ""
+            if !names.contains(name) {
+                result.append(bytes.subdata(in: position..<end))
+            }
+            position = end
+        }
+        guard position == bytes.count else {
+            throw PortBuildError.invalidZip("central-directory has trailing bytes while repairing package")
+        }
+        return result
     }
 
     private static func journalURL() throws -> URL {
