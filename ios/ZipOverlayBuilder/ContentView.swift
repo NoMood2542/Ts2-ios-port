@@ -23,21 +23,21 @@ struct ContentView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text("Build one Nagori package without copying the 13 GB game archive.")
+                    Text("Build one Nagori package without extracting or duplicating the 13 GB game archive.")
                         .font(.title2.bold())
-                    Text("First build: select the original game ZIP and the engine package. Repair: select the already-built ZIP by itself. The builder appends the engine and a new ZIP64 directory to the selected archive. Existing game payloads stay in place: no extraction, recompression, or second 13 GB copy. Only the engine package and updated ZIP directory need extra storage.")
+                    Text("First build: select the original game ZIP and the inner engine package. Repair: select the already-built ZIP by itself. The builder appends the engine files and a new ZIP64 directory to the selected archive. Existing game payloads and paths stay in place: no extraction, decompression, recompression, or second 13 GB copy. The selected ZIP itself is modified in place.")
                         .foregroundStyle(.secondary)
 
                     fileCard(
                         title: "1. Original Sims 2 ZIP",
-                        subtitle: "Choose the full Legacy Collection archive already on your iPhone.",
+                        subtitle: "Choose the complete Legacy Collection ZIP. Its existing game files remain in their original paths.",
                         file: sourceURL,
                         action: { choosingSource = true }
                     )
 
                     fileCard(
                         title: "2. Nagori engine package",
-                        subtitle: "Required only for the first build. For a ZIP you already built, leave this empty and select only that ZIP above.",
+                        subtitle: "Required only for the first build. Choose the inner .port.zip from the GitHub artifact, not the outer artifact-download ZIP. Leave empty for repair.",
                         file: engineURL,
                         action: { choosingEngine = true }
                     )
@@ -69,14 +69,14 @@ struct ContentView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Label("Append-only; no second game copy", systemImage: "externaldrive")
                         Label("ZIP64-aware; preserves the original folder root", systemImage: "archivebox")
-                        Label("Original kept until verification", systemImage: "arrow.uturn.backward")
-                        Label("Preserves STORE and DEFLATE game files without unpacking them", systemImage: "lock.shield")
+                        Label("Selected ZIP is modified in place", systemImage: "square.and.pencil")
+                        Label("Preserves original game paths and STORE / DEFLATE payloads", systemImage: "lock.shield")
                     }
                     .font(.footnote)
                     .foregroundStyle(.secondary)
 
                     if finished {
-                        Text("Next: import this single-file package through Nagori's PC-port flow. Keep the original folder structure and report any import error exactly.")
+                        Text("The ZIP structure and manifest passed local verification. Next, import this single-file package through Nagori's PC-port flow. Import and game launch still require an on-device test.")
                             .font(.callout.weight(.semibold))
                             .padding()
                             .background(Color.green.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
