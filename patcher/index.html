@@ -4,38 +4,67 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#111827">
-<title>Sims 2 Nagori In-place Builder</title>
+<title>Sims 2 Legacy — Nagori Browser Merger</title>
 <style>
 :root{color-scheme:dark;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#0b1020;color:#f3f4f6}
-*{box-sizing:border-box}body{margin:0;padding:28px 18px 48px;max-width:760px;margin-inline:auto}
-h1{font-size:clamp(28px,6vw,40px);margin:12px 0}p{color:#c3ccda;line-height:1.55}
-.card{background:#151d2e;border:1px solid #34445f;border-radius:18px;padding:20px;margin:16px 0}
-a{color:#9dc4ff;word-break:break-word}.status{display:inline-block;padding:5px 10px;border:1px solid #b98542;border-radius:99px;color:#ffd59b;font-size:12px}
-li{margin:9px 0;color:#c3ccda}
+*{box-sizing:border-box}body{margin:0 auto;padding:24px 16px 48px;max-width:760px}
+h1{font-size:clamp(27px,6vw,38px);line-height:1.12;margin:12px 0}p,li{color:#c5cede;line-height:1.55}
+.card{background:#151d2e;border:1px solid #34445f;border-radius:18px;padding:18px;margin:16px 0}
+label{display:block;font-weight:650;margin:15px 0 8px}
+input[type=file]{display:block;width:100%;padding:12px;background:#0d1525;border:1px solid #40516e;border-radius:12px;color:#dce5f5}
+button,a.download{display:block;width:100%;border:0;border-radius:12px;padding:15px 18px;margin-top:16px;background:#3979d6;color:white;font-size:16px;font-weight:700;text-align:center;text-decoration:none}
+button:disabled{opacity:.45}#status{white-space:pre-wrap;background:#0a1220;border-radius:12px;padding:14px;min-height:64px;color:#c9d8ec;font-size:13px;line-height:1.5}
+.small{font-size:13px;color:#9eabc0}.warning{border-color:#765a32}.warning strong{color:#ffd28c}
 </style>
 </head>
 <body>
-<span class="status">OLD BROWSER PATCHER DISABLED</span>
-<h1>Sims 2 Nagori in-place builder</h1>
+<h1>Sims 2 Legacy<br>Nagori Browser Merger</h1>
+<p>Build the same self-contained PC-port ZIP from your existing game archive and the inner Nagori engine ZIP. Game payloads are copied in 4 MiB chunks while preserving their original STORE or DEFLATE compression. No game file is inflated or recompressed during packaging.</p>
 <div class="card">
-<p><strong>Do not use the old browser patcher.</strong> It only added three bootstrap files and then depended on an in-game HTML ZIP picker that does not work in your Nagori session. Its output was not a complete game package.</p>
-<p>The replacement is a native iOS helper. It appends the engine and a corrected manifest to the existing game ZIP in place, so it does not create a second 13 GB copy.</p>
+  <label for="game">1. Original Sims 2 Legacy game ZIP</label>
+  <input id="game" type="file" accept=".zip,application/zip">
+  <label for="engine">2. Inner Sims2-Legacy-Nagori.port.zip engine package</label>
+  <input id="engine" type="file" accept=".zip,application/zip">
+  <button id="build" disabled>Build Nagori package</button>
+  <div id="status" role="status" aria-live="polite">Select both ZIP files to begin.</div>
+  <a id="download" class="download" hidden>Save combined ZIP</a>
+</div>
+<div class="card warning">
+  <strong>Important storage requirement</strong>
+  <p>The browser cannot modify a selected Files ZIP in place. It stages a new output file in Safari's private browser storage. Allow space for a second copy of the compressed game payload plus the engine and overhead. The output should be close to the original ZIP size rather than the expanded game size. The merger estimates the required OPFS space before writing and reports the current file while processing large entries.</p>
+  <p>Keep Safari open and the iPhone awake while building. Do not switch apps during the copy. The original ZIP is never changed.</p>
 </div>
 <div class="card">
-<h2>Current build</h2>
-<ol>
-<li>Download the unsigned iOS helper from the <a href="https://github.com/NoMood2542/Ts2-ios-port/actions/workflows/build-nagori-inplace-builder.yml">GitHub Actions builder workflow</a>.</li>
-<li>Install the IPA through your existing sideloading workflow.</li>
-<li>Select the original Sims 2 ZIP and the inner <code>Sims2-Legacy-Nagori.port.zip</code> engine package.</li>
-<li>The helper checks the archive first. It only proceeds if every game entry is ZIP STORE (method 0).</li>
-</ol>
-<p>If the original ZIP uses DEFLATE compression, the helper stops before writing. It will not risk damaging the only game archive.</p>
+  <strong>What this build does</strong>
+  <ul>
+    <li>Reads ZIP and ZIP64 central directories.</li>
+    <li>Validates the three required Sims 2 game files and the Nagori engine package.</li>
+    <li>Writes <code>port.json</code> first, then sorted engine files, then sorted game files under <code>Sims2/</code>; omits explicit directory entries to match the desktop builder.</li>
+    <li>Copies original STORE/DEFLATE payload bytes in bounded chunks and rebuilds ZIP64 headers without inflating or recompressing game files.</li>
+    <li>Writes a new ZIP64 directory and reopens the output to check required paths and manifest.</li>
+  </ul>
+  <p class="small">Output preserves original STORE/DEFLATE methods. Nagori's ZIP64 streaming reader supports both methods. A structurally verified ZIP is not proof that Nagori's importer accepts this mixed-compression package or that gameplay works. That final check must still happen inside Nagori on your iPhone.</p>
 </div>
-<div class="card">
-<h2>Important</h2>
-<p>The helper modifies the selected game ZIP in place. The original game entries are retained, but the resulting file becomes the Nagori port package. Keep a backup if you need the untouched ZIP.</p>
-<p>ZIP64 format tests above 4 GiB pass in CI. Actual processing of your 13 GB archive and import/launch on iPhone are not yet verified.</p>
-<p><a href="https://github.com/NoMood2542/Ts2-ios-port/blob/main/ios/ZipOverlayBuilder/README.md">Read the builder instructions and limitations</a></p>
-</div>
+<script src="./browser_merger.js"></script>
+<script>
+(function(){
+  const game=document.getElementById('game'),engine=document.getElementById('engine');
+  const build=document.getElementById('build'),status=document.getElementById('status'),download=document.getElementById('download');
+  let outputURL=null;
+  function ready(){build.disabled=!(game.files&&game.files[0]&&engine.files&&engine.files[0]);}
+  game.addEventListener('change',ready);engine.addEventListener('change',ready);
+  build.addEventListener('click',async()=>{
+    build.disabled=true;download.hidden=true;status.textContent='Checking browser storage and ZIP structure…';
+    if(outputURL){URL.revokeObjectURL(outputURL);outputURL=null;}
+    try{
+      const result=await NagoriBrowserMerger.build(game.files[0],engine.files[0],message=>{status.textContent=message;});
+      outputURL=URL.createObjectURL(result.file);
+      download.href=outputURL;download.download='Sims2-Legacy-Nagori.port.zip';download.hidden=false;
+      status.textContent='PASS — ZIP64 output reopened and validated.\nEntries: '+result.entries+'\nGame entries: '+result.gameEntries+'\nOutput: '+(result.size/1073741824).toFixed(2)+' GiB\nPackage root: Sims2/\n\nTap “Save combined ZIP” to export it to Files.';
+    }catch(e){status.textContent='FAILED — '+(e&&e.message?e.message:String(e))+'\n\nThe original game ZIP was not modified. If this is a storage error, free additional device/browser storage and retry.';}
+    finally{build.disabled=false;ready();}
+  });
+})();
+</script>
 </body>
 </html>

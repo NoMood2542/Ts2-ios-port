@@ -23,21 +23,25 @@ struct ContentView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text("Put the game files under the real Sims2/ folder in the ZIP.")
+                    Text("Build one Nagori package without extracting or duplicating the 13 GB game archive.")
                         .font(.title2.bold())
-                    Text("First build: select the original game ZIP and the engine package. Repair: select the already-built ZIP by itself. The builder streams entries in small chunks into a temporary ZIP, verifies the Sims2/ folder and manifest, then replaces the selected file. It does not load the 13 GB game into RAM. Temporary free storage roughly equal to the package size is required.")
+                    Text("First build: select the original game ZIP and the inner engine package. Repair: select the already-built ZIP by itself. The builder appends the engine files and a new ZIP64 directory to the selected archive. Existing game payloads and paths stay in place: no extraction, decompression, recompression, or second 13 GB copy. The selected ZIP itself is modified in place.")
                         .foregroundStyle(.secondary)
+
+                    Text("Important: the selected ZIP becomes the final port package. This app does not keep a separate 13 GB original copy. Make a backup first only if you need an untouched original archive.")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.orange)
 
                     fileCard(
                         title: "1. Original Sims 2 ZIP",
-                        subtitle: "Choose the full Legacy Collection archive already on your iPhone.",
+                        subtitle: "Choose the complete Legacy Collection ZIP. Its existing game files remain in their original paths.",
                         file: sourceURL,
                         action: { choosingSource = true }
                     )
 
                     fileCard(
                         title: "2. Nagori engine package",
-                        subtitle: "Required only for the first build. For a ZIP you already built, leave this empty and select only that ZIP above.",
+                        subtitle: "Required only for the first build. Choose the inner .port.zip from the GitHub artifact, not the outer artifact-download ZIP. Leave empty for repair.",
                         file: engineURL,
                         action: { choosingEngine = true }
                     )
@@ -67,16 +71,16 @@ struct ContentView: View {
                     .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14))
 
                     VStack(alignment: .leading, spacing: 6) {
-                        Label("Bounded-memory streaming", systemImage: "externaldrive")
-                        Label("ZIP64-aware; rebuilds the folder tree", systemImage: "archivebox")
-                        Label("Original kept until verification", systemImage: "arrow.uturn.backward")
-                        Label("Preserves STORE and DEFLATE game files without unpacking them", systemImage: "lock.shield")
+                        Label("Append-only; no second game copy", systemImage: "externaldrive")
+                        Label("ZIP64-aware; preserves the original folder root", systemImage: "archivebox")
+                        Label("Selected ZIP is modified in place", systemImage: "square.and.pencil")
+                        Label("Preserves original game paths and STORE / DEFLATE payloads", systemImage: "lock.shield")
                     }
                     .font(.footnote)
                     .foregroundStyle(.secondary)
 
                     if finished {
-                        Text("Next: import this updated ZIP into Nagori. If needed, rename it to Sims2-Legacy-Nagori.port.zip in Files first.")
+                        Text("The ZIP structure and manifest passed local verification. Next, import this single-file package through Nagori's PC-port flow. Import and game launch still require an on-device test.")
                             .font(.callout.weight(.semibold))
                             .padding()
                             .background(Color.green.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
@@ -192,7 +196,7 @@ struct ContentView: View {
                 switch result {
                 case .success(let root):
                     DispatchQueue.main.async {
-                        self.status = "SUCCESS\nGame folder root: \(root)\nThe rebuilt ZIP was verified and now contains the game files under Sims2/. The old file is replaced only after verification."
+                        self.status = "ZIP VERIFIED\nNagori data root: \(root)\nGame payloads and paths were preserved. The selected ZIP was modified in place; keep a separate backup if you need the untouched original."
                         self.finished = true
                         self.isBuilding = false
                     }
@@ -201,7 +205,7 @@ struct ContentView: View {
                 }
             } catch {
                 DispatchQueue.main.async {
-                    self.status = "BUILD STOPPED\n\(error.localizedDescription)\n\nThe selected ZIP is preserved when rebuilding fails before replacement."
+                    self.status = "BUILD STOPPED\n\(error.localizedDescription)\n\nThe builder attempts to roll back appended bytes on failure. Keep the selected file in place until the build has finished."
                     self.isBuilding = false
                 }
             }

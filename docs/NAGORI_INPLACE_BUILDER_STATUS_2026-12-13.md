@@ -1,75 +1,93 @@
-# Nagori in-place package builder — status (13 Dec 2026)
+# Nagori in-place builder — corrected status (14 Dec 2026)
 
-## Why the previous path was stopped
+## Current design
 
-The old browser patcher embedded only three bootstrap files and expected the running Nagori WebView to open the original 13 GB ZIP through an HTML file input. The user's Nagori 4.9.5 session did not open that picker. The resulting package was not self-contained and could not reliably launch the game.
+The supported candidate is a **single self-contained Nagori PC-port ZIP** containing the user's existing Sims 2 game archive entries plus the Nagori engine and launcher. The HTML file-picker approach is retired: the user's Nagori WebView did not open that picker, and no public native post-install ZIP picker API has been verified.
 
-The browser patcher is now retired. The Nagori loader no longer tries to request an external ZIP from inside the game. It requires a complete PC-folder mount through Nagori's `/disc-files/index.txt` or a complete `nagori-files.json` manifest.
+The iOS helper in `ios/ZipOverlayBuilder/` appends the engine to the selected game ZIP. It does not extract, decompress, recompress, rename, or copy the game payload files.
 
-## Replacement implementation
+## Exact behavior of the current builder
 
-A native iOS helper app was added under `ios/ZipOverlayBuilder/`.
+- Parses ZIP / ZIP64 end records and the central directory (maximum central-directory allocation: 128 MiB).
+- Requires more than 1,000 entries and exactly one instance of each bootstrap file:
+  - `Base/TSData/Control/control0.dat`
+  - `EP9/TSBin/Sims2EP9.exe`
+  - `EP9/TSBin/ijl15.dll`
+- Requires those three files to share the same safe root. The root is preserved exactly and written to `port.json`; it may be `The Sims 2`, another folder name, or `.` when the files are at ZIP root.
+- Accepts unencrypted STORE and DEFLATE game entries, including DEFLATE entries that use data descriptors.
+- Requires the inner engine package to use ZIP STORE (method 0).
+- Appends engine files, the canonical launcher, updated `port.json`, and README to the original ZIP.
+- Appends a new central directory and ZIP64 end records. The old central directory is superseded; original game local-file records and payload bytes stay at their original offsets and paths.
+- The builder verifies the resulting ZIP, CRCs, bootstrap file paths, data root, runtime files and exact launcher content.
+- A recovery journal is written before appending. On a caught build error, appended bytes are truncated to the original file size. Unexpected termination and iOS Files-provider behavior still need device testing.
 
-It:
-- Reads ZIP and ZIP64 central directories.
-- Finds the exact common game-folder root using the three required Sims 2 paths.
-- Requires more than 1,000 game entries.
-- Requires all source game entries to use ZIP STORE (method 0). DEFLATE archives are rejected before any write.
-- Appends the engine, loader, corrected `port.json`, and README to the selected game ZIP in place.
-- Retains the original game local-file data and central-directory records; it does not create a second full-game copy.
-- Writes a new ZIP64 central directory and end records, including ZIP64 offsets for newly appended engine files.
-- Streams engine data in 4 MiB blocks and verifies CRC-32 while copying.
-- Uses a small recovery journal to truncate an interrupted append back to the original file size when the same file is selected again.
+The manifest lists `Base/TSData/Control/control0.dat` as its required marker because that matches the known PC-folder reference structure. The helper separately validates the executable and DLL before assembling the package.
 
-The helper modifies the selected source ZIP. Its original game entries remain present, but the file becomes the Nagori port package. Keep a separate backup if the untouched ZIP must be preserved.
+## Storage and data preservation
 
-## CI evidence
+This implementation is append-only against the selected ZIP; it is **not** the older same-volume temporary-file rebuild.
 
-- ZIP64 core compiled successfully on macOS.
-- Synthetic 1,001-entry STORE archive passed append, re-open, and CRC checks.
-- Sparse ZIP64 fixture with central directory beyond 5 GiB passed; newly appended engine entries had offsets beyond 4 GiB and were readable by Python's ZIP64 reader.
-- XcodeGen project generation passed.
-- Unsigned iOS app build and IPA packaging passed.
-- The later CI gate additionally confirmed that DEFLATE archives are rejected without changing their SHA-256. The full latest builder workflow passed: https://github.com/NoMood2542/Ts2-ios-port/actions/runs/49006997725.
+The selected source ZIP itself becomes the final port package. It grows by approximately the engine payload size and new ZIP metadata. It does not need another 13 GB game-data copy or a second full archive-sized staging area.
 
-These are format/build tests only. They do not validate the user's 13 GB archive, iPhone file-provider write behavior, Nagori import, or gameplay.
+The app does not preserve an untouched duplicate of the original ZIP. The UI now warns about this before building. Keep a separate backup only when an untouched original is required. Do not move, rename, or delete the selected ZIP while the build is running.
 
-## Device procedure after installing the helper
+## Launcher synchronization fix
 
-1. Keep the source ZIP in local iPhone storage if possible (On My iPhone), not only online in iCloud Drive.
-2. Select the original game ZIP.
-3. Select the inner `Sims2-Legacy-Nagori.port.zip` engine package, not the outer GitHub artifact wrapper.
-4. Start the in-place build. If the source is DEFLATE-compressed, the helper stops without modifying it.
-5. On success, rename the modified source file to `Sims2-Legacy-Nagori.port.zip` in Files.
-6. Import that single file through Nagori's PC-port import flow.
+The previous iOS app bundled a stale `NagoriIndex.html` that still:
+- used the hidden canvas / frame-forwarder design instead of the current visible `#view` canvas;
+- waited for the pthread worker's `loaded` message before posting its filesystem boot packet;
+- omitted the current main-thread WasmFS binding-count integrity check.
 
-## Status
+That stale launcher could reintroduce the `__wasmfs_jsimpl_get_size` backend-registration race fixed in the current engine package.
+
+**Fix committed:** `d4be756763e7433511cb2f1bdfbf9f4e4f319347`.  
+`ios/ZipOverlayBuilder/NagoriIndex.html` is now byte-for-byte identical to `nagori/index.html`.
+
+The builder CI now checks:
+- exact equality between the canonical and bundled launchers;
+- inline JavaScript parse validity;
+- immediate worker boot posting (no wait-for-loaded race);
+- the WasmFS binding-count integrity gate.
+
+## CI corrections
+
+The earlier builder workflow was wired only for pushes to `main` and its fixtures still expected all game paths to be rewritten under `Sims2/`. That expectation did not match the current append-only implementation.
+
+The workflow now also runs on pull requests affecting the builder/loader and its fixtures were corrected to verify:
+- a ZIP64 central directory located beyond 5 GiB;
+- preservation of a named game root such as `The Sims 2`;
+- a rootless archive represented by `data[0].root = "."`;
+- DEFLATE members with data descriptors preserved without path rewriting;
+- canonical/bundled launcher identity and pthread/WasmFS regression guards;
+- Swift compilation, XcodeGen generation, unsigned iOS build and IPA packaging.
+
+The workflow changes are on branch `browser-zip64-merger`. **Run `49191550896` completed successfully** at commit `ec4c4ac2206ccec1130e06787968edbea8cb4dcf`: launcher sync, Swift compile, ZIP64 append/rollback, rootless archive, DEFLATE/data-descriptor preservation, XcodeGen, unsigned iOS build, IPA packaging, and artifact upload all passed.
+
+Artifact `16707714767` (`sims2-nagori-inplace-builder-unsigned-ipa`) was downloaded and inspected. The embedded IPA is 118,383 bytes; the IPA ZIP passes `testzip()`, contains `Payload/Sims2NagoriInPlaceBuilder.app`, and reports bundle identifier `com.nomood2542.sims2nagori.inplacebuilder`, minimum iOS 16.0. SHA-256: `e9a677a5c06276326900a8816b7cebb7d2f70ebe327c4a4b2b5629e4ad7e68ee`.
+
+## Status matrix
 
 | Gate | Status |
 |---|---|
-| Old HTML picker path | **Retired / failed on user's device** |
-| Native ZIP64 appender core | **CI format tests passed** |
-| ZIP64 offsets beyond 4 GiB | **CI passed** |
-| DEFLATE safe rejection | **CI passed; no mutation on rejection** |
-| Unsigned iOS IPA | **Built in CI; artifact uploaded** |
-| Actual 13 GB archive processing | **Unverified** |
-| In-place write on iPhone 12 | **Unverified** |
-| Nagori 4.9.5 import | **Unverified** |
-| Sims 2 gameplay | **Unverified** |
+| ZIP64 append-only implementation | Implemented in current branch |
+| Original game payload decompression/recompression | Not performed by builder |
+| STORE / DEFLATE game entry handling | **PASS** — fixtures for STORE, DEFLATE, and data descriptors |
+| Root detection and rootless manifest handling | **PASS** — named root and `.` root fixtures |
+| Native builder launcher synchronized with canonical loader | PASS — exact file equality verified in repository |
+| Old pthread wait-for-loaded logic in bundled launcher | **PASS** — no delayed boot; immediate boot guard passed |
+| WasmFS main-thread binding integrity guard in bundled launcher | **PASS** — check present and CI guard passed |
+| Swift/Xcode builder build on current branch | **PASS** — run `49191550896` |
+| Actual 13 GB archive processed by current code | Not verified |
+| iOS 12 storage-provider append behavior | Not verified |
+| Nagori PC-port import of the assembled full game ZIP | Not verified |
+| Sims 2 engine launch and gameplay | Not verified |
 
-Do not describe the game as fixed or playable until the actual device import and boot succeed.
+## Next proof required
 
+1. A successful PR CI run for the builder workflow on the current branch.
+2. Build/download the updated unsigned iOS helper IPA.
+3. On the iPhone, run the in-place append against the existing game ZIP. Do not rename or move it during the operation.
+4. Confirm the resulting ZIP contains the real game bootstrap files and imports into Nagori.
+5. Capture the first runtime log. Expected filesystem evidence includes equal main-thread created/bound counts, worker ready count equal to the expected binding count, and no `__wasmfs_jsimpl_get_size` assertion.
 
-## 13 Dec 2026 follow-up — rootless manifest repair
-
-The first in-place build accepted a source ZIP whose Sims 2 files were at the ZIP root, but wrote an empty `data[0].root`. Nagori then rejected the resulting package as having no game disc/data inside. Passing a ZIP-format test was not sufficient to prove the Nagori data-root declaration.
-
-The builder now:
-- Writes `data[0].root = "."` when the three validated game paths are directly at ZIP root.
-- Declares the actual game data marker `Base/TSData/Control/control0.dat` as the required file; it still independently validates the executable and DLL before assembly.
-- Detects a previously built package and repairs its `port.json` in place, updating the JSON bytes and both ZIP CRC fields without rewriting the full archive.
-- Allows the repair workflow to run with only the already-built ZIP selected; an engine ZIP is required only for a first build.
-
-Latest code change: `f2d3d1d96ea250a84b49a50a28224f827ee5d8f2`.
-
-The new CI path tests a rootless source archive, then runs the repair path a second time and checks the resulting ZIP CRCs and manifest. A successful CI run still does not prove Nagori's own importer accepts the package or that Sims 2 boots; those remain device gates.
+A successful ZIP-format test is not a game-launch result. Do not describe the port as playable until Nagori imports the assembled package and the Sims 2 engine reaches the game.

@@ -3,18 +3,6 @@
 #include <emscripten.h>
 #include <stdint.h>
 
-EM_JS(void, nagori_send_frame, (), {
-    if (typeof ENVIRONMENT_IS_PTHREAD === "undefined" || !ENVIRONMENT_IS_PTHREAD) return;
-    try {
-        var canvas = Module.canvas;
-        if (!canvas || typeof canvas.transferToImageBitmap !== "function") return;
-        var bitmap = canvas.transferToImageBitmap();
-        if (bitmap) self.postMessage({nagoriFrame: bitmap}, [bitmap]);
-    } catch (error) {
-        self.postMessage({nagoriFrameError: String(error && error.message || error)});
-    }
-});
-
 static EMSCRIPTEN_WEBGL_CONTEXT_HANDLE webgl_context;
 static int webgl_context_failed;
 static __thread EGLContext current_egl_context;
@@ -52,8 +40,9 @@ EGLContext wasm_eglCreateContext(EGLDisplay display,EGLConfig config,
     attr.antialias=0;
     attr.enableExtensionsByDefault=1;
     attr.explicitSwapControl=1;
-    attr.proxyContextToMainThread=EMSCRIPTEN_WEBGL_CONTEXT_PROXY_DISALLOW;
-    webgl_context=emscripten_webgl_create_context("#canvas",&attr);
+    attr.renderViaOffscreenBackBuffer=1;
+    attr.proxyContextToMainThread=EMSCRIPTEN_WEBGL_CONTEXT_PROXY_ALWAYS;
+    webgl_context=emscripten_webgl_create_context("#view",&attr);
     if(webgl_context<=0) {
         webgl_context_failed=1;
         webgl_context=0;
@@ -81,14 +70,13 @@ EGLBoolean wasm_eglMakeCurrent(EGLDisplay display,EGLSurface draw,EGLSurface rea
 EGLBoolean wasm_eglSwapBuffers(EGLDisplay display,EGLSurface surface) {
     (void)display; (void)surface;
     if(emscripten_webgl_commit_frame()!=EMSCRIPTEN_RESULT_SUCCESS) return EGL_FALSE;
-    nagori_send_frame();
     return EGL_TRUE;
 }
 EGLBoolean wasm_eglQuerySurface(EGLDisplay display,EGLSurface surface,EGLint attribute,EGLint *value) {
     (void)display; (void)surface;
     if(!value) return EGL_FALSE;
     int width=1024,height=768;
-    if(emscripten_get_canvas_element_size("#canvas",&width,&height)!=EMSCRIPTEN_RESULT_SUCCESS) {
+    if(emscripten_get_canvas_element_size("#view",&width,&height)!=EMSCRIPTEN_RESULT_SUCCESS) {
         width=1024; height=768;
     }
     if(attribute==EGL_WIDTH) *value=width;
