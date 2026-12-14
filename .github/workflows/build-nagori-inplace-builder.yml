@@ -135,7 +135,7 @@ jobs:
           print("PASS: ZIP64 DEFLATE package opens, CRCs pass, root is mapped, and game files remain present")
           PY
 
-      - name: Normalize rootless game archives into the Sims2 folder
+      - name: Validate rootless game archives without rewriting source paths
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -156,10 +156,10 @@ jobs:
               assert z.testzip() is None
               m=json.loads(z.read("port.json"))
               assert m["data"][0]["root"]==".", m["data"][0]["root"]
-              assert m["data"][0]["required"]==["Base/TSData/Control/control0.dat","EP9/TSBin/Sims2EP9.exe","EP9/TSBin/ijl15.dll"]
-              assert "The Sims 2/Base/TSData/Control/control0.dat" in z.namelist()
+              assert m["data"][0]["required"]==["Base/TSData/Control/control0.dat"]
+              assert "Base/TSData/Control/control0.dat" in z.namelist()
               assert "The Sims 2/EP9/TSBin/Sims2EP9.exe" in z.namelist()
-              assert "The Sims 2/EP9/TSBin/ijl15.dll" in z.namelist()
+              assert "EP9/TSBin/ijl15.dll" in z.namelist()
           print("PASS: rootless game paths remain at ZIP root and root='.' manifest validates")
           PY
 
@@ -198,10 +198,10 @@ jobs:
           p="build/zip-overlay-test/game-deflated-descriptor.zip"
           with zipfile.ZipFile(p) as z:
               assert z.testzip() is None
-              assert all(i.compress_type==zipfile.ZIP_DEFLATED for i in z.infolist() if i.filename.startswith('Sims2/') and not i.is_dir())
+              assert all(i.compress_type==zipfile.ZIP_DEFLATED for i in z.infolist() if i.filename.startswith('The Sims 2/') and not i.is_dir())
               assert all(i.flag_bits & 0x08 for i in z.infolist() if i.filename.startswith('Sims2/') and not i.is_dir())
               assert "EP9/TSBin/Sims2EP9.exe" in z.namelist()
-          print("PASS: DEFLATE data descriptors survive append, path rewrite, and repair")
+          print("PASS: DEFLATE data descriptors survive append without rewriting game paths")
           PY
 
       - name: Generate Xcode project
