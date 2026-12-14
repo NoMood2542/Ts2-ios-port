@@ -61,7 +61,9 @@ The workflow now also runs on pull requests affecting the builder/loader and its
 - canonical/bundled launcher identity and pthread/WasmFS regression guards;
 - Swift compilation, XcodeGen generation, unsigned iOS build and IPA packaging.
 
-The workflow changes are on branch `browser-zip64-merger`; the latest CI run must be inspected before reporting a test pass.
+The workflow changes are on branch `browser-zip64-merger`. **Run `49191550896` completed successfully** at commit `ec4c4ac2206ccec1130e06787968edbea8cb4dcf`: launcher sync, Swift compile, ZIP64 append/rollback, rootless archive, DEFLATE/data-descriptor preservation, XcodeGen, unsigned iOS build, IPA packaging, and artifact upload all passed.
+
+Artifact `16707714767` (`sims2-nagori-inplace-builder-unsigned-ipa`) was downloaded and inspected. The embedded IPA is 118,383 bytes; the IPA ZIP passes `testzip()`, contains `Payload/Sims2NagoriInPlaceBuilder.app`, and reports bundle identifier `com.nomood2542.sims2nagori.inplacebuilder`, minimum iOS 16.0. SHA-256: `e9a677a5c06276326900a8816b7cebb7d2f70ebe327c4a4b2b5629e4ad7e68ee`.
 
 ## Status matrix
 
@@ -69,12 +71,12 @@ The workflow changes are on branch `browser-zip64-merger`; the latest CI run mus
 |---|---|
 | ZIP64 append-only implementation | Implemented in current branch |
 | Original game payload decompression/recompression | Not performed by builder |
-| STORE / DEFLATE game entry handling | Implemented; CI gate pending |
-| Root detection and rootless manifest handling | Implemented; CI gate pending |
+| STORE / DEFLATE game entry handling | **PASS** — fixtures for STORE, DEFLATE, and data descriptors |
+| Root detection and rootless manifest handling | **PASS** — named root and `.` root fixtures |
 | Native builder launcher synchronized with canonical loader | PASS — exact file equality verified in repository |
-| Old pthread wait-for-loaded logic in bundled launcher | Removed by sync; CI guard pending |
-| WasmFS main-thread binding integrity guard in bundled launcher | Present after sync; CI guard pending |
-| Swift/Xcode builder build on current branch | Pending CI |
+| Old pthread wait-for-loaded logic in bundled launcher | **PASS** — no delayed boot; immediate boot guard passed |
+| WasmFS main-thread binding integrity guard in bundled launcher | **PASS** — check present and CI guard passed |
+| Swift/Xcode builder build on current branch | **PASS** — run `49191550896` |
 | Actual 13 GB archive processed by current code | Not verified |
 | iOS 12 storage-provider append behavior | Not verified |
 | Nagori PC-port import of the assembled full game ZIP | Not verified |
