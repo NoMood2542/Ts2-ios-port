@@ -268,20 +268,20 @@ enum ZipOverlayBuilder {
         data[0]["required"] = ["Base/TSData/Control/control0.dat"]
         manifest["data"] = data
         portData = try JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted, .sortedKeys])
+        let rootValue = root.isEmpty ? "." : root
         let readme = """
-        THE SIMS 2: LEGACY COLLECTION — NAGORI SELF-CONTAINED PORT
+        THE SIMS 2: LEGACY COLLECTION — NAGORI SINGLE-FILE PORT
 
-        This file was assembled in place from your existing game ZIP.
-        STORE and DEFLATE game entries are retained byte-for-byte; the engine and Nagori loader
-        were appended. No second copy of the full game archive was created.
+        This package contains the user's complete game data and the Nagori WebAssembly engine.
+        The original game entries remain in their existing ZIP paths and their compressed
+        payload bytes are not extracted, recompressed, renamed, or copied.
 
-        The package contains the full game folder and the Sims 2 WebAssembly engine.
-        For a rootless source archive, data.root is "." (the package root).
-        Import this single file through Nagori's PC-port import flow. The runtime
-        expects Nagori to expose the embedded PC folder through /disc-files/.
+        port.json points data.root at the original game folder: \(rootValue)
+        The engine reads the game files through Nagori's /disc-files/ host interface.
 
-        If Nagori does not expose the game folder, stop and report the exact error.
-        Do not select the original ZIP from inside the running game.
+        Keep this as one ZIP file and import it through Nagori's PC-port flow.
+        ZIP construction and manifest checks do not prove that the host importer or game
+        launch succeeds; those still require an on-device test.
         """
         let readmeData = Data(readme.utf8)
         var appendEntries: [(String, ZipEntry?, Data?)] = []
